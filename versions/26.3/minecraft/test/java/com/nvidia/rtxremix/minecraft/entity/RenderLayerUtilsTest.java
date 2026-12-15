@@ -4,10 +4,7 @@
  */
 package com.nvidia.rtxremix.minecraft.entity;
 
-import java.util.Optional;
-import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.client.renderer.feature.ItemFeatureRenderer;
-import net.minecraft.client.renderer.rendertype.RenderType;
 import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.client.renderer.rendertype.TextureTransform;
 import net.minecraft.client.renderer.texture.TextureAtlas;
@@ -30,7 +27,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * rebuilds a shareable mesh every frame, a false negative pools a mesh whose content
  * never repeats and fills the pool with dead entries. Their precedence is tested through
  * the pure helpers. Since 26.2 a render type is plain data, a pipeline and the textures
- * it binds, so the glint verdicts are tested on vanilla's own render types.
+ * it binds, so the glint verdicts are tested on vanilla's own render types. What the
+ * verdicts read from a render type's pipeline is pinned per Minecraft version, in
+ * {@code RenderLayerPipelinesTest}.
  */
 class RenderLayerUtilsTest {
 
@@ -110,47 +109,6 @@ class RenderLayerUtilsTest {
     }
 
     /**
-     * Vanilla's separate glint passes, the patterned shield's and the trimmed armour's, are
-     * not captured: they have no surface to carry the glint, and as a layer of their own they
-     * would hide the surface they cover.
-     */
-    @Test
-    void vanillasSeparateGlintPassesAreNotCaptured() {
-        assertTrue(RenderLayerUtils.isGlintPass(RenderPipelines.GLINT));
-        assertEquals(Optional.empty(), RenderLayerUtils.capturableTexture(RenderTypes.patternedShieldGlint()));
-        assertEquals(Optional.empty(), RenderLayerUtils.capturableTexture(RenderTypes.trimmedArmorGlint()));
-        assertFalse(RenderLayerUtils.isCapturableUntexturedLayer(RenderTypes.patternedShieldGlint()));
-        assertFalse(RenderLayerUtils.isCapturableUntexturedLayer(RenderTypes.trimmedArmorGlint()));
-        for (RenderType glinted : new RenderType[] {
-                RenderTypes.itemCutoutGlint(TextureAtlas.LOCATION_ITEMS),
-                RenderTypes.itemTranslucentGlint(TextureAtlas.LOCATION_BLOCKS),
-                RenderTypes.entitySolidGlint(TRIDENT),
-                RenderTypes.armorCutoutNoCullGlint(ARMOR_LAYER)}) {
-            assertFalse(RenderLayerUtils.isGlintPass(glinted.pipeline()), glinted.toString());
-        }
-    }
-
-    /** A glinted surface keeps the texture and the material mode it has without its glint. */
-    @Test
-    void aGlintedSurfaceKeepsTheTextureAndModeOfItsPlainType() {
-        assertSurfaceMatches(RenderTypes.itemCutout(TextureAtlas.LOCATION_ITEMS),
-                RenderTypes.itemCutoutGlint(TextureAtlas.LOCATION_ITEMS));
-        assertSurfaceMatches(RenderTypes.itemCutout(TextureAtlas.LOCATION_ITEMS),
-                RenderTypes.itemCutoutGlintSpecial(TextureAtlas.LOCATION_ITEMS));
-        assertSurfaceMatches(RenderTypes.itemTranslucent(TextureAtlas.LOCATION_BLOCKS),
-                RenderTypes.itemTranslucentGlint(TextureAtlas.LOCATION_BLOCKS));
-        assertSurfaceMatches(RenderTypes.entitySolid(TRIDENT), RenderTypes.entitySolidGlint(TRIDENT));
-        assertSurfaceMatches(RenderTypes.armorCutoutNoCull(ARMOR_LAYER), RenderTypes.armorCutoutNoCullGlint(ARMOR_LAYER));
-    }
-
-    private static void assertSurfaceMatches(RenderType plain, RenderType glinted) {
-        assertEquals(RenderLayerUtils.capturableTexture(plain), RenderLayerUtils.capturableTexture(glinted));
-        assertEquals(RenderLayerUtils.surfaceMode(plain), RenderLayerUtils.surfaceMode(glinted));
-        assertEquals(RenderLayerUtils.topology(plain), RenderLayerUtils.topology(glinted));
-        assertEquals(RenderLayerUtils.isStreamedPerFrame(plain), RenderLayerUtils.isStreamedPerFrame(glinted));
-    }
-
-    /**
      * Only the eyes' kind of layer and the beacon beam emit their own texture; every other
      * layer emits its LabPBR map or its glint.
      */
@@ -186,16 +144,6 @@ class RenderLayerUtilsTest {
         assertEquals(expected, RenderLayerUtils.classifySurfaceMode(
                 emissiveProgram, beaconBeamProgram, additiveTransparency, translucentTransparency,
                 solidProgram, textProgram));
-    }
-
-    /** Fork: the same two verdicts on vanilla's own beacon beam render types. */
-    @Test
-    void vanillasBeaconBeamLayersGlow() {
-        Identifier beam = Identifier.withDefaultNamespace("textures/entity/beacon_beam.png");
-        assertEquals(RenderLayerUtils.SurfaceMode.EMISSIVE,
-                RenderLayerUtils.surfaceMode(RenderTypes.beaconBeam(beam, true)));
-        assertEquals(RenderLayerUtils.SurfaceMode.EMISSIVE_CUTOUT,
-                RenderLayerUtils.surfaceMode(RenderTypes.beaconBeam(beam, false)));
     }
 
     @ParameterizedTest

@@ -25,11 +25,13 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  * the OpenGL or Vulkan backend. Hooking it rather than {@code GlCommandEncoder} keeps the
  * mirror working on either backend.
  *
- * <p>Two encoder calls reach a glyph page. {@code writeToTexture(GpuTexture, NativeImage, ...)}
- * validates and forwards to the {@code ByteBuffer} overload, which is what TrueType and
- * built-in glyphs use through the image and Unihex glyphs use directly, so the
- * {@code ByteBuffer} overload sees both; its source is tightly packed at the texture
- * format's texel size. Bitmap-font glyphs instead copy a window of the font sheet from a
+ * <p>Two encoder calls reach a glyph page. TrueType and built-in glyphs upload a
+ * {@code NativeImage}, which reaches the {@code ByteBuffer} overload of {@code writeToTexture}
+ * on either version: 26.3's encoder has an image overload that validates and forwards to
+ * it, and 26.4's {@code NativeImage.writeToGpuTexture} calls it with the image's bytes.
+ * Unihex glyphs call it directly, so the {@code ByteBuffer} overload sees them all; its
+ * source is tightly packed at the texture format's texel size. Bitmap-font glyphs instead
+ * copy a window of the font sheet from a
  * GPU staging buffer with {@code copyBufferToTexture}; the sheet's CPU address comes from
  * {@code BitmapProviderImageDataHolderMixin}, offered while the same glyph upload builds
  * the buffer.

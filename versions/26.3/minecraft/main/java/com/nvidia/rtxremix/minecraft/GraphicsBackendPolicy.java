@@ -9,16 +9,19 @@ package com.nvidia.rtxremix.minecraft;
  *
  * <p>Remix reaches the screen through the GL-to-Vulkan interop ({@code
  * EXT_memory_object}, {@code EXT_semaphore}), so the renderer only works on the
- * OpenGL backend. Minecraft 26.3 takes the backend from a launch argument
+ * OpenGL backend. Minecraft takes the backend from a launch argument
  * ({@code --graphicsBackend}) when one is given, otherwise from the in-game
- * Options &gt; Video Settings &gt; Graphics API preference. Only that preference's
- * Vulkan value tries Vulkan first ({@code PreferredGraphicsApi.getBackendsToTry}
- * returns {vulkan, gl} for {@code VULKAN} and {gl, vulkan} for {@code DEFAULT} and
- * {@code OPENGL}); with either of the other two OpenGL comes up unless it fails.
+ * Options &gt; Video Settings &gt; Graphics API preference, and tries the backends
+ * in the order {@code PreferredGraphicsApi.getBackendsToTry} gives the choice:
+ * {gl, vulkan} for {@code OPENGL} and {vulkan, gl} for {@code VULKAN} on every
+ * version, and for {@code DEFAULT} {gl, vulkan} on 26.3 but {vulkan, gl} on 26.4.
+ * A 26.4 nobody has configured therefore comes up on Vulkan unless that fails.
  *
  * <p>When the launcher passed no backend, {@code MinecraftClientMixin} supplies
- * {@code OPENGL} as if it had, so the force changes the outcome only for a player
- * who chose Vulkan in-game. Vanilla then logs that the backend was forced by
+ * {@code OPENGL} as if it had. On 26.3 that changes the outcome only for a player
+ * who chose Vulkan in-game; on 26.4 it changes it for everyone who has not chosen
+ * OpenGL, a default install included, so there the force is what lets the
+ * renderer come up at all. Vanilla then logs that the backend was forced by
  * launch argument and the in-game setting is ignored; the setting itself stays
  * selectable in Video Settings and keeps its stored value, but has no effect while
  * the force applies. The renderer logs the preference it overrode. {@code

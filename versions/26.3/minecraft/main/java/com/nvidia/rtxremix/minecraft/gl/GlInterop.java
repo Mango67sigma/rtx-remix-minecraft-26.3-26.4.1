@@ -8,8 +8,7 @@ import com.mojang.renderpearl.api.GpuFormat;
 import com.mojang.renderpearl.api.pipeline.ColorTargetState;
 import com.mojang.renderpearl.api.textures.GpuTexture;
 import com.mojang.renderpearl.api.textures.GpuTextureView;
-import com.mojang.renderpearl.backend.opengl.GlStateManager;
-import com.mojang.renderpearl.backend.opengl.GlTexture;
+import com.mojang.renderpearl.backend.opengl.FrameBufferAttachment;
 import com.nvidia.rtxremix.InteropInfo;
 import com.nvidia.rtxremix.RemixBridge;
 import com.nvidia.rtxremix.TextureFormat;
@@ -37,7 +36,7 @@ import static org.lwjgl.opengl.GL45.*;
  * the mod's own GL state never goes through Minecraft's state cache. Each imported
  * image is also exposed as a {@link GpuTextureView} through {@link ExternalGlTexture},
  * which is how the composite and weather passes sample it through the
- * {@code RenderPass} API. Textures are deleted through {@code GlStateManager} so
+ * {@code RenderPass} API. Textures are deleted through {@link GlStateCache} so
  * the backend's texture-binding cache cannot keep a dead name.
  */
 public final class GlInterop {
@@ -189,7 +188,7 @@ public final class GlInterop {
      * deletes its texture, and a framebuffer still holding it would keep the
      * deleted image alive. Every call is direct-state-access GL, so no binding the
      * GL backend caches changes, apart from the colour mask, which goes through
-     * {@code GlStateManager}. The copy's alpha is zeroed as in
+     * {@link GlStateCache}. The copy's alpha is zeroed as in
      * {@link #copyFromFramebuffer}.
      *
      * @param source the texture to copy; null skips the copy
@@ -202,7 +201,8 @@ public final class GlInterop {
         if (sourceFbo == 0) {
             sourceFbo = glCreateFramebuffers();
         }
-        glNamedFramebufferTexture(sourceFbo, GL_COLOR_ATTACHMENT0, ((GlTexture) source).glId(), 0);
+        glNamedFramebufferTexture(
+                sourceFbo, GL_COLOR_ATTACHMENT0, ((FrameBufferAttachment) source).glId(), 0);
         try {
             blitIntoColorImage(sourceFbo);
         } finally {
@@ -228,14 +228,15 @@ public final class GlInterop {
         checkGlError("glBlitNamedFramebuffer");
 
         // A blit ignores the color mask and a clear honors it, so the mask
-        // limits the clear to alpha. GlStateManager keeps the backend's cached
+        // limits the clear to alpha. GlStateCache keeps the backend's cached
         // mask valid; every pipeline and clear sets its own mask, and all
         // channels enabled is the state the backend presents in.
-        // Fork: 26.3 has no RenderSystem.colorMask; the mask goes through
-        // GlStateManager for draw buffer 0, the only one the clear writes.
-        GlStateManager._colorMask(0, ColorTargetState.WRITE_ALPHA);
+        // Fork: Minecraft 26.3 and later have no RenderSystem.colorMask; the mask
+        // goes through the backend's cache for draw buffer 0, the only one the
+        // clear writes.
+        GlStateCache.colorMask(0, ColorTargetState.WRITE_ALPHA);
         glClearNamedFramebufferfv(destinationFbo, GL_COLOR, 0, TRANSPARENT);
-        GlStateManager._colorMask(0, ColorTargetState.WRITE_ALL);
+        GlStateCache.colorMask(0, ColorTargetState.WRITE_ALL);
         checkGlError("glClearNamedFramebufferfv");
     }
 
@@ -460,7 +461,7 @@ public final class GlInterop {
             if (texture != 0) {
                 // The composite and weather passes bind this name through the backend's
                 // texture cache; deleting through it drops the cached binding too.
-                GlStateManager._deleteTexture(texture);
+                GlStateCache.deleteTexture(texture);
                 texture = 0;
             }
             if (memoryObject != 0) {

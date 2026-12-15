@@ -13,37 +13,31 @@ import com.mojang.renderpearl.api.GpuFormat;
 import com.mojang.renderpearl.api.buffers.GpuBuffer;
 import com.mojang.renderpearl.api.buffers.GpuBufferSlice;
 import com.mojang.renderpearl.api.commands.RenderPass;
-import com.mojang.renderpearl.api.commands.RenderPassDescriptor;
 import com.mojang.renderpearl.api.pipeline.BlendFactor;
 import com.mojang.renderpearl.api.pipeline.BlendFunction;
 import com.mojang.renderpearl.api.pipeline.ColorTargetState;
 import com.mojang.renderpearl.api.pipeline.CompareOp;
 import com.mojang.renderpearl.api.pipeline.DepthStencilState;
 import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
-import com.mojang.renderpearl.api.pipeline.RenderPipeline;
 import com.mojang.renderpearl.api.textures.FilterMode;
 import com.mojang.renderpearl.api.textures.GpuSampler;
 import com.mojang.renderpearl.api.textures.GpuTextureView;
 import com.nvidia.rtxremix.minecraft.RtxRemixCommonMod;
+import com.nvidia.rtxremix.minecraft.gl.PassPipeline;
 import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.BindGroupLayouts;
 import net.minecraft.client.renderer.Projection;
 import net.minecraft.client.renderer.ProjectionMatrixBuffer;
-import net.minecraft.client.renderer.RenderPipelines;
-import net.minecraft.client.renderer.texture.AbstractTexture;
 import net.minecraft.resources.Identifier;
 import org.joml.Matrix4f;
-
-import java.util.Optional;
-import java.util.OptionalDouble;
 
 /**
  * Draws rain and snow onto the composited Remix colour image, depth-testing
  * against the interop depth texture so weather is occluded by path-traced
  * geometry.
  *
- * <p>Vanilla 26.3 extracts the weather columns, builds them into a GPU vertex
+ * <p>Vanilla extracts the weather columns, builds them into a GPU vertex
  * buffer in {@code WeatherEffectRenderer.prepare} and draws them inside the main
  * frame-graph pass. While Remix renders the world, {@code
  * WeatherEffectRendererMixin} captures that buffer and the column counts here
@@ -71,10 +65,10 @@ public final class RemixWeatherRenderer {
      * buffer with {@code new BufferBuilder(..., PrimitiveTopology.QUADS,
      * DefaultVertexFormat.PARTICLE)}, sized {@code columnCount * vertexSize * 4},
      * and {@code prepareInstances} adds exactly four vertices per column. Vanilla's
-     * own private {@code render} relies on the same layout: it binds {@code
-     * getSequentialBuffer(primitiveTopology)} and draws {@code columnCount * 6}
-     * indices from {@code startColumn * 6} (26.3, WeatherEffectRenderer.java
-     * 105-107, 123-135, 198-232). {@code WeatherEffectRendererMixin} therefore
+     * own draw relies on the same layout: {@code render} binds {@code
+     * getSequentialBuffer(primitiveTopology)} and {@code renderWeather} draws
+     * {@code columnCount * 6} indices from {@code startColumn * 6}, in 26.3 and
+     * in 26.4 alike. {@code WeatherEffectRendererMixin} therefore
      * forwards only the column counts, not the recorded topology or index count;
      * if vanilla ever builds weather differently, {@link #RAIN}'s QUADS topology,
      * the sequential QUADS index buffer below and these constants must follow.
@@ -84,20 +78,20 @@ public final class RemixWeatherRenderer {
     private static final GpuFormat DEPTH_FORMAT = GpuFormat.D32_FLOAT;
 
     /** Writes the Remix depth into the attached depth buffer; depth-only pass, always passes. */
-    private static final RenderPipeline DEPTH_SEED = RenderPipeline.builder()
+    private static final PassPipeline DEPTH_SEED = PassPipeline.forDepthPass(PassPipeline.builder()
             .withLocation(Identifier.fromNamespaceAndPath(RtxRemixCommonMod.MOD_ID, "pipeline/remix_depth_seed"))
-            .withVertexShader("core/screenquad")
+            .withVertexShader(PassPipeline.FULL_SCREEN_VERTEX_SHADER)
             .withFragmentShader(Identifier.fromNamespaceAndPath(RtxRemixCommonMod.MOD_ID, "core/remix_depth_seed"))
             .withBindGroupLayout(BindGroupLayouts.IN_SAMPLER)
             .withPrimitiveTopology(PrimitiveTopology.TRIANGLES)
             .withDepthStencilState(new DepthStencilState(CompareOp.ALWAYS_PASS, true))
-            .build();
+            .build());
 
     /**
      * Rain over the Remix image: refraction and reflection sampled from Sampler1.
      * Colour blends by coverage, alpha is replaced, no depth write, no culling.
      */
-    private static final RenderPipeline RAIN = RenderPipeline.builder(RenderPipelines.MATRICES_FOG_SNIPPET)
+    private static final PassPipeline RAIN = PassPipeline.forColorDepthPass(PassPipeline.matricesFogBuilder()
             .withLocation(Identifier.fromNamespaceAndPath(RtxRemixCommonMod.MOD_ID, "pipeline/remix_rain"))
             .withVertexShader(Identifier.fromNamespaceAndPath(RtxRemixCommonMod.MOD_ID, "core/rain_refraction"))
             .withFragmentShader(Identifier.fromNamespaceAndPath(RtxRemixCommonMod.MOD_ID, "core/rain_refraction"))
@@ -108,16 +102,18 @@ public final class RemixWeatherRenderer {
                     BlendFactor.SRC_ALPHA, BlendFactor.ONE_MINUS_SRC_ALPHA, BlendFactor.ONE, BlendFactor.ZERO)))
             .withDepthStencilState(new DepthStencilState(CompareOp.GREATER_THAN_OR_EQUAL, false))
             .withCull(false)
-            .build();
+            .build());
 
     /** Snow keeps vanilla's weather pipeline: particle shader, translucent blend, no depth write. */
-    private static final RenderPipeline SNOW = RenderPipelines.WEATHER;
+    private static final PassPipeline SNOW = PassPipeline.vanillaWeather();
 
     // The frame's vanilla weather geometry, borrowed from WeatherEffectRenderer: it
     // replaces the buffer only in its next prepare, which is the next frame.
     private GpuBuffer vertexBuffer;
-    private AbstractTexture rainTexture;
-    private AbstractTexture snowTexture;
+    private GpuTextureView rainTexture;
+    private GpuSampler rainSampler;
+    private GpuTextureView snowTexture;
+    private GpuSampler snowSampler;
     private int rainColumns;
     private int snowColumns;
 
@@ -134,7 +130,9 @@ public final class RemixWeatherRenderer {
     public void beginFrame() {
         vertexBuffer = null;
         rainTexture = null;
+        rainSampler = null;
         snowTexture = null;
+        snowSampler = null;
         rainColumns = 0;
         snowColumns = 0;
         lastDrawCount = 0;
@@ -146,16 +144,27 @@ public final class RemixWeatherRenderer {
      * the buffer, snow columns after, {@link #VERTICES_PER_COLUMN} vertices each,
      * as {@code WeatherEffectRenderer.prepareInstances} wrote them.
      */
-    public void capture(GpuBuffer vanillaVertexBuffer,
-                        AbstractTexture rain,
-                        AbstractTexture snow,
-                        int rainColumnCount,
-                        int snowColumnCount) {
+    public void capture(GpuBuffer vanillaVertexBuffer, int rainColumnCount, int snowColumnCount) {
         vertexBuffer = vanillaVertexBuffer;
-        rainTexture = rain;
-        snowTexture = snow;
         rainColumns = rainColumnCount;
         snowColumns = snowColumnCount;
+    }
+
+    /**
+     * Records the texture vanilla draws this frame's rain columns with. Without
+     * it the frame's rain is not drawn. The view and sampler come from the mixin
+     * that captures them, because how a vanilla texture yields them differs by
+     * Minecraft version.
+     */
+    public void captureRainTexture(GpuTextureView texture, GpuSampler sampler) {
+        rainTexture = texture;
+        rainSampler = sampler;
+    }
+
+    /** As {@link #captureRainTexture}, for the frame's snow columns. */
+    public void captureSnowTexture(GpuTextureView texture, GpuSampler sampler) {
+        snowTexture = texture;
+        snowSampler = sampler;
     }
 
     /**
@@ -176,9 +185,9 @@ public final class RemixWeatherRenderer {
      * @throws IllegalStateException when a pipeline fails to compile
      */
     public void precompile() {
-        RenderSystem.getCompiledPipeline(DEPTH_SEED);
-        RenderSystem.getCompiledPipeline(RAIN);
-        RenderSystem.getCompiledPipeline(SNOW);
+        PassPipeline.precompile(DEPTH_SEED);
+        PassPipeline.precompile(RAIN);
+        PassPipeline.precompile(SNOW);
     }
 
     /**
@@ -218,12 +227,9 @@ public final class RemixWeatherRenderer {
 
     /** Fills every pixel of {@code depthView} from the Remix depth; the full-screen triangle always passes. */
     private void seedDepth(GpuTextureView remixDepth, GpuTextureView depthView) {
-        RenderPassDescriptor descriptor = RenderPassDescriptor.builder(() -> "Remix depth seed")
-                .withDepthAttachment(depthView)
-                .build();
         GpuSampler nearest = RenderSystem.getSamplerCache().getClampToEdge(FilterMode.NEAREST);
-        try (RenderPass pass = RenderSystem.getDevice().createCommandEncoder().createRenderPass(descriptor)) {
-            pass.setPipeline(RenderSystem.getCompiledPipeline(DEPTH_SEED));
+        try (RenderPass pass = PassPipeline.openDepthPass(() -> "Remix depth seed", depthView)) {
+            PassPipeline.bind(pass, DEPTH_SEED);
             pass.setUniform("InSampler", remixDepth, nearest);
             pass.draw(3, 1, 0, 0);
         }
@@ -242,22 +248,20 @@ public final class RemixWeatherRenderer {
         try {
             RenderSystem.setProjectionMatrix(projectionBuffer.getBuffer(projection), ProjectionType.PERSPECTIVE);
             GpuBufferSlice transforms = RenderSystem.getDynamicUniforms().writeTransform(modelView);
-            try (RenderPass pass = RenderSystem.getDevice()
-                    .createCommandEncoder()
-                    .createRenderPass(() -> "Remix weather", colorView, Optional.empty(), depthView, OptionalDouble.empty())) {
+            try (RenderPass pass = PassPipeline.openColorDepthPass(() -> "Remix weather", colorView, depthView)) {
                 RenderSystem.bindDefaultUniforms(pass);
                 pass.setUniform("DynamicTransforms", transforms);
                 pass.setIndexBuffer(indexBuffer, indices.type());
                 pass.setVertexBuffer(0, vertexBuffer.slice());
                 if (rainColumns > 0 && rainTexture != null) {
-                    pass.setPipeline(RenderSystem.getCompiledPipeline(RAIN));
-                    pass.setUniform("Sampler0", rainTexture.getTextureView(), rainTexture.getSampler());
+                    PassPipeline.bind(pass, RAIN);
+                    pass.setUniform("Sampler0", rainTexture, rainSampler);
                     pass.setUniform("Sampler1", remixColor, linear);
                     pass.drawIndexed(rainColumns * INDICES_PER_COLUMN, 1, 0, 0, 0);
                 }
                 if (snowColumns > 0 && snowTexture != null) {
-                    pass.setPipeline(RenderSystem.getCompiledPipeline(SNOW));
-                    pass.setUniform("Sampler0", snowTexture.getTextureView(), snowTexture.getSampler());
+                    PassPipeline.bind(pass, SNOW);
+                    pass.setUniform("Sampler0", snowTexture, snowSampler);
                     pass.setUniform("Sampler2", client.gameRenderer.levelLightmap(), linear);
                     pass.drawIndexed(snowColumns * INDICES_PER_COLUMN, 1, rainColumns * INDICES_PER_COLUMN, 0, 0);
                 }

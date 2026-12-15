@@ -5,7 +5,8 @@
 #extension GL_ARB_separate_shader_objects : require
 
 // Composites the Remix output image over Minecraft's main render target as an
-// opaque full-screen triangle (vertex stage: minecraft:core/screenquad). The
+// opaque full-screen triangle (vertex stage: vanilla's, minecraft:core/screenquad
+// in 26.3 and minecraft:core/screentriangle in 26.4). The
 // interop image holds its top row first, so the GL-convention screen quad
 // samples it with the vertical axis flipped.
 //

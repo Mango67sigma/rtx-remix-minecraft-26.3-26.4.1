@@ -5,7 +5,7 @@
 package com.nvidia.rtxremix.minecraft.sky;
 
 import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.renderpearl.backend.opengl.GlStateManager;
+import com.nvidia.rtxremix.minecraft.gl.GlStateCache;
 import com.nvidia.rtxremix.minecraft.light.LightManager.SkyLightState;
 import java.io.IOException;
 import java.io.InputStream;
@@ -35,17 +35,17 @@ import org.lwjgl.opengl.GL44;
  * <p>Render thread only: it owns GL programs, textures and a readback buffer,
  * and every entry point assumes the GL context is current.
  *
- * <p>The generator talks to GL directly, beside 26.3's OpenGL backend, and has to leave the
- * state that backend tracks the way it found it. 1.21.1 restored the program through
- * {@code RenderSystem.getShader()}; 26.3 keeps no such record outside its command encoder,
- * whose last-pipeline cache is reset whenever a render pass opens. So:
+ * <p>The generator talks to GL directly, beside Minecraft's OpenGL backend, and has to leave
+ * the state that backend tracks the way it found it. 1.21.1 restored the program through
+ * {@code RenderSystem.getShader()}; Minecraft 26 keeps no such record outside its command
+ * encoder, whose last-pipeline cache is reset whenever a render pass opens. So:
  * <ul>
  *   <li>the current program is read back with {@code GL_CURRENT_PROGRAM} and rebound, which
  *       keeps GL equal to whatever the encoder believes is bound;</li>
- *   <li>the active texture unit goes through {@link GlStateManager#_activeTexture}, so its
- *       cache follows every switch, and is left on unit 0 as before;</li>
- *   <li>texture bindings use units 14 and 15, past the twelve whose bindings
- *       {@code GlStateManager} caches and the sampler units vanilla pipelines bind;</li>
+ *   <li>the active texture unit goes through {@link GlStateCache#activeTexture}, so the
+ *       backend's cache follows every switch, and is left on unit 0 as before;</li>
+ *   <li>texture bindings use units 14 and 15, past the twelve whose bindings the backend
+ *       caches and the sampler units vanilla pipelines bind;</li>
  *   <li>the pixel-pack, uniform-buffer and image bindings it uses are reset to zero, which is
  *       how the backend leaves them between its own uses.</li>
  * </ul>
@@ -239,13 +239,13 @@ final class AtmosphericSkyGenerator {
                     ProfileScope.begin(
                             "Sky.ProceduralGeneration.Setup")) {
                 GL20.glUseProgram(program);
-                GlStateManager._activeTexture(
+                GlStateCache.activeTexture(
                         GL13.GL_TEXTURE0
                                 + TRANSMITTANCE_TEXTURE_UNIT);
                 GL11.glBindTexture(
                         GL11.GL_TEXTURE_2D,
                         transmittanceLut);
-                GlStateManager._activeTexture(GL13.GL_TEXTURE0);
+                GlStateCache.activeTexture(GL13.GL_TEXTURE0);
                 bindImages();
                 uploadSkyParameters();
             }
@@ -277,7 +277,7 @@ final class AtmosphericSkyGenerator {
                     0);
             GL30.glBindBufferBase(GL31.GL_UNIFORM_BUFFER, 0, 0);
             GL15.glBindBuffer(GL31.GL_UNIFORM_BUFFER, 0);
-            GlStateManager._activeTexture(GL13.GL_TEXTURE0);
+            GlStateCache.activeTexture(GL13.GL_TEXTURE0);
             GL20.glUseProgram(previousProgram);
         }
     }
@@ -287,15 +287,16 @@ final class AtmosphericSkyGenerator {
      *
      * <p>Vanilla's texture read-back ({@code GlCommandEncoder.copyTextureToBuffer}, used
      * by screenshots) leaves {@code GL_PACK_ROW_LENGTH} at the width of whatever it last
-     * read and {@code GL_PACK_ALIGNMENT} at that format's alignment, and GlStateManager
-     * caches both. With a 2560-pixel row length left behind, a {@code glGetTexImage} into
-     * the sky read-back PBO needs more bytes than the PBO holds and fails with
-     * GL_INVALID_OPERATION on every frame. Going through GlStateManager keeps vanilla's
-     * cache truthful for its own next read-back.
+     * read and {@code GL_PACK_ALIGNMENT} at that format's alignment. With a 2560-pixel row
+     * length left behind, a {@code glGetTexImage} into the sky read-back PBO needs more
+     * bytes than the PBO holds and fails with GL_INVALID_OPERATION on every frame. The
+     * backend caches neither value: it sets both before every read-back of its own, so
+     * setting them here leaves it nothing to restore.
      */
     private static void packTightly() {
-        GlStateManager._pixelStore(GL11.GL_PACK_ROW_LENGTH, 0);
-        GlStateManager._pixelStore(GL11.GL_PACK_ALIGNMENT, 4);
+        RenderSystem.assertOnRenderThread();
+        GL11.glPixelStorei(GL11.GL_PACK_ROW_LENGTH, 0);
+        GL11.glPixelStorei(GL11.GL_PACK_ALIGNMENT, 4);
     }
 
     void readTransmittanceLut(ByteBuffer destination) {
@@ -440,7 +441,7 @@ final class AtmosphericSkyGenerator {
         GL15.glBindBuffer(
                 GL21.GL_PIXEL_PACK_BUFFER,
                 readbackBuffers[readbackWriteIndex]);
-        GlStateManager._activeTexture(
+        GlStateCache.activeTexture(
                 GL13.GL_TEXTURE0 + FINAL_SKY_TEXTURE_UNIT);
         GL11.glBindTexture(
                 GL11.GL_TEXTURE_2D,
@@ -456,7 +457,7 @@ final class AtmosphericSkyGenerator {
                 GL32.glFenceSync(
                         GL32.GL_SYNC_GPU_COMMANDS_COMPLETE,
                         0);
-        GlStateManager._activeTexture(GL13.GL_TEXTURE0);
+        GlStateCache.activeTexture(GL13.GL_TEXTURE0);
         readbackWriteIndex =
                 (readbackWriteIndex + 1) % READBACK_RING_SIZE;
         pendingReadbacks++;

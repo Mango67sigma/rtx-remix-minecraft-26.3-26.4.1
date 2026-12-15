@@ -9,7 +9,6 @@ import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.renderpearl.api.commands.RenderPass;
 import com.mojang.renderpearl.api.pipeline.ColorTargetState;
 import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
-import com.mojang.renderpearl.api.pipeline.RenderPipeline;
 import com.mojang.renderpearl.api.textures.FilterMode;
 import com.mojang.renderpearl.api.textures.GpuTextureView;
 import com.nvidia.rtxremix.minecraft.RtxRemixCommonMod;
@@ -17,8 +16,6 @@ import net.minecraft.client.renderer.BindGroupLayouts;
 import net.minecraft.resources.Identifier;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-
-import java.util.Optional;
 
 /**
  * Draws the Remix output image as a full-screen triangle, without blending, on
@@ -29,7 +26,7 @@ import java.util.Optional;
  * a frame Remix has not written, and vanilla's frame then stays as it is.
  *
  * <p>Render thread only. The draw goes through a {@code RenderPass} with its own
- * {@link RenderPipeline} rather than raw GL, so the GL backend's cached state
+ * {@link PassPipeline} rather than raw GL, so the GL backend's cached state
  * stays valid for everything vanilla draws afterwards. The pipeline neither tests
  * nor writes depth and does not blend: the Remix image replaces vanilla's output.
  */
@@ -38,18 +35,18 @@ public class TextureOverlay {
     private static final Logger LOGGER = LoggerFactory.getLogger(TextureOverlay.class);
 
     /**
-     * Full-screen triangle from the vanilla screen-quad vertex stage; the fragment
+     * Full-screen triangle from vanilla's full-screen vertex stage; the fragment
      * stage flips Y and discards texels whose alpha is zero, which is what keeps a
      * frame Remix has not written out of the composite.
      */
-    private static final RenderPipeline BLIT = RenderPipeline.builder()
+    private static final PassPipeline BLIT = PassPipeline.forColorPass(PassPipeline.builder()
             .withLocation(Identifier.fromNamespaceAndPath(RtxRemixCommonMod.MOD_ID, "pipeline/remix_blit"))
-            .withVertexShader("core/screenquad")
+            .withVertexShader(PassPipeline.FULL_SCREEN_VERTEX_SHADER)
             .withFragmentShader(Identifier.fromNamespaceAndPath(RtxRemixCommonMod.MOD_ID, "core/remix_blit"))
             .withBindGroupLayout(BindGroupLayouts.IN_SAMPLER)
             .withPrimitiveTopology(PrimitiveTopology.TRIANGLES)
             .withColorTargetState(ColorTargetState.DEFAULT)
-            .build();
+            .build());
 
     public TextureOverlay() {
         LOGGER.info("TextureOverlay initialized");
@@ -77,10 +74,8 @@ public class TextureOverlay {
     }
 
     private void renderTextureOverlay(GpuTextureView remixColor, GpuTextureView colorView) {
-        try (RenderPass pass = RenderSystem.getDevice()
-                .createCommandEncoder()
-                .createRenderPass(() -> "Remix composite", colorView, Optional.empty())) {
-            pass.setPipeline(RenderSystem.getCompiledPipeline(BLIT));
+        try (RenderPass pass = PassPipeline.openColorPass(() -> "Remix composite", colorView)) {
+            PassPipeline.bind(pass, BLIT);
             pass.setUniform(
                     "InSampler",
                     remixColor,

@@ -6,8 +6,6 @@ package com.nvidia.rtxremix.minecraft.sky;
 
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.MeshData;
-import com.mojang.renderpearl.api.vertex.VertexFormat;
-import com.mojang.renderpearl.api.vertex.VertexFormatElement;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.util.Arrays;
@@ -21,13 +19,14 @@ import org.joml.Vector3f;
  * draws exactly the stars Minecraft would.
  *
  * <p>Vanilla builds its star buffer once per {@code SkyRenderer}, which {@code LevelRenderer}
- * creates lazily in its sky pass and recreates on a resource reload; the
- * {@code SkyRendererMixin} publishes each build here. The sky pass is skipped while the
- * camera's fog hides the sky (blindness, powder snow, lava, boss fog), so a world joined in
- * one of those never builds vanilla's stars. The Remix sky then takes {@link #generate()},
- * the same deterministic field transcribed from {@code SkyRenderer.buildStars}: the capture
- * stays the preferred source, and the two are the same stars. The builder runs on the render
- * thread, as does every reader.
+ * creates when it first needs one and recreates on a resource reload; the
+ * {@code SkyRendererMixin} publishes each build here. Minecraft 26.3 needs one only in its sky
+ * pass, which it skips while the camera's fog hides the sky (blindness, powder snow, lava,
+ * boss fog), so a world joined in one of those builds no stars; 26.4 creates it while it sets
+ * up the first frame of a level. Until vanilla has built its stars the Remix sky takes
+ * {@link #generate()}, the same deterministic field transcribed from
+ * {@code SkyRenderer.buildStars}: the capture stays the preferred source, and the two are the
+ * same stars. The builder runs on the render thread, as does every reader.
  */
 public final class VanillaStarField {
 
@@ -46,21 +45,16 @@ public final class VanillaStarField {
     /**
      * Copies the position element of every vertex of a freshly built star mesh.
      *
-     * @param mesh the mesh vanilla's {@code buildStars} produced; it is only read, and stays
-     *     owned by the caller
+     * @param mesh the mesh vanilla's {@code buildStars} produced, in the
+     *     {@code DefaultVertexFormat.POSITION} layout it builds the stars in; it is only read,
+     *     and stays owned by the caller
      */
     public static void capture(MeshData mesh) {
-        MeshData.DrawState state = mesh.drawState();
-        VertexFormat format = state.format();
-        VertexFormatElement position = format.getElement(DefaultVertexFormat.POSITION_SEMANTIC_NAME);
-        if (position == null) {
-            positions = null;
-            return;
-        }
-
-        int vertexCount = state.vertexCount();
-        int stride = format.getVertexSize();
-        int positionOffset = position.offset();
+        int vertexCount = mesh.drawState().vertexCount();
+        int stride = DefaultVertexFormat.POSITION.getVertexSize();
+        int positionOffset = DefaultVertexFormat.POSITION
+                .getElement(DefaultVertexFormat.POSITION_SEMANTIC_NAME)
+                .offset();
         ByteBuffer vertices = mesh.vertexBuffer().duplicate().order(ByteOrder.nativeOrder());
         float[] captured = new float[vertexCount * 3];
         for (int vertex = 0; vertex < vertexCount; vertex++) {

@@ -9,13 +9,11 @@ import com.mojang.renderpearl.api.pipeline.ColorTargetState;
 import com.mojang.renderpearl.api.pipeline.CompareOp;
 import com.mojang.renderpearl.api.pipeline.DepthStencilState;
 import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
-import com.mojang.renderpearl.api.pipeline.RenderPipeline;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.WeakHashMap;
-import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.client.renderer.rendertype.RenderSetup;
 import net.minecraft.client.renderer.rendertype.RenderType;
 import net.minecraft.client.renderer.rendertype.TextureTransform;
@@ -29,14 +27,16 @@ import net.minecraft.resources.Identifier;
  * so the layer is where geometry and material meet and the one place material
  * identity is read. Its {@link RenderSetup}, reached through the access widener,
  * names the texture the layer is submitted under, if any, and its
- * {@link RenderPipeline} gives the {@link SurfaceMode} Remix shades with, whether the
+ * pipeline gives the {@link SurfaceMode} Remix shades with, whether the
  * geometry is streamed afresh every frame, the {@link Topology}, and whether an
  * untextured layer carries geometry worth submitting at all.
  *
- * <p>Minecraft 26.3 has no render phases any more: what {@code RenderStateShard}
+ * <p>Minecraft has no render phases any more: what {@code RenderStateShard}
  * used to say about a layer's shader program, transparency and depth test is now
  * the pipeline's identity, its colour target blend function and its depth-stencil
- * state. The verdicts below are the 1.21.1 ones re-derived from those.
+ * state. The verdicts below are the 1.21.1 ones re-derived from those. Which
+ * pipeline object stands for which kind of surface differs by Minecraft version,
+ * so the identity checks are in {@link RenderLayerPipelines}.
  */
 final class RenderLayerUtils {
 
@@ -175,10 +175,12 @@ final class RenderLayerUtils {
     }
 
     private static Optional<Identifier> capturableTextureUncached(RenderType layer) {
-        RenderPipeline pipeline = layer.pipeline();
+        var pipeline = RenderLayerPipelines.of(layer);
         // An outline render type is vanilla's glow silhouette of a model, drawn into
         // the outline target over the whole scene; it carries no surface.
-        if (layer.isOutline() || !depthTested(pipeline) || isGlintPass(pipeline)) {
+        if (layer.isOutline()
+                || !depthTested(pipeline.getDepthStencilState())
+                || isGlintPass(pipeline.getColorTargetStates())) {
             return Optional.empty();
         }
         return extractTexture(layer);
@@ -194,11 +196,11 @@ final class RenderLayerUtils {
      * position only; they draw with the texture {@link EndPortalSurface} bakes instead.
      */
     private static Optional<Identifier> extractTexture(RenderType layer) {
-        RenderPipeline pipeline = layer.pipeline();
-        if (pipeline == RenderPipelines.END_PORTAL) {
+        var pipeline = RenderLayerPipelines.of(layer);
+        if (RenderLayerPipelines.isEndPortal(pipeline)) {
             return EndPortalSurface.PORTAL_TEXTURE;
         }
-        if (pipeline == RenderPipelines.END_GATEWAY) {
+        if (RenderLayerPipelines.isEndGateway(pipeline)) {
             return EndPortalSurface.GATEWAY_TEXTURE;
         }
         return boundTexture(layer, PRIMARY_SAMPLER);
@@ -248,31 +250,27 @@ final class RenderLayerUtils {
     }
 
     /**
-     * Whether the pipeline tests depth at all. A pipeline built without a depth-stencil
-     * state, or with one that always passes, draws over the whole scene.
+     * Whether a pipeline with this depth-stencil state tests depth at all. A pipeline
+     * built without one, or with one that always passes, draws over the whole scene.
+     *
+     * @param depth the pipeline's depth-stencil state, or null when it has none
      */
-    static boolean depthTested(RenderPipeline pipeline) {
-        DepthStencilState depth = pipeline.getDepthStencilState();
+    static boolean depthTested(DepthStencilState depth) {
         return depth != null && depth.depthTest() != CompareOp.ALWAYS_PASS;
     }
 
-    /** The end portal and end gateway pipelines, which draw with a baked texture; see {@link #extractTexture}. */
-    static boolean isEndPortalPipeline(RenderPipeline pipeline) {
-        return pipeline == RenderPipelines.END_PORTAL || pipeline == RenderPipelines.END_GATEWAY;
-    }
-
     /**
-     * Whether the pipeline is one of vanilla's separate glint passes: a model drawn a
+     * Whether a pipeline with these colour targets is a separate glint pass: a model drawn a
      * second time over what is already on screen, with the glint texture alone, blended
-     * with {@code BlendFunction.GLINT} and depth-tested for equality. 26.3 still draws
+     * with {@code BlendFunction.GLINT} and depth-tested for equality. Vanilla still draws
      * two glints that way, the patterned shield's and the trimmed armour's. Such a pass
      * has no surface of its own to carry the glint, and captured as a layer it would
      * stand in front of the surface it covers by less than the runtime's ray-resume
      * offset and hide that surface (see {@code RemixEntitySubmitter.glintFor}). So it is
      * not captured, and a patterned shield or trimmed armour shows no glint.
      */
-    static boolean isGlintPass(RenderPipeline pipeline) {
-        return BlendFunction.GLINT.equals(blendFunction(pipeline));
+    static boolean isGlintPass(List<ColorTargetState> colorTargets) {
+        return BlendFunction.GLINT.equals(blendFunction(colorTargets));
     }
 
     /**
@@ -293,7 +291,7 @@ final class RenderLayerUtils {
 
     /**
      * Whether a layer that draws without a texture still carries geometry worth
-     * submitting to Remix. In 26.3, as in 1.21.1, the lead between a mob and its
+     * submitting to Remix. As in 1.21.1, the lead between a mob and its
      * holder is the only such layer.
      *
      * <p>Two conditions, both about what the layer can actually shade with.
@@ -328,16 +326,11 @@ final class RenderLayerUtils {
 
     private static boolean isStreamedPerFrameUncached(RenderType layer) {
         return classifyStreamedPerFrame(topology(layer).orElse(Topology.QUADS),
-                isBeaconBeamPipeline(layer.pipeline()));
+                RenderLayerPipelines.isBeaconBeam(RenderLayerPipelines.of(layer)));
     }
 
     static boolean classifyStreamedPerFrame(Topology topology, boolean beaconBeamProgram) {
         return topology == Topology.TRIANGLE_STRIP || beaconBeamProgram;
-    }
-
-    static boolean isBeaconBeamPipeline(RenderPipeline pipeline) {
-        return pipeline == RenderPipelines.BEACON_BEAM_OPAQUE
-                || pipeline == RenderPipelines.BEACON_BEAM_TRANSLUCENT;
     }
 
     /**
@@ -358,58 +351,33 @@ final class RenderLayerUtils {
      * behind it where the beam runs through glass.
      */
     static SurfaceMode surfaceMode(RenderType layer) {
-        RenderPipeline pipeline = layer.pipeline();
+        var pipeline = RenderLayerPipelines.of(layer);
         // The baked end portal tile is opaque everywhere, so an alpha test would
         // only cost a texture read per hit.
-        if (isEndPortalPipeline(pipeline)) {
+        if (RenderLayerPipelines.isEndPortal(pipeline) || RenderLayerPipelines.isEndGateway(pipeline)) {
             return SurfaceMode.OPAQUE;
         }
-        BlendFunction blend = blendFunction(pipeline);
+        BlendFunction blend = blendFunction(pipeline.getColorTargetStates());
         return classifySurfaceMode(
-                isEmissivePipeline(pipeline),
-                isBeaconBeamPipeline(pipeline),
+                RenderLayerPipelines.isEmissive(pipeline),
+                RenderLayerPipelines.isBeaconBeam(pipeline),
                 BlendFunction.ADDITIVE.equals(blend),
-                BlendFunction.TRANSLUCENT.equals(blend) || pipeline == RenderPipelines.CRUMBLING,
-                isSolidPipeline(pipeline),
-                isTextPipeline(pipeline));
+                BlendFunction.TRANSLUCENT.equals(blend) || RenderLayerPipelines.isCrumbling(pipeline),
+                RenderLayerPipelines.isSolid(pipeline),
+                RenderLayerPipelines.isText(pipeline));
     }
 
-    /** The first colour target's blend function, or null for an opaque pipeline. */
-    private static BlendFunction blendFunction(RenderPipeline pipeline) {
-        List<ColorTargetState> targets = pipeline.getColorTargetStates();
-        for (ColorTargetState target : targets) {
+    /**
+     * The blend function of the first colour target a pipeline draws to, or null for an
+     * opaque pipeline.
+     */
+    static BlendFunction blendFunction(List<ColorTargetState> colorTargets) {
+        for (ColorTargetState target : colorTargets) {
             if (target != null) {
                 return target.blendFunction().orElse(null);
             }
         }
         return null;
-    }
-
-    /** The eyes and the translucent-emissive entity pipelines, which vanilla draws unlit at full brightness. */
-    static boolean isEmissivePipeline(RenderPipeline pipeline) {
-        return pipeline == RenderPipelines.EYES
-                || pipeline == RenderPipelines.ENTITY_TRANSLUCENT_EMISSIVE;
-    }
-
-    /**
-     * The solid entity pipelines: the one every opaque model draws with, its forward
-     * z-offset variant, and the glinted one, which draws the same solid surface with the
-     * glint added in its shader; see {@link #glint}.
-     */
-    static boolean isSolidPipeline(RenderPipeline pipeline) {
-        return pipeline == RenderPipelines.ENTITY_SOLID
-                || pipeline == RenderPipelines.ENTITY_SOLID_Z_OFFSET_FORWARD
-                || pipeline == RenderPipelines.ENTITY_SOLID_GLINT;
-    }
-
-    /** The world-text pipelines, intensity (grayscale) pages included. See-through ones never get here. */
-    static boolean isTextPipeline(RenderPipeline pipeline) {
-        return pipeline == RenderPipelines.TEXT
-                || pipeline == RenderPipelines.TEXT_GRAYSCALE
-                || pipeline == RenderPipelines.TEXT_POLYGON_OFFSET
-                || pipeline == RenderPipelines.TEXT_GRAYSCALE_POLYGON_OFFSET
-                || pipeline == RenderPipelines.TEXT_SEE_THROUGH
-                || pipeline == RenderPipelines.TEXT_GRAYSCALE_SEE_THROUGH;
     }
 
     /**

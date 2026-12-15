@@ -3,7 +3,9 @@
     "minVersion": "0.8",
     "package": "com.nvidia.rtxremix.minecraft.mixin",
     "compatibilityLevel": "JAVA_25",
-    "client": [],
+    "client": [
+        "CloudRendererOitMixin"
+    ],
     "injectors": {
         "defaultRequire": 1
     }

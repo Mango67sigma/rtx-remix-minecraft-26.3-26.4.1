@@ -13,7 +13,9 @@ import com.mojang.renderpearl.backend.opengl.GlTexture;
 /**
  * A {@link GlTexture} over a GL texture name the mod created and owns, so the
  * Remix interop images can be sampled through Minecraft's {@code RenderPass}
- * API like any other texture.
+ * API like any other texture. This is the wrapper for Minecraft 26.3, where
+ * {@code GlTexture} is a public class constructed without a device; each
+ * Minecraft version has its own copy with the same methods.
  *
  * <p>The GL backend binds a sampled texture through {@code GlTextureView.glId()},
  * which is all this wrapper has to provide. {@link #close()} is a no-op because

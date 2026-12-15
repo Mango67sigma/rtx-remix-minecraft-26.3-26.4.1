@@ -33,6 +33,10 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  * private draw is cancelled at its head while Remix renders the world, so neither
  * transparency mode draws vanilla weather; {@link RemixWeatherRenderer} draws
  * the same buffer later, over the composited Remix image.
+ *
+ * <p>This is the mixin for Minecraft 26.3. Minecraft 26.4 keeps its weather
+ * textures as texture handles and draws through one public method, so it has a
+ * mixin of its own under this name.
  */
 @Mixin(WeatherEffectRenderer.class)
 public abstract class WeatherEffectRendererMixin {
@@ -52,12 +56,17 @@ public abstract class WeatherEffectRendererMixin {
         if (weather == null) {
             return;
         }
-        weather.capture(
-                vertexBuffer,
-                rainTexture,
-                snowTexture,
-                renderState.rainColumns.size(),
-                renderState.snowColumns.size());
+        int rainColumns = renderState.rainColumns.size();
+        int snowColumns = renderState.snowColumns.size();
+        weather.capture(vertexBuffer, rainColumns, snowColumns);
+        // The weather pass binds a texture only for columns it draws, so only then
+        // is its view taken: getTextureView throws on a texture that holds none.
+        if (rainColumns > 0 && rainTexture != null) {
+            weather.captureRainTexture(rainTexture.getTextureView(), rainTexture.getSampler());
+        }
+        if (snowColumns > 0 && snowTexture != null) {
+            weather.captureSnowTexture(snowTexture.getTextureView(), snowTexture.getSampler());
+        }
     }
 
     @Inject(

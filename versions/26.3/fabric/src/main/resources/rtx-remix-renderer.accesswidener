@@ -18,6 +18,18 @@ accessWidener v2 official
 # No directives needed: OptionInstance$SliderableValueSet (used by RtxOptionFactory for deferred
 # slider application) is a public nested type in 26.3.
 
+# ===== section: gl-interop =====
+
+# The Remix interop images are sampled through Minecraft's RenderPass API as a GlTexture
+# over a GL name the mod owns (ExternalGlTexture). GlTexture is public in 26.3 and
+# package-private in 26.4, where its constructor also takes the GL device.
+accessible class com/mojang/renderpearl/backend/opengl/GlTexture
+# The GL device, package-private in both versions. In 26.4 it owns the state cache the
+# mod's raw GL goes through (GlStateCache) and constructs every GlTexture. It is the
+# backend of the frontend device RenderSystem hands out, a private field.
+accessible class com/mojang/renderpearl/backend/opengl/GlDevice
+accessible field com/mojang/renderpearl/frontend/FrontendGpuDevice backend Lcom/mojang/renderpearl/backend/api/GpuDeviceBackend;
+
 # ===== section: entities =====
 
 # ModelPart inner records for cuboid-level capture. Fabric's transitive widener opens
