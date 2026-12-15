@@ -409,3 +409,177 @@ def test_jvm_tests_take_the_targets_source_roots_from_the_build():
             directory = REPO_ROOT / "versions" / version / root
             naming += [path for path in directory.rglob("*.java") if version_directory.search(path.read_text("utf-8"))]
     assert not naming, f"these tests name a versions/<version>/ directory: {naming}"
+
+
+# What a Java declaration may carry before its type and name.
+JAVA_MODIFIERS = {
+    "public", "protected", "private", "static", "final", "abstract", "synchronized", "native", "default", "strictfp",
+    "sealed", "non-sealed",
+}
+ANNOTATION = re.compile(r"@[\w.]+(?:\s*\([^()]*\))?")
+
+
+def java_without_comments_and_literals(source: str) -> str:
+    """The source without comments, and with every string, text block and char literal emptied."""
+    out: list[str] = []
+    i, n = 0, len(source)
+    while i < n:
+        if source.startswith("/*", i):
+            end = source.find("*/", i + 2)
+            i = n if end < 0 else end + 2
+            out.append(" ")
+        elif source.startswith("//", i):
+            end = source.find("\n", i)
+            i = n if end < 0 else end
+        elif source.startswith('"""', i):
+            end = source.find('"""', i + 3)
+            i = n if end < 0 else end + 3
+            out.append('""')
+        elif source[i] in "\"'":
+            quote, j = source[i], i + 1
+            while j < n and source[j] != quote:
+                j += 2 if source[j] == "\\" else 1
+            out.append(quote * 2)
+            i = j + 1
+        else:
+            out.append(source[i])
+            i += 1
+    return "".join(out)
+
+
+def top_level_declarations(source: str) -> list[str]:
+    """The member declarations of the file's top-level type, each without its body or initializer."""
+    depth, text = 0, []
+    for ch in java_without_comments_and_literals(source):
+        if ch == "{":
+            if depth == 1:
+                text.append(";")
+            depth += 1
+        elif ch == "}":
+            depth -= 1
+        elif depth == 1:
+            text.append(ch)
+    return [statement.strip() for statement in "".join(text).split(";") if statement.strip()]
+
+
+def without_type_parameters(text: str) -> str:
+    """text without a leading <...> type parameter list, which may nest."""
+    if not text.startswith("<"):
+        return text
+    depth = 0
+    for index, ch in enumerate(text):
+        depth += {"<": 1, ">": -1}.get(ch, 0)
+        if depth == 0:
+            return text[index + 1 :].strip()
+    return text
+
+
+def simple_type(text: str) -> str:
+    """A type as written, without annotations, whitespace or package qualifiers, which differ when a class moved."""
+    text = re.sub(r"\s+", "", ANNOTATION.sub("", text))
+    return re.sub(r"\b(?:[a-z_]\w*\.)+(?=[A-Z])", "", text)
+
+
+def parameter_types(parameters: str) -> tuple[str, ...]:
+    parts, depth, current = [], 0, []
+    for ch in parameters:
+        depth += {"<": 1, ">": -1}.get(ch, 0)
+        if ch == "," and depth == 0:
+            parts.append("".join(current))
+            current = []
+        else:
+            current.append(ch)
+    parts.append("".join(current))
+    types = []
+    for part in (ANNOTATION.sub(" ", part).replace("final ", " ").strip() for part in parts):
+        if part:
+            types.append(simple_type(part.rsplit(None, 1)[0]))
+    return tuple(types)
+
+
+def visible_signatures(path: Path) -> set[tuple[str, str, str, tuple[str, ...]]]:
+    """The public, protected and package-private methods and constructors the file's top-level type declares, as
+    (static, return type, name, parameter types). An @Override implements its supertype's contract, which is the
+    Minecraft version's own, so it is no part of what the class offers the code its versions share."""
+    signatures = set()
+    for declaration in top_level_declarations(path.read_text(encoding="utf-8")):
+        match = re.fullmatch(r"(.*?)\b(\w+)\s*\((.*)\)\s*(?:throws\s+[\w.,\s]+)?(?:default\s+.*)?", declaration, re.S)
+        if not match or "=" in match.group(1) or "@Override" in match.group(1):
+            continue
+        head, name, parameters = match.groups()
+        words = ANNOTATION.sub(" ", head).split()
+        if "private" in words or not words and not name[:1].isupper():
+            continue
+        if {"class", "interface", "enum", "record", "new", "return"} & set(words):
+            continue
+        result = without_type_parameters(" ".join(word for word in words if word not in JAVA_MODIFIERS))
+        signatures.add(("static" if "static" in words else "", simple_type(result), name, parameter_types(parameters)))
+    return signatures
+
+
+def overriding_sources(version: str, loader: str) -> list[tuple[Path, Path]]:
+    """Each main Java file of the version's own roots that hides an inherited one, with the file it hides."""
+    pairs = []
+    for own_root in own_roots(version, loader, "main java"):
+        for path, own in files_under(own_root).items():
+            if not path.endswith(".java"):
+                continue
+            for inherited_root in inherited_roots(version, loader, "main java"):
+                inherited = REPO_ROOT / inherited_root / path
+                if inherited.is_file():
+                    pairs.append((own, inherited))
+    return pairs
+
+
+@pytest.mark.parametrize(("version", "loader"), TARGETS)
+def test_a_class_that_overrides_its_base_keeps_the_signatures_the_shared_code_calls(version: str, loader: str):
+    # A class a version holds in place of its base's (a seam, or a whole-file variant) is called by the code both
+    # versions compile, so it declares every public, protected and package-private method and constructor of the
+    # base's class, with the same parameter types. It may add members only it calls. A mixin is left out: its members
+    # are reached through the mixin's own interfaces and hooks, which may differ with the vanilla class it targets.
+    mixin_directory = MIXIN_PACKAGE.replace(".", "/") + "/"
+    pairs = overriding_sources(version, loader)
+    assert pairs, f"Minecraft {version} overrides no class of its base"
+    lost = {}
+    for own, inherited in pairs:
+        if mixin_directory in own.as_posix():
+            continue
+        missing = visible_signatures(inherited) - visible_signatures(own)
+        if missing:
+            lost[own.relative_to(REPO_ROOT).as_posix()] = sorted(missing)
+    assert not lost, f"these classes of Minecraft {version} drop signatures their base class has: {lost}"
+
+
+def test_signatures_are_read_from_declarations_only():
+    # The reader the seam test relies on, over a class that has every kind of member it must tell apart.
+    source = """
+        package example;
+        /** A doc comment that mentions void ignored(int x); */
+        public final class Seam<T> extends Base {
+            private static final String TEXT = "static void fromString(int x) {}";
+            static int count;
+            Seam(T value, int count) { super(value); }
+            public static <K extends Comparable<K>, V> java.util.Map<K, V> map(@Nullable K key, final V value) {
+                return null;
+            }
+            static net.minecraft.world.level.block.state.BlockState state(java.util.List<? extends T> list) { return null; }
+            protected abstract void hook();
+            @Override
+            public String toString() { return TEXT; }
+            private static void hidden(int value) {}
+            static final class Nested { public void inner() {} }
+            interface Callback { void call(int a, int b); }
+        }
+    """
+    path = Path(__file__).parent / "__pycache__" / "SeamSignatureSample.java"
+    path.parent.mkdir(exist_ok=True)
+    path.write_text(source, encoding="utf-8")
+    try:
+        assert visible_signatures(path) == {
+            ("", "", "Seam", ("T", "int")),
+            ("static", "Map<K,V>", "map", ("K", "V")),
+            ("static", "BlockState", "state", ("List<?extendsT>",)),
+            ("", "void", "hook", ()),
+        }
+    finally:
+        path.unlink()
