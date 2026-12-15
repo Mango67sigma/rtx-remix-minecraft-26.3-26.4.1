@@ -4,8 +4,11 @@
  */
 package com.nvidia.rtxremix.minecraft.terrain;
 
+import com.nvidia.rtxremix.ErrorCode;
 import com.nvidia.rtxremix.InstanceCategoryBit;
 import com.nvidia.rtxremix.RemixAPI;
+import com.nvidia.rtxremix.Transform;
+import com.nvidia.rtxremix.minecraft.RenderOrigin;
 import com.nvidia.rtxremix.minecraft.asset.RemixInstance;
 import com.nvidia.rtxremix.minecraft.asset.RemixMesh;
 import com.nvidia.rtxremix.minecraft.asset.RemixMeshSurface;
@@ -32,7 +35,7 @@ class ChunkManagerMeshInstallTest {
 
     @Test
     void oneInstallPassPublishesMultipleCompletedColumnsWithoutNativeWork() throws Exception {
-        ChunkManager manager = new ChunkManager(null);
+        ChunkManager manager = manager();
         try {
             Object firstOwner = readyEmptyColumn(manager, 1, 2);
             Object secondOwner = readyEmptyColumn(manager, 2, 2);
@@ -56,11 +59,11 @@ class ChunkManagerMeshInstallTest {
 
     @Test
     void rollbackHidesActivatedPrefixInReverseAndPreservesProgress() throws Exception {
-        ChunkManager manager = new ChunkManager(null);
+        ChunkManager manager = manager();
         TrackingInstance first = new TrackingInstance(false);
         TrackingInstance second = new TrackingInstance(false);
         try {
-            Object cursor = newCursor(newDetachedResult(0));
+            Object cursor = newCursor(newDetachedResult(0, 0));
             addPage(cursor, first, ChunkManager.CAT_SOLID, 0x20);
             addPage(cursor, second, ChunkManager.CAT_CUTOUT, 0x40);
             set(cursor, "staged", true);
@@ -86,10 +89,10 @@ class ChunkManagerMeshInstallTest {
 
     @Test
     void failedRollbackKeepsActivationOwnedByCursor() throws Exception {
-        ChunkManager manager = new ChunkManager(null);
+        ChunkManager manager = manager();
         TrackingInstance instance = new TrackingInstance(true);
         try {
-            Object cursor = newCursor(newDetachedResult(0));
+            Object cursor = newCursor(newDetachedResult(0, 0));
             addPage(cursor, instance, ChunkManager.CAT_SOLID, 0x80);
             set(cursor, "staged", true);
             set(cursor, "nextActivation", 1);
@@ -106,8 +109,36 @@ class ChunkManagerMeshInstallTest {
     }
 
     @Test
+    void pagesAreSubmittedRelativeToTheRenderOriginAtEachSubmit() throws Exception {
+        Object world = new Object();
+        RenderOrigin origin = new RenderOrigin((ox, oy, oz) -> ErrorCode.SUCCESS);
+        origin.update(world, 30_000_000.0, 300.0, -30_000_000.0);
+        ChunkManager manager = new ChunkManager(null, origin);
+        TrackingInstance instance = new TrackingInstance(false);
+        try {
+            // The column starts at (30,000,016, -30,000,016), and the origin snaps to
+            // (30,000,128, 512, -30,000,128).
+            Object cursor = newCursor(newDetachedResult(1_875_001, -1_875_001));
+            addPage(cursor, instance, ChunkManager.CAT_SOLID, 0);
+            set(cursor, "staged", true);
+
+            assertTrue((boolean) invoke(manager, "activateNextPage",
+                    new Class<?>[]{nested("MeshInstallCursor"), RemixAPI.class}, cursor, null));
+            assertArrayEquals(new float[]{-112f, -512f, 112f}, instance.submittedTranslation);
+
+            origin.update(world, 30_000_700.0, 300.0, -30_000_000.0);
+            assertTrue(rollbackOne(manager, cursor));
+            assertArrayEquals(new float[]{-624f, -512f, 112f}, instance.submittedTranslation,
+                    "A resubmitted page must follow the origin current at the submit");
+        } finally {
+            instance.destroy();
+            manager.destroy();
+        }
+    }
+
+    @Test
     void staleResultRequiresExactOwnerGenerationAndEpochAcrossReload() throws Exception {
-        ChunkManager manager = new ChunkManager(null);
+        ChunkManager manager = manager();
         try {
             TerrainState terrain = terrain(manager);
             terrain.addSection(7, 3, -9, 1, "first load");
@@ -152,7 +183,7 @@ class ChunkManagerMeshInstallTest {
 
     @Test
     void categoryReplacementPreservesUnchangedPageIdentities() throws Exception {
-        ChunkManager manager = new ChunkManager(null);
+        ChunkManager manager = manager();
         try {
             Object owner = markColumnDirty(manager, 2, 5, 1 << ChunkManager.CAT_CUTOUT);
             int[] ownerFingerprints = (int[]) field(owner, "categoryFingerprints");
@@ -200,7 +231,7 @@ class ChunkManagerMeshInstallTest {
 
     @Test
     void abortedInstallRestoresDirtyMaskAndBalancesByteAccounting() throws Exception {
-        ChunkManager manager = new ChunkManager(null);
+        ChunkManager manager = manager();
         TrackingMesh uninstalledMesh = new TrackingMesh();
         try {
             terrain(manager).addSection(-2, 1, 4, 1, "live");
@@ -237,7 +268,7 @@ class ChunkManagerMeshInstallTest {
 
     @Test
     void freshSectionStreamingSettlesWhileReplacementBuildsImmediately() throws Exception {
-        ChunkManager manager = new ChunkManager(null);
+        ChunkManager manager = manager();
         try {
             set(manager, "terrainFrame", 100L);
             Object owner = markColumnDirty(manager, 4, -6, 1 << ChunkManager.CAT_SOLID);
@@ -272,14 +303,13 @@ class ChunkManagerMeshInstallTest {
         }
     }
 
-    private static Object newDetachedResult(long accountedBytes) throws Exception {
+    private static Object newDetachedResult(int cx, int cz) throws Exception {
         Class<?> ownerType = nested("ColumnRenderState");
         Constructor<?> ownerConstructor = ownerType.getDeclaredConstructor(
                 long.class, int.class, int.class);
         ownerConstructor.setAccessible(true);
-        Object owner = ownerConstructor.newInstance(0L, 0, 0);
-        return newResult(owner, 0, 0, new int[ChunkManager.CAT_COUNT],
-                0, accountedBytes);
+        Object owner = ownerConstructor.newInstance(0L, cx, cz);
+        return newResult(owner, 0, 0, new int[ChunkManager.CAT_COUNT], 0, 0);
     }
 
     private static Object readyEmptyColumn(ChunkManager manager, int cx, int cz)
@@ -347,6 +377,10 @@ class ChunkManagerMeshInstallTest {
     private static boolean isStale(ChunkManager manager, Object result) throws Exception {
         return (boolean) invoke(manager, "isStale",
                 new Class<?>[]{nested("MeshBuildResult")}, result);
+    }
+
+    private static ChunkManager manager() {
+        return new ChunkManager(null, new RenderOrigin((ox, oy, oz) -> ErrorCode.SUCCESS));
     }
 
     private static Object invoke(Object target, String name, Class<?>[] parameterTypes,
@@ -442,6 +476,8 @@ class ChunkManagerMeshInstallTest {
     private static final class TrackingInstance extends RemixInstance {
         int categoryFlags;
         int drawCalls;
+        Transform transform;
+        float[] submittedTranslation;
         final boolean failDraw;
 
         TrackingInstance(boolean failDraw) {
@@ -456,8 +492,18 @@ class ChunkManagerMeshInstallTest {
         }
 
         @Override
+        public TrackingInstance setTransform(Transform transform) {
+            this.transform = transform;
+            return this;
+        }
+
+        @Override
         public void drawFast(RemixAPI api) {
             drawCalls++;
+            if (transform != null) {
+                submittedTranslation = new float[]{
+                        transform.matrix[3], transform.matrix[7], transform.matrix[11]};
+            }
             if (failDraw) throw new IllegalStateException("synthetic hide failure");
         }
     }

@@ -5,6 +5,7 @@
 package com.nvidia.rtxremix.minecraft.gl;
 
 import com.mojang.renderpearl.api.GpuFormat;
+import com.mojang.renderpearl.api.pipeline.ColorTargetState;
 import com.mojang.renderpearl.api.textures.GpuTexture;
 import com.mojang.renderpearl.api.textures.GpuTextureView;
 import com.mojang.renderpearl.backend.opengl.GlStateManager;
@@ -42,6 +43,7 @@ import static org.lwjgl.opengl.GL45.*;
 public final class GlInterop {
     private static final Logger LOGGER = LoggerFactory.getLogger(GlInterop.class);
     private static final int[] NO_BUFFERS = new int[0];
+    private static final float[] TRANSPARENT = {0.0f, 0.0f, 0.0f, 0.0f};
 
     private final InteropImage colorImage = new InteropImage(true);
     private final InteropImage depthImage = new InteropImage(false);
@@ -164,6 +166,14 @@ public final class GlInterop {
         glFlush();
     }
 
+    /**
+     * Copies the host frame into the shared color image and zeroes its alpha.
+     *
+     * <p>Remix writes opaque output into the same image, so zero alpha marks a
+     * frame Remix has not written, for example while it compiles shaders.
+     * {@link TextureOverlay} and the rain shader leave such a frame undrawn;
+     * drawing it would composite the previous host frame into the next one.
+     */
     public void copyFromFramebuffer(int sourceFbo) {
         drainStaleGlErrors();
         if (!colorImage.available()) {
@@ -178,7 +188,9 @@ public final class GlInterop {
      * framebuffer of the interop's own for the copy only: a resized render target
      * deletes its texture, and a framebuffer still holding it would keep the
      * deleted image alive. Every call is direct-state-access GL, so no binding the
-     * GL backend caches changes.
+     * GL backend caches changes, apart from the colour mask, which goes through
+     * {@code GlStateManager}. The copy's alpha is zeroed as in
+     * {@link #copyFromFramebuffer}.
      *
      * @param source the texture to copy; null skips the copy
      */
@@ -214,6 +226,17 @@ public final class GlInterop {
                 GL_COLOR_BUFFER_BIT,
                 GL_NEAREST);
         checkGlError("glBlitNamedFramebuffer");
+
+        // A blit ignores the color mask and a clear honors it, so the mask
+        // limits the clear to alpha. GlStateManager keeps the backend's cached
+        // mask valid; every pipeline and clear sets its own mask, and all
+        // channels enabled is the state the backend presents in.
+        // Fork: 26.3 has no RenderSystem.colorMask; the mask goes through
+        // GlStateManager for draw buffer 0, the only one the clear writes.
+        GlStateManager._colorMask(0, ColorTargetState.WRITE_ALPHA);
+        glClearNamedFramebufferfv(destinationFbo, GL_COLOR, 0, TRANSPARENT);
+        GlStateManager._colorMask(0, ColorTargetState.WRITE_ALL);
+        checkGlError("glClearNamedFramebufferfv");
     }
 
     public int getTexture() {

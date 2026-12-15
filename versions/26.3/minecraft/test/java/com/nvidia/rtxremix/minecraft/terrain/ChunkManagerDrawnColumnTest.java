@@ -4,6 +4,8 @@
  */
 package com.nvidia.rtxremix.minecraft.terrain;
 
+import com.nvidia.rtxremix.ErrorCode;
+import com.nvidia.rtxremix.minecraft.RenderOrigin;
 import org.junit.jupiter.api.Test;
 
 import java.lang.reflect.Method;
@@ -25,7 +27,7 @@ class ChunkManagerDrawnColumnTest {
 
     @Test
     void publishingRemovingAndClearingColumnsMoveTheDrawnGeneration() throws Exception {
-        ChunkManager manager = new ChunkManager(null);
+        ChunkManager manager = new ChunkManager(null, new RenderOrigin((ox, oy, oz) -> ErrorCode.SUCCESS));
         try {
             long initial = manager.drawnColumnGeneration();
             assertFalse(manager.isColumnPublished(3, -2));

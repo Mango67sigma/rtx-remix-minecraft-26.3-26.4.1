@@ -9,7 +9,11 @@ import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
+import java.io.ByteArrayInputStream;
+import java.io.FileInputStream;
 import java.io.IOException;
+import java.io.InputStream;
+import java.io.SequenceInputStream;
 import java.io.UncheckedIOException;
 import java.nio.file.AccessDeniedException;
 import java.nio.file.FileAlreadyExistsException;
@@ -39,6 +43,8 @@ class NativeExtractorTest {
     private static final ShippedPayloadHistory NO_HISTORY = history();
 
     private static final String WATER_CONF = "rtx-remix/mods/minecraft-logic/confs/water.conf";
+
+    private static final String READ_FAILURE = "bundled file became unreadable";
 
     @ParameterizedTest
     @CsvSource({
@@ -104,7 +110,7 @@ class NativeExtractorTest {
         AtomicLong bytes = new AtomicLong();
         AtomicInteger kept = new AtomicInteger();
         NativeExtractor.extractAuthorTree(tmp.resolve("src"), tmp.resolve("dst"), "rtx-remix", NO_HISTORY,
-                files, bytes, kept);
+                Files::newInputStream, files, bytes, kept);
 
         assertEquals("author's hand-tuned values", Files.readString(dst.resolve("cave.conf")));
         assertEquals("newly shipped profile", Files.readString(dst.resolve("swamp.conf")));
@@ -123,10 +129,115 @@ class NativeExtractorTest {
         AtomicInteger files = new AtomicInteger();
         AtomicLong bytes = new AtomicLong();
         AtomicInteger kept = new AtomicInteger();
-        NativeExtractor.extractAuthorTree(src, dst, "rtx-remix", NO_HISTORY, files, bytes, kept);
+        NativeExtractor.extractAuthorTree(src, dst, "rtx-remix", NO_HISTORY, Files::newInputStream,
+                files, bytes, kept);
 
         assertEquals("shipped default", Files.readString(dst.resolve("water.conf")));
         assertEquals(0, kept.get());
+    }
+
+    @Test
+    void anInterruptedUpdateLeavesTheUneditedDefaultForARetryToReplace(@TempDir Path tmp) throws IOException {
+        // A partial live file would match no shipped version, so every later
+        // launch would keep it as an author's edit and never finish the update.
+        Path src = Files.createDirectories(tmp.resolve("src"));
+        Path dst = Files.createDirectories(tmp.resolve("dst"));
+        Files.writeString(src.resolve("cave.conf"), "current cave");
+        Files.writeString(src.resolve("water.conf"), "current water");
+        Files.writeString(dst.resolve("cave.conf"), "author's cave");
+        Files.writeString(dst.resolve("water.conf"), "previous water");
+        ShippedPayloadHistory history = history(line(tmp, "previous water", "rtx-remix/water.conf"));
+        AtomicInteger files = new AtomicInteger();
+        AtomicLong bytes = new AtomicLong();
+        AtomicInteger kept = new AtomicInteger();
+
+        IOException failure = assertThrows(IOException.class, () -> NativeExtractor.extractAuthorTree(
+                src, dst, "rtx-remix", history, NativeExtractorTest::openFailingPartway, files, bytes, kept));
+
+        assertEquals(READ_FAILURE, failure.getMessage());
+        assertEquals("previous water", Files.readString(dst.resolve("water.conf")));
+        assertEquals("author's cave", Files.readString(dst.resolve("cave.conf")));
+        assertEquals(List.of("cave.conf", "water.conf"), fileNames(dst),
+                "the staging file must not outlive the failure");
+        assertEquals(0, files.get());
+
+        NativeExtractor.extractAuthorTree(src, dst, "rtx-remix", history, Files::newInputStream,
+                files, bytes, kept);
+
+        assertEquals("current water", Files.readString(dst.resolve("water.conf")));
+        assertEquals("author's cave", Files.readString(dst.resolve("cave.conf")));
+        assertEquals(List.of("cave.conf", "water.conf"), fileNames(dst));
+        assertEquals(1, files.get());
+    }
+
+    @Test
+    void anInterruptedFirstWriteLeavesNoFileForLaterLaunchesToKeep(@TempDir Path tmp) throws IOException {
+        // A file that is missing is written the same way, and its partial copy
+        // would be kept as an edit just as a partial update would.
+        Path src = Files.createDirectories(tmp.resolve("src"));
+        Path dst = Files.createDirectories(tmp.resolve("dst"));
+        Files.writeString(src.resolve("swamp.conf"), "newly shipped profile");
+        AtomicInteger files = new AtomicInteger();
+        AtomicLong bytes = new AtomicLong();
+        AtomicInteger kept = new AtomicInteger();
+
+        IOException failure = assertThrows(IOException.class, () -> NativeExtractor.extractAuthorTree(
+                src, dst, "rtx-remix", NO_HISTORY, NativeExtractorTest::openFailingPartway, files, bytes, kept));
+
+        assertEquals(READ_FAILURE, failure.getMessage());
+        assertEquals(List.of(), fileNames(dst));
+
+        NativeExtractor.extractAuthorTree(src, dst, "rtx-remix", NO_HISTORY, Files::newInputStream,
+                files, bytes, kept);
+
+        assertEquals("newly shipped profile", Files.readString(dst.resolve("swamp.conf")));
+        assertEquals(List.of("swamp.conf"), fileNames(dst));
+        assertEquals(0, kept.get());
+    }
+
+    @Test
+    void aMoveBlockedForEveryRetryLeavesTheLiveFileAndNoStagingFile(@TempDir Path tmp) throws IOException {
+        // The copy can succeed and the move still fail, when another program
+        // keeps the live file open for longer than the retries wait.
+        Path src = Files.createDirectories(tmp.resolve("src"));
+        Path dst = Files.createDirectories(tmp.resolve("dst"));
+        Files.writeString(src.resolve("water.conf"), "current water");
+        Files.writeString(dst.resolve("water.conf"), "previous water");
+        List<Long> waits = new ArrayList<>();
+
+        // java.io opens a file without delete sharing, so Windows refuses to
+        // replace it while the stream is open.
+        try (InputStream holder = new FileInputStream(dst.resolve("water.conf").toFile())) {
+            assertThrows(IOException.class, () -> NativeExtractor.writeThroughStaging(
+                    src.resolve("water.conf"), dst.resolve("water.conf"), Files::newInputStream, waits::add));
+        }
+
+        assertEquals(NativeExtractor.RENAME_RETRY_DELAYS_MS.length, waits.size());
+        assertEquals("previous water", Files.readString(dst.resolve("water.conf")));
+        assertEquals(List.of("water.conf"), fileNames(dst), "the staging file must not outlive the failure");
+
+        NativeExtractor.writeThroughStaging(
+                src.resolve("water.conf"), dst.resolve("water.conf"), Files::newInputStream, waits::add);
+
+        assertEquals("current water", Files.readString(dst.resolve("water.conf")));
+        assertEquals(List.of("water.conf"), fileNames(dst));
+    }
+
+    @Test
+    void aFailedWriteDeletesNothingInsideAFolderHoldingTheStagingName(@TempDir Path tmp) throws IOException {
+        // The staging path is the one thing a failed write may remove. The
+        // tree is author-owned, so a folder there keeps whatever it holds.
+        Path src = Files.createDirectories(tmp.resolve("src"));
+        Path dst = Files.createDirectories(tmp.resolve("dst"));
+        Files.writeString(src.resolve("water.conf"), "current water");
+        Path folder = Files.createDirectories(dst.resolve("water.conf.staging"));
+        Files.writeString(folder.resolve("notes.txt"), "author's notes");
+
+        assertThrows(IOException.class, () -> NativeExtractor.writeThroughStaging(
+                src.resolve("water.conf"), dst.resolve("water.conf"), Files::newInputStream, millis -> { }));
+
+        assertEquals("author's notes", Files.readString(folder.resolve("notes.txt")));
+        assertFalse(Files.exists(dst.resolve("water.conf")));
     }
 
     @Test
@@ -326,6 +437,55 @@ class NativeExtractorTest {
     }
 
     @Test
+    void anInterruptedTextureWriteLeavesTheOldTextureAndNoStagingFile(@TempDir Path tmp) throws IOException {
+        // The textures folder is shared with other files, so nothing else
+        // would ever clear a partial staging copy left beside the texture.
+        Path nativeRoot = createNativePayload(tmp);
+        Path gameDir = Files.createDirectories(tmp.resolve("game"));
+        Path textures = Files.createDirectories(gameDir.resolve("textures"));
+        Files.writeString(textures.resolve("overcast_thunderstorm_bc6u.dds"), "previous release's overcast");
+        AtomicInteger files = new AtomicInteger();
+        AtomicLong bytes = new AtomicLong();
+
+        IOException failure = assertThrows(IOException.class, () -> NativeExtractor.extractTextures(
+                nativeRoot, gameDir, false, NativeExtractorTest::openFailingPartway, millis -> { }, files, bytes));
+
+        assertEquals(READ_FAILURE, failure.getMessage());
+        assertEquals("previous release's overcast",
+                Files.readString(textures.resolve("overcast_thunderstorm_bc6u.dds")));
+        assertEquals(List.of("overcast_thunderstorm_bc6u.dds"), fileNames(textures),
+                "the staging file must not outlive the failure");
+        assertEquals(0, files.get());
+    }
+
+    @Test
+    void aTextureMoveBlockedByAnotherProgramSucceedsOnceItLetsGo(@TempDir Path tmp) throws IOException {
+        // A scanner can still have the live texture open when its replacement
+        // is ready; the move waits it out as the SDK rename does.
+        Path nativeRoot = createNativePayload(tmp);
+        Path gameDir = Files.createDirectories(tmp.resolve("game"));
+        Path overcast = Files.createDirectories(gameDir.resolve("textures"))
+                .resolve("overcast_thunderstorm_bc6u.dds");
+        Files.writeString(overcast, "previous release's overcast");
+        List<Long> waits = new ArrayList<>();
+
+        // java.io opens a file without delete sharing, so Windows refuses to
+        // replace it until the stream closes, here during the second wait.
+        try (InputStream holder = new FileInputStream(overcast.toFile())) {
+            NativeExtractor.extractTextures(nativeRoot, gameDir, false, Files::newInputStream, millis -> {
+                waits.add(millis);
+                if (waits.size() == 2) {
+                    closeUnchecked(holder);
+                }
+            }, new AtomicInteger(), new AtomicLong());
+        }
+
+        assertEquals(2, waits.size());
+        assertEquals("shipped overcast", Files.readString(overcast));
+        assertEquals(List.of("overcast_thunderstorm_bc6u.dds"), fileNames(overcast.getParent()));
+    }
+
+    @Test
     void aVersionChangeRemovesAnObsoleteRuntimeTextureOnly(@TempDir Path tmp) throws IOException {
         Path nativeRoot = createNativePayload(tmp);
         Path gameDir = Files.createDirectories(tmp.resolve("game"));
@@ -469,7 +629,7 @@ class NativeExtractorTest {
         Path gameDir = Files.createDirectories(tmp.resolve("game"));
         Files.writeString(nativeRoot.resolve("rtx.conf"), "rtx.showUICursor = false");
 
-        assertTrue(NativeExtractor.restoreMissingRtxConf(nativeRoot, gameDir));
+        assertTrue(restoreMissingRtxConf(nativeRoot, gameDir));
         assertEquals("rtx.showUICursor = false", Files.readString(gameDir.resolve("rtx.conf")));
     }
 
@@ -482,7 +642,7 @@ class NativeExtractorTest {
         Files.writeString(nativeRoot.resolve("rtx.conf"), "shipped");
         Files.writeString(gameDir.resolve("rtx.conf"), "hand tuned");
 
-        assertFalse(NativeExtractor.restoreMissingRtxConf(nativeRoot, gameDir));
+        assertFalse(restoreMissingRtxConf(nativeRoot, gameDir));
         assertEquals("hand tuned", Files.readString(gameDir.resolve("rtx.conf")));
     }
 
@@ -491,7 +651,56 @@ class NativeExtractorTest {
         // Development runs load classes without a bundled native/ root.
         Path gameDir = Files.createDirectories(tmp.resolve("game"));
 
-        assertFalse(NativeExtractor.restoreMissingRtxConf(tmp.resolve("absent-native"), gameDir));
+        assertFalse(restoreMissingRtxConf(tmp.resolve("absent-native"), gameDir));
         assertFalse(Files.exists(gameDir.resolve("rtx.conf")));
+    }
+
+    @Test
+    void anInterruptedRtxConfRestoreLeavesNoConfForLaterLaunchesToKeep(@TempDir Path tmp) throws IOException {
+        // Restoring happens only while rtx.conf is missing, so a truncated
+        // one would stay until the next version change replaced it.
+        Path nativeRoot = Files.createDirectories(tmp.resolve("native"));
+        Path gameDir = Files.createDirectories(tmp.resolve("game"));
+        Files.writeString(nativeRoot.resolve("rtx.conf"), "rtx.showUICursor = false");
+
+        IOException failure = assertThrows(IOException.class, () -> NativeExtractor.restoreMissingRtxConf(
+                nativeRoot, gameDir, NativeExtractorTest::openFailingPartway, millis -> { }));
+
+        assertEquals(READ_FAILURE, failure.getMessage());
+        assertEquals(List.of(), fileNames(gameDir));
+
+        assertTrue(restoreMissingRtxConf(nativeRoot, gameDir));
+        assertEquals("rtx.showUICursor = false", Files.readString(gameDir.resolve("rtx.conf")));
+        assertEquals(List.of("rtx.conf"), fileNames(gameDir));
+    }
+
+    private static boolean restoreMissingRtxConf(Path nativeRoot, Path gameDir) throws IOException {
+        return NativeExtractor.restoreMissingRtxConf(nativeRoot, gameDir, Files::newInputStream, millis -> { });
+    }
+
+    /** Opens {@code file} as a stream that yields the first half of its bytes and then fails. */
+    private static InputStream openFailingPartway(Path file) throws IOException {
+        byte[] content = Files.readAllBytes(file);
+        InputStream failing = new InputStream() {
+            @Override
+            public int read() throws IOException {
+                throw new IOException(READ_FAILURE);
+            }
+        };
+        return new SequenceInputStream(new ByteArrayInputStream(content, 0, content.length / 2), failing);
+    }
+
+    private static List<String> fileNames(Path dir) throws IOException {
+        try (var listing = Files.list(dir)) {
+            return listing.map(file -> file.getFileName().toString()).sorted().toList();
+        }
+    }
+
+    private static void closeUnchecked(InputStream stream) {
+        try {
+            stream.close();
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
     }
 }

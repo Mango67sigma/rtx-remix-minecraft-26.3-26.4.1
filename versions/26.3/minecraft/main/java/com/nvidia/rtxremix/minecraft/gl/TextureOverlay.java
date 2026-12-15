@@ -21,9 +21,12 @@ import org.slf4j.LoggerFactory;
 import java.util.Optional;
 
 /**
- * Draws the Remix output image as a full-screen, fully opaque triangle on
+ * Draws the Remix output image as a full-screen triangle, without blending, on
  * Minecraft's main render target, after the world and first-person model have
  * been submitted and before the screen effects and HUD.
+ *
+ * <p>Texels with zero alpha are not drawn. That is how {@link GlInterop} marks
+ * a frame Remix has not written, and vanilla's frame then stays as it is.
  *
  * <p>Render thread only. The draw goes through a {@code RenderPass} with its own
  * {@link RenderPipeline} rather than raw GL, so the GL backend's cached state
@@ -34,7 +37,11 @@ public class TextureOverlay {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(TextureOverlay.class);
 
-    /** Full-screen triangle from the vanilla screen-quad vertex stage; the fragment stage flips Y. */
+    /**
+     * Full-screen triangle from the vanilla screen-quad vertex stage; the fragment
+     * stage flips Y and discards texels whose alpha is zero, which is what keeps a
+     * frame Remix has not written out of the composite.
+     */
     private static final RenderPipeline BLIT = RenderPipeline.builder()
             .withLocation(Identifier.fromNamespaceAndPath(RtxRemixCommonMod.MOD_ID, "pipeline/remix_blit"))
             .withVertexShader("core/screenquad")

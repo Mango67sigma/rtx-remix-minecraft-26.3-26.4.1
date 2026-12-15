@@ -71,6 +71,23 @@ public final class HeldItemEffectsRenderer {
     private HeldItemEffectsRenderer() {}
 
     /**
+     * Whether the item whose submit is open in {@code context} is being rendered
+     * in a hand with its lit element out, see {@link HeldLightState}. The item's
+     * own texture must then not glow either: a torch's head is emissive, and
+     * stayed bright under water after the flame and the light had gone.
+     *
+     * <p>False for an item with no flame to put out, and outside a hand, where
+     * {@link #render} lets a prop burn.
+     */
+    public static boolean isDoused(EntityRenderContext context, ItemDisplayContext mode) {
+        if (!context.isRemixPass() || !HeldItemFlame.isHandMode(mode)) return false;
+        ItemStack stack = context.getHeldItemStack();
+        if (HeldItemFlame.particleFor(stack) == null) return false;
+        LivingEntity holder = context.getHeldItemHolder();
+        return holder != null && !HeldLightState.isLit(holder, stack);
+    }
+
+    /**
      * Emits the flame and smoke quads for the item whose submit is open in
      * {@code context} if the Remix capture is active, {@code mode} is a hand, the
      * item carries a lit element, and that element is burning in its holder's hand,

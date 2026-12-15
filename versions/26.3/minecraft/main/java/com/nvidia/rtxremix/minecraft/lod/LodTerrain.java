@@ -12,8 +12,8 @@ import com.nvidia.rtxremix.MaterialInfoOpaqueEXT;
 import com.nvidia.rtxremix.RemixAPI;
 import com.nvidia.rtxremix.TextureFormat;
 import com.nvidia.rtxremix.TexturePurpose;
-import com.nvidia.rtxremix.Transform;
 import com.nvidia.rtxremix.minecraft.ClientViewDistance;
+import com.nvidia.rtxremix.minecraft.RenderOrigin;
 import com.nvidia.rtxremix.minecraft.asset.RemixInstance;
 import com.nvidia.rtxremix.minecraft.asset.RemixInstanceStore;
 import com.nvidia.rtxremix.minecraft.asset.RemixMaterial;
@@ -57,7 +57,8 @@ import java.util.function.Predicate;
  * section the mod draws is handed with its copied geometry and the current {@link LodClip}
  * to low-priority builder threads, nearest the camera first, and the finished mesh is
  * installed under a frame budget as one instance per section, submitted where it is
- * created and again only when it is shown or hidden. A section the mod stops drawing gives
+ * created and again only when it is shown or hidden, each time at the section's corner
+ * relative to the current {@link RenderOrigin}. A section the mod stops drawing gives
  * its mesh up once it no longer lingers (see {@link LodSwapTracker}) but keeps its
  * geometry, so it rebuilds without the mod when it is drawn again. Installed meshes are
  * capped by {@link LodBudget}, and the clip follows the columns {@link ChunkManager}
@@ -101,6 +102,7 @@ public final class LodTerrain {
     private final PerformanceTimer timer;
     private final LodCapture capture;
     private final LodSource source;
+    private final RenderOrigin renderOrigin;
     private final ExecutorService builder;
     private final ConcurrentLinkedQueue<BuildResult> completed = new ConcurrentLinkedQueue<>();
     private final TerrainNativeCallStats nativeCalls = new TerrainNativeCallStats();
@@ -147,10 +149,12 @@ public final class LodTerrain {
     private RemixMaterial groundMaterial;
     private boolean groundMaterialFailed;
 
-    public LodTerrain(PerformanceTimer timer, LodCapture capture, LodSource source) {
+    /** @param renderOrigin origin that section instances are submitted relative to */
+    public LodTerrain(PerformanceTimer timer, LodCapture capture, LodSource source, RenderOrigin renderOrigin) {
         this.timer = timer;
         this.capture = capture;
         this.source = source;
+        this.renderOrigin = renderOrigin;
         AtomicInteger threadNumber = new AtomicInteger();
         builder = Executors.newFixedThreadPool(BUILD_THREADS, task -> {
             Thread thread = new Thread(task, "RTX Remix LOD builder " + threadNumber.incrementAndGet());
@@ -726,10 +730,8 @@ public final class LodTerrain {
                 meshCreated = true;
                 nativeCalls.pageCreated(mesh);
             }
-            Transform transform = Transform.identity();
-            transform.setTranslation(section.minX, section.minY, section.minZ);
+            // Placed by SceneDisplay.setShown, relative to the render origin of each submit.
             instance = new RemixInstance(mesh)
-                    .setTransform(transform)
                     .setCategoryFlags(InstanceCategoryBit.HIDDEN)
                     .setBlendExt(BLEND)
                     .setDoubleSided(true);
@@ -749,6 +751,7 @@ public final class LodTerrain {
         }
         dropMesh(section);
         section.instance = instance;
+        section.submittedFlags = LodSection.NOT_SUBMITTED;
         section.meshBytes = bytes;
         budget.installed(bytes);
         section.ready = true;
@@ -856,8 +859,19 @@ public final class LodTerrain {
                 section.shown = false;
                 return;
             }
-            instance.setCategoryFlags(shown ? 0 : InstanceCategoryBit.HIDDEN);
-            instance.drawFast(api);
+            int flags = shown ? 0 : InstanceCategoryBit.HIDDEN;
+            if (section.submittedFlags != flags) {
+                // The runtime moves a retained instance with the render origin, so the
+                // translation is taken from the section's corner at every submit, not kept
+                // from the first one.
+                section.transform.setTranslation(
+                        renderOrigin.relativeX(section.minX),
+                        renderOrigin.relativeY(section.minY),
+                        renderOrigin.relativeZ(section.minZ));
+                instance.setTransform(section.transform).setCategoryFlags(flags);
+                instance.drawFast(api);
+                section.submittedFlags = flags;
+            }
             section.shown = shown;
         }
 

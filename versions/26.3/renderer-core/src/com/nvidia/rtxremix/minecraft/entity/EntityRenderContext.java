@@ -61,6 +61,7 @@ public final class EntityRenderContext {
     /** Entity whose hand-held item is being rendered, or null outside a held-item render. */
     private LivingEntity heldItemHolder;
     private int blockItemLayer = NO_BLOCK_ITEM;
+    private boolean heldItemDoused;
     /** Uniform scale of the display transform the item being submitted was posed with. */
     private float itemDisplayScale = 1.0f;
 
@@ -161,6 +162,7 @@ public final class EntityRenderContext {
         this.heldItemStack = null;
         this.heldItemHolder = null;
         this.blockItemLayer = NO_BLOCK_ITEM;
+        this.heldItemDoused = false;
         this.itemDisplayScale = 1.0f;
     }
 
@@ -193,6 +195,22 @@ public final class EntityRenderContext {
 
     public void setBlockItemLayer(int blockItemLayer) {
         this.blockItemLayer = blockItemLayer;
+    }
+
+    /**
+     * Whether the item currently being rendered is a hand-held one whose lit
+     * element is out, so its own texture must not glow either.
+     *
+     * <p>Set and sampled as {@link #getBlockItemLayer()} is: by the capture
+     * collector's item submit for the item's own quads, and by
+     * {@link RemixCapturingConsumer} as each part opens.
+     */
+    public boolean isHeldItemDoused() {
+        return heldItemDoused;
+    }
+
+    public void setHeldItemDoused(boolean heldItemDoused) {
+        this.heldItemDoused = heldItemDoused;
     }
 
     /**

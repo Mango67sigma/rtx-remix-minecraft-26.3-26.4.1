@@ -210,6 +210,10 @@ public final class RemixSubmitNodeCollector implements SubmitNodeCollector {
         PoseStack.Pose pose = poseStack.last();
         quadInstance.setLightCoords(lightCoords);
         quadInstance.setOverlayCoords(overlayCoords);
+        EntityRenderContext context = EntityRenderContext.get();
+        // The item's own parts sample this as they open, so a torch whose flame is
+        // out does not keep the glowing atlas material; see RemixEntitySubmitter.dousedSurfaceMode.
+        context.setHeldItemDoused(HeldItemEffectsRenderer.isDoused(context, displayContext));
         for (BakedQuad quad : quads.all()) {
             BakedQuad.MaterialInfo material = quad.materialInfo();
             VertexConsumer buffer = provider.getBuffer(itemRenderType(material, foilType));
@@ -219,7 +223,8 @@ public final class RemixSubmitNodeCollector implements SubmitNodeCollector {
             quadInstance.setColor(layerColor(tintLayers, material));
             buffer.putBakedQuad(pose, quad, quadInstance);
         }
-        HeldItemEffectsRenderer.render(EntityRenderContext.get(), displayContext, poseStack, provider);
+        context.setHeldItemDoused(false);
+        HeldItemEffectsRenderer.render(context, displayContext, poseStack, provider);
     }
 
     /** The render type {@code ItemFeatureRenderer} draws a quad with under {@code foilType}. */

@@ -301,6 +301,7 @@ Entity Culling 1.11.3 found; what it culls keeps its last pose in the Remix scen
 | `rtxremix.debug.entityTypeSummary` | Enable a periodic per-entity-type capture summary in the log. It costs a map probe per entity per frame and a sort and format pass on the render thread, so it is a diagnostic, not a setting | `RemixEntityPass` |
 | `rtxremix.forwardRemixFaults` | Hand a fatal native fault inside a Remix call to the runtime's crash reporter, on x64. Set to false to leave it to HotSpot, whose `hs_err_pid*.log` keeps the Java frames that led to the call; the runtime then sends no report | `RemixRenderer` |
 | `rtxremix.debug.faultInRemixCall` | Crash the game after 120 presented frames to check crash reporting. `runtime` faults inside `d3d9.dll` during a Remix call on the render thread, which the runtime's crash reporter should catch; `jvm` faults inside `jvm.dll` under the same call, which HotSpot should still report in `hs_err_pid*.log`. Set `RTX_SENTRY_TEST_DSN` to an unreachable endpoint to keep the report on disk under `rtx-remix\logs\.sentry-native\` | `RemixRenderer` |
+| `rtxremix.renderOrigin` | Submit positions relative to a render origin near the camera, so they stay precise far from the world's zero. Set to false to submit world coordinates, to tell a distance-dependent artifact from one the origin introduces | `RenderOrigin` |
 
 Tracy zones only appear when the staged runtime was built with Tracy support.
 JFR works with any runtime.
@@ -334,7 +335,7 @@ loaders or to clients the developer tools launch.
 | `-PmcVersion=<version>` | Select a Minecraft target from `project-state.json`. Defaults to 26.3; a version outside `builtVersions`, such as 1.21.1, is refused. Quote it in PowerShell |
 | `-Ploader=<loader-id>` | Configure and build only one loader for the selected Minecraft target; 26.3 declares only `fabric` |
 | `-PbuildUnlistedVersion=true` | Configure a declared version that `builtVersions` leaves out. 1.21.1 still does not build with this checkout's Gradle 9.8.2 wrapper |
-| `-Parch=win64` or `-Parch=arm64` | Build and package one architecture instead of both |
+| `-Parch=win64` or `-Parch=arm64` | Build and package one architecture instead of both. The installer release tasks (`releaseArchive`, `stageReleaseAssets`) are always universal and refuse it |
 | `-PrtxPreset=<low|medium|high|ultra>` | Sets `rtxremix.preset`, which selects Remix's graphics tier for that session only |
 | `-PmcQuickPlayServer=<host:port>` | Join a server on launch |
 | `-PbenchmarkJfrPath=<file.jfr>` | Starts a JFR recording, sets `rtxremix.benchmark.jfrPath`, and turns Java phases on |

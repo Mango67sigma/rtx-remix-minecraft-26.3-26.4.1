@@ -428,19 +428,23 @@ branch. Keep machine-local choices in ignored `tools/config.local.json`; the
 shipped defaults pin the demo world and art pack and select no graphics preset.
 
 To build an installable release, run `.\gradlew.bat releaseArchive`. It
-verifies the 26.3 Fabric package, stages its self-contained JAR under
-`build/release/mods/fabric/` with the RTX Remix Materials and RTX Remix
+verifies the 26.3 Fabric component, stages it under
+`build/release/components/fabric/`, stages both runtime architectures once
+under `build/release/runtime/`, and adds the RTX Remix Materials and RTX Remix
 Showcase World zips, the installer, its documentation, `project-state.json`,
 and the license notices, and writes a ZIP with the same layout,
 `build/distributions/rtx-remix-renderer-mc26.3-<buildVersion>-installer.zip`.
-Use `-Parch=win64` or `-Parch=arm64` for one architecture; omitting it
-includes both. The baseline resource pack is built into the JAR.
+The installer assembles the component and the host architecture's runtime
+into a self-contained JAR. The release is always universal, so
+`releaseArchive` refuses `-Parch`. Standalone `package` artifacts remain
+self-contained: one universal JAR, or with `-Parch` one JAR for that
+architecture. The baseline resource pack is built into every JAR.
 
 The pack and world come from the `resourcePack` and `world` pins in
 `tools/config.json` that development launches use, so moving a pin changes the
 next release too. `.\gradlew.bat stageReleaseAssets` collects the four files a
 release carries in `build/release-assets/`:
-`rtx-remix-renderer-fabric-mc26.3-<buildVersion>.jar`, the Materials zip, the
+`rtx-remix-renderer-<mod-version>-mc26.3-fabric.jar`, the Materials zip, the
 Showcase World zip, and the installer bundle. Only these release tasks download
 the pack and world; `build`, `test`, and `package` never do.
 
@@ -569,24 +573,28 @@ with the code, since the squashed commit is composed from them.
 Every commit needs a `Signed-off-by` trailer. See
 [Developer Certificate of Origin](#developer-certificate-of-origin) below.
 
-Pull requests and pushes run manifest-derived workflows on GitHub-hosted Windows
-runners. [`check`](.github/workflows/check.yml) installs uv and runs
-`tools\rtx.bat check --tests`: Ruff formatting and lint, ty, the Python tests,
-and the public-boundary gate. On a pull request it also scans the commit
-messages from the base SHA to the head SHA.
-[`build`](.github/workflows/build.yml) validates `project-state.json`, then
-builds, tests, packages, and verifies every Minecraft-version/loader target of
-a version the catalog lists in `builtVersions`, here 26.3 on Fabric, on the JDK
+Pull requests and pushes to `main` run the [build workflow](.github/workflows/build.yml)
+on GitHub-hosted Windows runners. It validates `project-state.json` and runs
+the build and tests once for every Minecraft-version/loader target of a
+version the catalog lists in `builtVersions`, here 26.3 on Fabric, on the JDK
 the catalog declares for it (25). NVIDIA's 1.21.1 targets, which the catalog
 declares but this checkout does not build, never enter the matrix.
-Both workflows use read-only repository permissions and no secrets, including
-for fork pull requests. The builds fetch the pinned runtime from public
-Packman, so they need no credentials; never add private ones to a workflow.
+The `build` and `check` status checks share those results.
 
-Neither workflow launches Minecraft, measures GPU performance, or produces a
-release archive. Run `releaseArchive` locally when validating packaging; the
-[`release`](.github/workflows/release.yml) workflow, described under
-[Releases](#releases), runs only when a maintainer starts it.
+For `build`, CI also packages and verifies each loader's universal
+dual-architecture JAR. Each packaging job checks that the win64 and ARM64
+bridge DLLs match their respective PDBs.
+
+For `check`, the tooling job installs uv and runs `tools\rtx.bat check --tests`
+for Ruff formatting and lint, ty, the Python tests, and the public-boundary
+gate. On a pull request it also scans the added commit messages.
+
+The workflow uses read-only repository permissions and no secrets, including
+for fork pull requests. The builds fetch the pinned runtime from public
+Packman, so they need no credentials. Never add private ones to a workflow.
+Run `releaseArchive` locally when validating release packaging. A maintainer starts the separate
+[`release`](.github/workflows/release.yml) workflow described under
+[Releases](#releases).
 Benchmarks are a developer tool, not a public pull request or post-merge gate:
 measure a performance change locally and put the numbers, workload, and visual
 checks in the description. Do not depend on access to additional CI services
@@ -606,7 +614,9 @@ the build, the installer, and the release workflow all read, and closing the
 the date in the same commit, merging that, and running the
 [`release`](.github/workflows/release.yml) workflow from the Actions tab. It
 builds the selected Minecraft target's manifest-derived release assets with
-`stageReleaseAssets` on a GitHub-hosted runner. The default target uses
+`stageReleaseAssets` on a GitHub-hosted runner. The same job verifies and
+uploads its win64 and ARM64 `remixbridge.dll` and `remixbridge.pdb` pairs as
+the `minecraft-bridge-release` Actions artifact. The default target uses
 `v<mod-version>`; another target uses
 `mc/<minecraft-version>/v<mod-version>` so versions can ship independently.
 Tags are immutable, and existing published tag names are never rewritten.
@@ -616,13 +626,15 @@ section and pastes them into the draft, installs the draft's bundle on an RTX
 machine to smoke-test it, then publishes it; GitHub creates the tag at that
 moment, so do not push the tag beforehand.
 
-This fork's releases so far were made by hand instead, for x64 only: build the
-four files on the release commit with
-`.\gradlew.bat stageReleaseAssets -Parch=win64`, install the bundle on an RTX
-machine to smoke-test it, push the commit with an annotated tag
-`v<mod-version>`, and attach the files to a release made from that tag. The
-workflow builds both architectures and refuses a version whose release or tag
-exists, so a version takes one path or the other.
+This fork's releases so far were made by hand instead: build the four files on
+the release commit with `.\gradlew.bat stageReleaseAssets`, install the bundle
+on an RTX machine to smoke-test it, push the commit with an annotated tag
+`v<mod-version>`, and attach the files to a release made from that tag. Up to
+0.1.4 they were built for x64 only with `-Parch=win64`; the installer release
+is now always universal and refuses `-Parch`, so a release by hand needs both
+architectures' bridge toolsets and runtimes, as the workflow does. The
+workflow refuses a version whose release or tag exists, so a version takes one
+path or the other.
 
 ## Developer Certificate of Origin
 

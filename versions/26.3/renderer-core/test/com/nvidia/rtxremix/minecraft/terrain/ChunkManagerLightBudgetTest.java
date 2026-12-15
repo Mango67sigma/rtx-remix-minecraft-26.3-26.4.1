@@ -4,6 +4,8 @@
  */
 package com.nvidia.rtxremix.minecraft.terrain;
 
+import com.nvidia.rtxremix.ErrorCode;
+import com.nvidia.rtxremix.minecraft.RenderOrigin;
 import com.nvidia.rtxremix.minecraft.asset.RemixLight;
 import com.nvidia.rtxremix.minecraft.light.BlockLightKey;
 import org.junit.jupiter.api.Test;
@@ -23,7 +25,7 @@ class ChunkManagerLightBudgetTest {
 
     @Test
     void deferredLightRetirementHonorsExpiredFrameDeadline() throws Exception {
-        ChunkManager manager = new ChunkManager(null);
+        ChunkManager manager = manager();
         try {
             TerrainState terrain = field(manager, "terrain", TerrainState.class);
             TerrainState.SectionEntry entry = terrain.addSection(2, 3, -4, 1, "section");
@@ -49,7 +51,7 @@ class ChunkManagerLightBudgetTest {
 
     @Test
     void deferredLightRetirementHonorsNativeCallCap() throws Exception {
-        ChunkManager manager = new ChunkManager(null);
+        ChunkManager manager = manager();
         try {
             TerrainState terrain = field(manager, "terrain", TerrainState.class);
             TerrainState.SectionEntry entry = terrain.addSection(0, 0, 0, 1, "section");
@@ -70,7 +72,7 @@ class ChunkManagerLightBudgetTest {
 
     @Test
     void failedRetirementRetainsOwnershipAndDoesNotStarveLaterLights() throws Exception {
-        ChunkManager manager = new ChunkManager(null);
+        ChunkManager manager = manager();
         try {
             TerrainState terrain = field(manager, "terrain", TerrainState.class);
             TerrainState.SectionEntry entry = terrain.addSection(1, 1, 1, 1, "section");
@@ -99,7 +101,7 @@ class ChunkManagerLightBudgetTest {
 
     @Test
     void clearRetainsFailedRetirementForTheNextAttempt() throws Exception {
-        ChunkManager manager = new ChunkManager(null);
+        ChunkManager manager = manager();
         try {
             TerrainState terrain = field(manager, "terrain", TerrainState.class);
             TerrainState.SectionEntry entry = terrain.addSection(4, 0, 4, 1, "section");
@@ -151,6 +153,10 @@ class ChunkManagerLightBudgetTest {
             }
             super.destroy();
         }
+    }
+
+    private static ChunkManager manager() {
+        return new ChunkManager(null, new RenderOrigin((ox, oy, oz) -> ErrorCode.SUCCESS));
     }
 
     private static void invoke(Object target, String name, Class<?>[] parameterTypes,

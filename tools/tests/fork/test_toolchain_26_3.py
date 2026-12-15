@@ -94,6 +94,37 @@ def test_the_materials_zip_declares_the_targets_resource_pack_format():
     assert "declareMaterialsPackFormat(meta)" in meta.group(1)
 
 
+def test_the_fabric_package_is_named_by_the_catalogs_pattern():
+    # The shared loader convention names every distributable from packagedArtifact, as for NVIDIA's targets: one
+    # universal JAR by default, one architecture with -Parch, and no build timestamp in either name.
+    state = json.loads((REPO_ROOT / "project-state.json").read_text(encoding="utf-8"))
+    fabric = state["versions"][REGISTRY.minecraft_version]["loaders"]["fabric"]
+    assert state["architectures"] == ["win64", "arm64"]
+    assert fabric["packagedArtifact"] == {
+        "directory": f"{FABRIC.module}/build/distributions",
+        "pattern": "rtx-remix-renderer-{modVersion}-mc{minecraftVersion}-fabric-{architecture}.jar",
+    }
+
+    convention = (REPO_ROOT / "gradle" / "loader-module.gradle").read_text(encoding="utf-8")
+    assert "loader.packagedArtifact.pattern" in convention
+    assert "? [universal: supportedRuntimeArches]" in convention
+
+
+def test_the_fabric_build_reports_its_package_architectures_as_nvidias_does():
+    # versions/26.3/fabric/build.gradle is the counterpart of NVIDIA's 1.21.1 Fabric build; the architecture
+    # report follows the universal and single-architecture package names.
+    ours = (REPO_ROOT / FABRIC.module / "build.gradle").read_text(encoding="utf-8")
+    nvidias = (REPO_ROOT / "versions" / "1.21.1" / "fabric" / "build.gradle").read_text(encoding="utf-8")
+    report = re.compile(r"(?ms)^def isNarrowedArchBuild = .+?\)\)$")
+
+    ours_report = report.search(ours)
+    assert ours_report is not None, "versions/26.3/fabric/build.gradle does not report its package architectures"
+    nvidias_report = report.search(nvidias)
+    if nvidias_report is not None:
+        assert ours_report.group(0).splitlines() == nvidias_report.group(0).splitlines()
+    assert "fat JAR" not in ours
+
+
 def test_the_dev_client_runs_with_the_installers_recommended_jvm_arguments():
     # AGENTS.md: the unconditional vmArgs of the 26.3 Fabric run and RECOMMENDED_JVM_ARGS stay identical.
     build = (REPO_ROOT / FABRIC.module / "build.gradle").read_text(encoding="utf-8")

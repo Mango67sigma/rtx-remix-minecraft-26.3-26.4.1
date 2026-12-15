@@ -4,6 +4,7 @@
  */
 package com.nvidia.rtxremix.minecraft.entity;
 
+import com.nvidia.rtxremix.minecraft.RenderOrigin;
 import com.nvidia.rtxremix.minecraft.util.DirectBufferPool;
 import com.nvidia.rtxremix.minecraft.texture.ParticleAtlasManager;
 import com.nvidia.rtxremix.minecraft.texture.LabPBRConverter;
@@ -577,10 +578,13 @@ public class RemixEntitySubmitter {
         final RemixInstance instance;
         final Transform transform = new Transform();
         RigidMeshKey meshKey;
+        /** {@link RemixEntitySubmitter#renderOriginMoves} when {@link #transform} was last submitted. */
+        int renderOriginMoves;
 
-        RetainedEntityPart(RemixInstance instance, RigidMeshKey meshKey) {
+        RetainedEntityPart(RemixInstance instance, RigidMeshKey meshKey, int renderOriginMoves) {
             this.instance = instance;
             this.meshKey = meshKey;
+            this.renderOriginMoves = renderOriginMoves;
         }
     }
 
@@ -633,6 +637,8 @@ public class RemixEntitySubmitter {
      */
     private final IdentityHashMap<CopperBeaconBlockEntity, BeaconLensAssets>
             beaconLensAssets = new IdentityHashMap<>();
+    /** See {@link #dousedAtlasMaterial(BlockTextureManager)}; null until a doused part is drawn. */
+    private RemixMaterial dousedAtlasMaterial;
     private final Map<Identifier, EntityTextureSet> textureSets = new HashMap<>();
     /**
      * Baked glint emissions, owned here and shared by every glinted material whose surface
@@ -670,6 +676,9 @@ public class RemixEntitySubmitter {
     private static RemixEntitySubmitter activeSubmitter;
 
     private final ParticleAtlasManager particleAtlasManager;
+    private final RenderOrigin renderOrigin;
+    /** Moves of the render origin so far; see {@link #onRenderOriginMoved}. */
+    private int renderOriginMoves;
 
     private record GlintEmissionKey(RenderLayerUtils.Glint glint, int width, int height) {}
 
@@ -752,10 +761,13 @@ public class RemixEntitySubmitter {
     /**
      * @param particleAtlasManager owner of the particle atlas material, which the
      *                             held-item flame layer borrows
+     * @param renderOrigin         origin that owner roots are submitted relative to
      */
-    public RemixEntitySubmitter(RemixAPI api, ParticleAtlasManager particleAtlasManager) {
+    public RemixEntitySubmitter(RemixAPI api, ParticleAtlasManager particleAtlasManager,
+                                RenderOrigin renderOrigin) {
         this.api = api;
         this.particleAtlasManager = particleAtlasManager;
+        this.renderOrigin = Objects.requireNonNull(renderOrigin, "renderOrigin");
         activeSubmitter = this;
     }
 
@@ -800,6 +812,18 @@ public class RemixEntitySubmitter {
         } finally {
             frameOpen = false;
         }
+    }
+
+    /**
+     * Fork: notes a move of the render origin, which the runtime follows by moving every
+     * retained instance. A part drawn after it submits its transform again even where the
+     * transform reads the same as before: an owner that travelled with the camera by exactly
+     * the origin's step, such as the first-person rig after a teleport of a multiple of
+     * {@link RenderOrigin#GRID} blocks, would otherwise stay where the runtime moved it.
+     * Makes no native call.
+     */
+    public void onRenderOriginMoved() {
+        renderOriginMoves++;
     }
 
     /**
@@ -888,6 +912,31 @@ public class RemixEntitySubmitter {
         } else if (!assets.material.isDeleted()) {
             assets.material.destroy();
         }
+    }
+
+    /**
+     * The atlas cutout material with its emission off, made on first use and
+     * shared by every doused part. It reads the atlas textures the terrain
+     * materials own, so it is dropped with them when materials reload.
+     */
+    private RemixMaterial dousedAtlasMaterial(BlockTextureManager textures) {
+        if (dousedAtlasMaterial == null || dousedAtlasMaterial.isDeleted()) {
+            dousedAtlasMaterial = textures.createEmissionScaledAtlasMaterial(0.0f);
+        }
+        return dousedAtlasMaterial;
+    }
+
+    private void clearDousedAtlasMaterial() {
+        if (dousedAtlasMaterial == null) {
+            return;
+        }
+        BlockTextureManager textures = BlockTextureManager.get();
+        if (textures != null) {
+            textures.destroyEmissionScaledAtlasMaterial(dousedAtlasMaterial);
+        } else if (!dousedAtlasMaterial.isDeleted()) {
+            dousedAtlasMaterial.destroy();
+        }
+        dousedAtlasMaterial = null;
     }
 
     private void clearBeaconLensAssets() {
@@ -1020,7 +1069,10 @@ public class RemixEntitySubmitter {
             }
             if (canvasReader.isBacking(role, sides, bone)) continue;
             submitRigidPart(result, consumer, part, texId,
-                    atlasSurfaceMode(texId, surfaceMode, consumer.getPartBlockItemLayer(part)), glint,
+                    dousedSurfaceMode(texId,
+                            atlasSurfaceMode(texId, surfaceMode, consumer.getPartBlockItemLayer(part)),
+                            consumer.isPartDoused(part)),
+                    glint,
                     layer.topology(), layer.transientGeometry(), layerIndex,
                     shellLayerFor(layerIndex, canvasReader.depth(), role), role,
                     worldTransform, baseCategoryFlags | textureCategoryFlags
@@ -1081,6 +1133,29 @@ public class RemixEntitySubmitter {
             return surfaceMode;
         }
         return RenderLayerUtils.SurfaceMode.CUTOUT;
+    }
+
+    /**
+     * Takes a held item whose lit element is out off the atlas material that
+     * glows.
+     *
+     * <p>A held block borrows the atlas material of its placed counterpart, and
+     * a torch's texture is emissive there, so a torch whose flame and light had
+     * gone out still showed a bright head. Only the cutout treatment is swapped:
+     * nothing that carries a lit element is glass or translucent.
+     *
+     * @param narrowed the part's mode after {@link #atlasSurfaceMode}
+     * @param doused   whether the capture path saw the part come from a
+     *                 hand-held item whose lit element is out
+     */
+    static RenderLayerUtils.SurfaceMode dousedSurfaceMode(Identifier texId,
+                                                          RenderLayerUtils.SurfaceMode narrowed,
+                                                          boolean doused) {
+        return doused
+                && narrowed == RenderLayerUtils.SurfaceMode.CUTOUT
+                && BlockTextureManager.BLOCK_ATLAS_ID.equals(texId)
+                ? RenderLayerUtils.SurfaceMode.DOUSED
+                : narrowed;
     }
 
     /**
@@ -1532,7 +1607,8 @@ public class RemixEntitySubmitter {
     /**
      * Retains the scene instance for one part of {@code result} and draws it with
      * {@code mesh}. The pose is composed from the part's bone; the native handle is
-     * touched only where transform, mesh, categories or blend actually changed.
+     * touched only where transform, mesh, categories or blend actually changed, or
+     * the render origin moved since the part was last drawn.
      */
     private void drawRetainedPart(RemixEntityPass.EntityCaptureResult result,
                                   int bone, int layerIndex, int partIndex, int categoryFlags,
@@ -1548,10 +1624,12 @@ public class RemixEntitySubmitter {
                 PENDING_PART_FACTORY,
                 RemixEntitySubmitter::destroyRetainedPart);
 
-        if (!Arrays.equals(part.transform.matrix, reusableRigidTransform.matrix)) {
+        if (part.renderOriginMoves != renderOriginMoves
+                || !Arrays.equals(part.transform.matrix, reusableRigidTransform.matrix)) {
             System.arraycopy(reusableRigidTransform.matrix, 0,
                     part.transform.matrix, 0, reusableRigidTransform.matrix.length);
             part.instance.setTransform(part.transform);
+            part.renderOriginMoves = renderOriginMoves;
         }
         part.instance
                 .setMesh(mesh)
@@ -1622,7 +1700,7 @@ public class RemixEntitySubmitter {
         RemixInstance instance = new RemixInstance(pendingPartMesh);
         // Registers the instance with the store, whose cleaner is drained by shutdown().
         RemixInstanceStore.get().create(instance);
-        return new RetainedEntityPart(instance, key);
+        return new RetainedEntityPart(instance, key, renderOriginMoves);
     }
 
     private final RigidMeshLookupKey rigidMeshLookupKey = new RigidMeshLookupKey();
@@ -2261,7 +2339,9 @@ public class RemixEntitySubmitter {
             // items through its translucent item layer too, so a captured atlas
             // TRANSLUCENT only reaches a material key after atlasSurfaceMode has
             // narrowed it per part.
-            RemixMaterial material = btm.getAtlasMaterial(atlasLayerType(materialKey.surfaceMode()));
+            RemixMaterial material = materialKey.surfaceMode() == RenderLayerUtils.SurfaceMode.DOUSED
+                    ? dousedAtlasMaterial(btm)
+                    : btm.getAtlasMaterial(atlasLayerType(materialKey.surfaceMode()));
             cacheMaterial(materialKey, material);
             return;
         }
@@ -2820,7 +2900,7 @@ public class RemixEntitySubmitter {
 
         switch (key.surfaceMode()) {
             case OPAQUE -> { }
-            case CUTOUT -> opaque.alphaTestType(4)
+            case CUTOUT, EMISSIVE_CUTOUT -> opaque.alphaTestType(4)
                     .alphaReferenceValue(cutoutAlphaReferenceValue(key.textureId()));
             case TRANSLUCENT -> opaque.blendEnabled(true)
                     .blendType(MaterialInfoOpaqueEXT.BLEND_TYPE_ALPHA);
@@ -2948,14 +3028,16 @@ public class RemixEntitySubmitter {
 
     /** Whether the mode's own texture is its emission, rather than a LabPBR emissive map. */
     static boolean emitsAlbedo(RenderLayerUtils.SurfaceMode surfaceMode) {
-        return surfaceMode == RenderLayerUtils.SurfaceMode.EMISSIVE;
+        return surfaceMode == RenderLayerUtils.SurfaceMode.EMISSIVE
+                || surfaceMode == RenderLayerUtils.SurfaceMode.EMISSIVE_CUTOUT;
     }
 
     static boolean shouldAttachSubsurface(boolean hasSssMask,
                                           RenderLayerUtils.SurfaceMode surfaceMode) {
         return hasSssMask
                 && surfaceMode != RenderLayerUtils.SurfaceMode.TRANSLUCENT
-                && surfaceMode != RenderLayerUtils.SurfaceMode.EMISSIVE;
+                && surfaceMode != RenderLayerUtils.SurfaceMode.EMISSIVE
+                && surfaceMode != RenderLayerUtils.SurfaceMode.EMISSIVE_CUTOUT;
     }
 
     static boolean shouldUseDiffusionProfile(RenderLayerUtils.SurfaceMode surfaceMode) {
@@ -3039,7 +3121,8 @@ public class RemixEntitySubmitter {
     }
 
     private Transform buildWorldTransform(Vec3 pos) {
-        reusableWorldTransform.setTranslation((float) pos.x, (float) pos.y, (float) pos.z);
+        reusableWorldTransform.setTranslation(
+                renderOrigin.relativeX(pos.x), renderOrigin.relativeY(pos.y), renderOrigin.relativeZ(pos.z));
         return reusableWorldTransform;
     }
 
@@ -3095,6 +3178,7 @@ public class RemixEntitySubmitter {
         retainedEntityParts.clear(RemixEntitySubmitter::destroyRetainedPart);
         frameOpen = false;
         clearBeaconLensAssets();
+        clearDousedAtlasMaterial();
 
         for (PooledMesh pooled : rigidMeshPool.values()) {
             if (!pooled.mesh.isDeletedFast()) pooled.mesh.destroy();

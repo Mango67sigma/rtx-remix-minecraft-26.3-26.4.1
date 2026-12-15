@@ -2501,6 +2501,27 @@ class RunnerTests(unittest.TestCase):
         self.assertTrue(metadata["tracyEnabled"])
         self.assertIn("d3d9:", metadata["label"])
 
+    def test_sdk_has_tracy_finds_the_client_in_d3d9_or_the_usdg_beside_it(self):
+        symbol = b"exports ___tracy_emit_zone_begin_alloc"
+        with tempfile.TemporaryDirectory() as tmp:
+            dll = Path(tmp) / "d3d9.dll"
+            usdg = Path(tmp) / "usdg.dll"
+
+            usdg.write_bytes(symbol)
+            self.assertFalse(runner.sdk_has_tracy(dll), "no runtime DLL")
+
+            dll.write_bytes(b"imports ___tracy_set_thread_name from usdg.dll")
+            self.assertTrue(runner.sdk_has_tracy(dll), "client exported by usdg.dll")
+
+            usdg.write_bytes(b"release usdg")
+            self.assertFalse(runner.sdk_has_tracy(dll), "release runtime")
+
+            usdg.unlink()
+            self.assertFalse(runner.sdk_has_tracy(dll), "release runtime without usdg.dll")
+
+            dll.write_bytes(symbol)
+            self.assertTrue(runner.sdk_has_tracy(dll), "client exported by d3d9.dll")
+
     def test_sdk_metadata_marks_release_contract(self):
         with tempfile.TemporaryDirectory() as tmp:
             dll = Path(tmp) / "remix-runtime" / "arm64" / "d3d9.dll"
@@ -3871,16 +3892,10 @@ def test_run_benchmark_opens_sign_in_only_outside_ci(
     assert fake_launcher.sign_in_opened is not ci
 
 
-def test_run_benchmark_installs_the_build_after_gradle_makes_it(
-    fake_launcher: FakeLauncher, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-):
-    class StopAfterPrepare(Exception):
-        pass
-
-    order = Mock()
-    order.prepare.side_effect = StopAfterPrepare
-    monkeypatch.setattr(fake_launcher, "prepare", order.prepare)
-    monkeypatch.setattr(runner, "run_gradle_build", order.run_gradle_build)
+def configure_release_benchmark_until_prepare(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> SimpleNamespace:
     monkeypatch.setattr(runner, "load_config", Mock(return_value={}))
     for name in ("ensure_no_live_client", "ensure_world_staged", "verify_jvm_matches_arch", "write_sdk_version"):
         monkeypatch.setattr(runner, name, Mock())
@@ -3896,7 +3911,7 @@ def test_run_benchmark_installs_the_build_after_gradle_makes_it(
     monkeypatch.setattr(runner, "fetch_sdk", Mock(return_value=tmp_path / "d3d9.dll"))
     monkeypatch.setattr(runner, "tracy_tools", Mock(return_value=None))
     monkeypatch.setattr(runner, "sdk_metadata", Mock(return_value={}))
-    args = SimpleNamespace(
+    return SimpleNamespace(
         dry_run=False,
         ci=False,
         world=None,
@@ -3908,15 +3923,44 @@ def test_run_benchmark_installs_the_build_after_gradle_makes_it(
         sdk_variant="release",
         no_build=False,
     )
+
+
+def test_run_benchmark_installs_the_build_after_gradle_makes_it(
+    fake_launcher: FakeLauncher, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    class StopAfterPrepare(Exception):
+        pass
+
+    order = Mock()
+    order.prepare_packaged.side_effect = StopAfterPrepare
+    monkeypatch.setattr(fake_launcher, "prepare_packaged", order.prepare_packaged)
+    monkeypatch.setattr(runner, "run_gradle_build", order.run_gradle_build)
+    args = configure_release_benchmark_until_prepare(tmp_path, monkeypatch)
+
     with pytest.raises(StopAfterPrepare):
         runner.run_benchmark(args)
-    assert [name for name, _, _ in order.mock_calls] == ["run_gradle_build", "prepare"]
-    assert order.prepare.call_args == call("win64", build=False)
+    assert [name for name, _, _ in order.mock_calls] == ["run_gradle_build", "prepare_packaged"]
+    assert order.prepare_packaged.call_args == call("win64")
+
+
+def test_release_benchmark_blocks_a_launcher_without_packaged_preparation_before_build(
+    fake_launcher: FakeLauncher, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    monkeypatch.setattr(fake_launcher, "prepare_packaged", None)
+    build = Mock()
+    monkeypatch.setattr(runner, "run_gradle_build", build)
+    args = configure_release_benchmark_until_prepare(tmp_path, monkeypatch)
+
+    with pytest.raises(client.LaunchBlocked, match="does not support packaged release preparation"):
+        runner.run_benchmark(args)
+
+    build.assert_not_called()
+    assert fake_launcher.prepared == []
 
 
 @pytest.mark.parametrize(
     ("mod_loader", "task"),
-    [(loader.id, loader.build_task) for loader in PROJECT_STATE.loaders],
+    [(loader.id, loader.package_task) for loader in PROJECT_STATE.loaders],
 )
 def test_run_gradle_build_targets_selected_loader(
     mod_loader: str, task: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
@@ -3933,6 +3977,21 @@ def test_run_gradle_build_targets_selected_loader(
     assert run.call_args.args[0][2:4] == ["-x", PROJECT_STATE.get(mod_loader).test_task]
     assert run.call_args.kwargs["cwd"] == project
     assert "-Parch=arm64" in run.call_args.args[0]
+
+
+@pytest.mark.parametrize("mod_loader", PROJECT_STATE.ids)
+def test_run_gradle_build_keeps_development_runtime_variants_thin(
+    mod_loader: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    project = tmp_path / "checkout"
+    monkeypatch.setattr(util, "PROJECT_DIR", project)
+    run = Mock()
+    monkeypatch.setattr(util, "run", run)
+
+    runner.run_gradle_build("win64", ci=False, mod_loader=mod_loader, packaged=False)
+
+    assert run.call_args.args[0][:2] == [str(project / "gradlew.bat"), PROJECT_STATE.get(mod_loader).build_task]
+    assert "-Parch=win64" in run.call_args.args[0]
 
 
 @pytest.mark.parametrize("mod_loader", PROJECT_STATE.ids)

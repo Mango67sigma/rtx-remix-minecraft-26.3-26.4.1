@@ -7,6 +7,8 @@ package com.nvidia.rtxremix.minecraft.terrain;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.nvidia.rtxremix.ErrorCode;
+import com.nvidia.rtxremix.minecraft.RenderOrigin;
 import com.nvidia.rtxremix.minecraft.asset.RemixLight;
 import com.nvidia.rtxremix.minecraft.light.BlockLightKey;
 import java.lang.reflect.Field;
@@ -28,7 +30,7 @@ class ChunkManagerLightCullDistanceTest {
 
     @Test
     void theShippedDefaultStaysEightChunks() {
-        ChunkManager manager = new ChunkManager(null);
+        ChunkManager manager = manager();
         try {
             assertEquals(8, ChunkManager.DEFAULT_LIGHT_CULL_CHUNKS);
             assertEquals(8, manager.getLightCullDistance());
@@ -39,7 +41,7 @@ class ChunkManagerLightCullDistanceTest {
 
     @Test
     void theUserValueIsKeptApartFromTheResolvedRadius() throws Exception {
-        ChunkManager manager = new ChunkManager(null);
+        ChunkManager manager = manager();
         try {
             TerrainState terrain = terrain(manager);
             manager.setLightCullDistance(0);
@@ -63,7 +65,7 @@ class ChunkManagerLightCullDistanceTest {
 
     @Test
     void lightReachClampsToItsRangeAndDefaultsToOneHundredTwentyEightBlocks() {
-        ChunkManager manager = new ChunkManager(null);
+        ChunkManager manager = manager();
         try {
             assertEquals(128, manager.getLightReach());
             manager.setLightReach(4);
@@ -84,7 +86,7 @@ class ChunkManagerLightCullDistanceTest {
 
     @Test
     void lightStatsGroupByRuleAndCountOnlyLightsDrawnThisFrame() throws Exception {
-        ChunkManager manager = new ChunkManager(null);
+        ChunkManager manager = manager();
         try {
             TerrainState terrain = terrain(manager);
             TerrainState.SectionEntry entry = terrain.addSection(0, 0, 0, 1, "section");
@@ -115,6 +117,10 @@ class ChunkManagerLightCullDistanceTest {
         } finally {
             manager.destroy();
         }
+    }
+
+    private static ChunkManager manager() {
+        return new ChunkManager(null, new RenderOrigin((ox, oy, oz) -> ErrorCode.SUCCESS));
     }
 
     private static TerrainState terrain(ChunkManager manager) throws Exception {

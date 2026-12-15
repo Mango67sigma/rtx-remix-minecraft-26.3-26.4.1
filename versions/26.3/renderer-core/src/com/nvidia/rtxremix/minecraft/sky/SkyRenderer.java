@@ -21,6 +21,7 @@ import com.nvidia.rtxremix.TexturePatchInfo;
 import com.nvidia.rtxremix.TexturePurpose;
 import com.nvidia.rtxremix.Transform;
 import com.nvidia.rtxremix.minecraft.RemixRenderer;
+import com.nvidia.rtxremix.minecraft.RenderOrigin;
 import com.nvidia.rtxremix.minecraft.asset.RemixAssetBase;
 import com.nvidia.rtxremix.minecraft.asset.RemixLight;
 import com.nvidia.rtxremix.minecraft.asset.RemixLightStore;
@@ -100,9 +101,13 @@ public class SkyRenderer {
             createCelestialBlend();
 
     /** Sky ambient rect light: Y position just above the 1.18+ overworld build limit (y=320). */
-    private static final float SKY_AMBIENT_RECT_Y = 325.0f;
-    /** Sky ambient rect light: half-size in blocks, so it covers 8000 blocks from origin. */
-    private static final float SKY_AMBIENT_RECT_HALF_SIZE = 8000.0f;
+    private static final double SKY_AMBIENT_RECT_Y = 325.0;
+    /**
+     * Sky ambient rect light: edge length in blocks. The rect is centered on the grid point
+     * nearest the camera, so it reaches at least {@code (size - RenderOrigin.GRID) / 2} blocks
+     * past the camera wherever the camera is.
+     */
+    private static final float SKY_AMBIENT_RECT_SIZE = 8000.0f;
     /**
      * Constant sky for the End, in the atmospheric dome's radiance units: vanilla end_sky.png's
      * mean chroma under its 0xFF282828 vertex tint, at the luminance of that tint (40/255) times
@@ -151,6 +156,7 @@ public class SkyRenderer {
     // ---- Instance state ----
 
     private final RemixRenderer renderer;
+    private final RenderOrigin renderOrigin;
     private ClientLevel currentWorld;
     private RemixTexture skyTextureAsset;
     private RemixLight skyDomeLightAsset;
@@ -191,8 +197,10 @@ public class SkyRenderer {
     private static boolean skyAmbientRectEnabled = DEFAULT_SKY_AMBIENT_RECT_ENABLED;
     private static float skyDomeMultiplier = 1.0f;
 
-    public SkyRenderer(RemixRenderer renderer) {
+    /** @param renderOrigin origin that the sky ambient rect and celestial meshes are submitted relative to */
+    public SkyRenderer(RemixRenderer renderer, RenderOrigin renderOrigin) {
         this.renderer = renderer;
+        this.renderOrigin = renderOrigin;
         atmosphericGenerator = new AtmosphericSkyGenerator();
         atmosphericTexturePatch.width = SKY_W;
         atmosphericTexturePatch.height = SKY_H;
@@ -238,7 +246,7 @@ public class SkyRenderer {
         if (fixedRadiance == null) {
             renderAtmosphericSky(api, world, cameraPos, tickDelta);
         } else {
-            renderFixedSky(api, fixedRadiance);
+            renderFixedSky(api, cameraPos, fixedRadiance);
         }
     }
 
@@ -312,6 +320,7 @@ public class SkyRenderer {
         try (ProfileScope ignored = ProfileScope.begin("Sky.Ambient")) {
             publishCombinedSkyAmbient(
                     api,
+                    cameraPos,
                     sunDirection[1],
                     weatherRendered
                             ? weather
@@ -324,7 +333,7 @@ public class SkyRenderer {
      * light, and an ambient rect of the same radiance, so a black sky publishes no ambient. The
      * texture is filled once per world and never dispatches the atmosphere compute.
      */
-    private void renderFixedSky(RemixAPI api, float[] radiance) {
+    private void renderFixedSky(RemixAPI api, Vec3 cameraPos, float[] radiance) {
         if (skyTextureAsset == null || !skyTextureAsset.isAlive()) {
             destroyAsset(skyTextureAsset);
             ByteBuffer pixels = DirectBufferPool.acquire(AtmosphericSkyGenerator.OUTPUT_BYTES);
@@ -332,7 +341,7 @@ public class SkyRenderer {
             skyTextureAsset = createSkyTexture(pixels);
         }
         publishSkyDome(api);
-        publishSkyAmbient(api, radiance[0], radiance[1], radiance[2]);
+        publishSkyAmbient(api, cameraPos, radiance[0], radiance[1], radiance[2]);
     }
 
     /**
@@ -532,11 +541,13 @@ public class SkyRenderer {
 
     private void publishCombinedSkyAmbient(
             RemixAPI api,
+            Vec3 cameraPos,
             float sunHeight,
             WeatherDomeState weather) {
         float multiplier = skyAmbientMultiplier(sunHeight);
         publishSkyAmbient(
                 api,
+                cameraPos,
                 lerp(atmosphericMeanR, OVERCAST_MEAN_R * weather.intensity(), weather.opacity())
                         * multiplier,
                 lerp(atmosphericMeanG, OVERCAST_MEAN_G * weather.intensity(), weather.opacity())
@@ -545,19 +556,30 @@ public class SkyRenderer {
                         * multiplier);
     }
 
-    /** Updates the sky ambient rect to this radiance and draws it; a black or disabled rect stays undrawn. */
-    private void publishSkyAmbient(RemixAPI api, float radianceR, float radianceG, float radianceB) {
+    /**
+     * Updates the sky ambient rect to this radiance over the camera and draws it; a black or
+     * disabled rect stays undrawn.
+     */
+    private void publishSkyAmbient(
+            RemixAPI api,
+            Vec3 cameraPos,
+            float radianceR,
+            float radianceG,
+            float radianceB) {
         if (!skyAmbientRectEnabled
                 || (radianceR == 0.0f && radianceG == 0.0f && radianceB == 0.0f)) {
             return;
         }
 
         LightInfoRectEXT rectExt = LightInfoRectEXT.builder()
-                .position(0.0f, SKY_AMBIENT_RECT_Y, 0.0f)
+                .position(
+                        renderOrigin.relativeX(RenderOrigin.snap(cameraPos.x)),
+                        renderOrigin.relativeY(SKY_AMBIENT_RECT_Y),
+                        renderOrigin.relativeZ(RenderOrigin.snap(cameraPos.z)))
                 .xAxis(1, 0, 0)
-                .xSize(SKY_AMBIENT_RECT_HALF_SIZE)
+                .xSize(SKY_AMBIENT_RECT_SIZE)
                 .yAxis(0, 0, 1)
-                .ySize(SKY_AMBIENT_RECT_HALF_SIZE)
+                .ySize(SKY_AMBIENT_RECT_SIZE)
                 .direction(0, -1, 0)
                 .volumetricRadianceScale(1.0f)
                 .build();
@@ -596,13 +618,17 @@ public class SkyRenderer {
             return;
         }
 
+        float cameraX = renderOrigin.relativeX(cameraPos.x);
+        float cameraY = renderOrigin.relativeY(cameraPos.y);
+        float cameraZ = renderOrigin.relativeZ(cameraPos.z);
         float weatherVisibility = Math.max(
                 minimumCelestialWeatherVisibility, 1.0f - clamp01(weatherOpacity));
         float starsOpacity =
                 starOpacity(CelestialClock.clearSkyStarBrightness(skyAngle)) * weatherVisibility;
         if (starsOpacity > 0.0f && ensureStarMesh()) {
             updateStarOpacity(starsOpacity);
-            updateStarTransform(starTransform, cameraPos, CelestialClock.starAngle(tickDelta));
+            updateStarTransform(
+                    starTransform, cameraX, cameraY, cameraZ, CelestialClock.starAngle(tickDelta));
             drawCelestialMesh(api, starMeshAsset, starTransform);
         }
         if (celestialInitializationFailed) {
@@ -617,7 +643,8 @@ public class SkyRenderer {
         updateCelestialOpacity(sunOpacity, moonOpacity);
 
         if (sunOpacity > 0.0f) {
-            updateCelestialTransform(sunTransform, cameraPos, sunDirection, SUN_HALF_SIZE);
+            updateCelestialTransform(
+                    sunTransform, cameraX, cameraY, cameraZ, sunDirection, SUN_HALF_SIZE);
             drawCelestialMesh(api, sunMeshAsset, sunTransform);
         }
 
@@ -625,7 +652,9 @@ public class SkyRenderer {
             int moonPhase = CelestialClock.moonPhase(tickDelta) & 7;
             updateCelestialTransform(
                     moonTransform,
-                    cameraPos,
+                    cameraX,
+                    cameraY,
+                    cameraZ,
                     celestialMoonDirection,
                     MOON_HALF_SIZE);
             drawCelestialMesh(api, moonMeshAssets[moonPhase], moonTransform);
@@ -935,9 +964,12 @@ public class SkyRenderer {
         return blend;
     }
 
+    /** Places a celestial quad around the camera, whose position is relative to the render origin. */
     private static void updateCelestialTransform(
             Transform transform,
-            Vec3 cameraPos,
+            float cameraX,
+            float cameraY,
+            float cameraZ,
             float[] direction,
             float halfSize) {
         float dx = direction[0];
@@ -962,29 +994,32 @@ public class SkyRenderer {
         transform.matrix[0] = rx * halfSize;
         transform.matrix[1] = ux * halfSize;
         transform.matrix[2] = dx;
-        transform.matrix[3] = (float) cameraPos.x + dx * CELESTIAL_DISTANCE;
+        transform.matrix[3] = cameraX + dx * CELESTIAL_DISTANCE;
         transform.matrix[4] = ry * halfSize;
         transform.matrix[5] = uy * halfSize;
         transform.matrix[6] = dy;
-        transform.matrix[7] = (float) cameraPos.y + dy * CELESTIAL_DISTANCE;
+        transform.matrix[7] = cameraY + dy * CELESTIAL_DISTANCE;
         transform.matrix[8] = rz * halfSize;
         transform.matrix[9] = uz * halfSize;
         transform.matrix[10] = dz;
-        transform.matrix[11] = (float) cameraPos.z + dz * CELESTIAL_DISTANCE;
+        transform.matrix[11] = cameraZ + dz * CELESTIAL_DISTANCE;
     }
 
+    /** Centers the star sphere on the camera, whose position is relative to the render origin. */
     private static void updateStarTransform(
             Transform transform,
-            Vec3 cameraPos,
+            float cameraX,
+            float cameraY,
+            float cameraZ,
             float skyAngle) {
         Quaternionf rotation = new Quaternionf()
                 .rotateX((float) Math.toRadians(SUN_PATH_ROTATION_DEG))
                 .rotateY(-(float) Math.PI / 2.0f)
                 .rotateX(skyAngle * (float) (Math.PI * 2.0));
         Transform rotated = Transform.fromTRS(
-                (float) cameraPos.x,
-                (float) cameraPos.y,
-                (float) cameraPos.z,
+                cameraX,
+                cameraY,
+                cameraZ,
                 rotation,
                 STAR_DISTANCE_SCALE);
         System.arraycopy(rotated.matrix, 0, transform.matrix, 0, transform.matrix.length);

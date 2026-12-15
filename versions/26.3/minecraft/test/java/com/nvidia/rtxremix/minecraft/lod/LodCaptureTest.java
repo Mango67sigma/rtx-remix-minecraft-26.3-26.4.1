@@ -4,6 +4,8 @@
  */
 package com.nvidia.rtxremix.minecraft.lod;
 
+import com.nvidia.rtxremix.ErrorCode;
+import com.nvidia.rtxremix.minecraft.RenderOrigin;
 import com.nvidia.rtxremix.minecraft.profiling.PerformanceTimer;
 import org.junit.jupiter.api.Test;
 
@@ -129,7 +131,8 @@ class LodCaptureTest {
         LodCapture capture = new LodCapture();
         assertFalse(capture.isAttached());
 
-        LodTerrain terrain = new LodTerrain(new PerformanceTimer(), capture, new IdleSource());
+        LodTerrain terrain = new LodTerrain(new PerformanceTimer(), capture, new IdleSource(),
+                new RenderOrigin((ox, oy, oz) -> ErrorCode.SUCCESS));
         assertTrue(capture.isAttached(), "attached before any world is drawn");
 
         terrain.destroy();

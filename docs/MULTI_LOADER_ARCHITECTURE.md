@@ -80,13 +80,14 @@ packages on the proposed set.
 tools\rtx.bat launch --minecraft-version 1.21.1 --loader neoforge
 ```
 
-CI validates the checked-out manifest, derives its target matrix, then builds,
-tests, and packages every supported Minecraft-version/loader pair.
+CI validates the checked-out manifest, derives its target matrix, then builds
+and tests every supported Minecraft-version/loader combination. Its packaging
+job produces one dual-architecture universal JAR for each combination.
 
-Published loader JARs include the loader ID, Minecraft target, and mod version;
+Published loader JARs include the mod version, Minecraft target, and loader ID;
 the installer bundle includes the Minecraft target and mod version. Release
-staging contains one JAR per declared loader plus the target's other release
-content, so asset count is derived rather than fixed.
+staging contains one universal JAR per declared loader plus the target's
+other release content, so asset count is derived rather than fixed.
 
 ## Version Folders
 
@@ -219,8 +220,8 @@ and not built in this checkout.
 | Artifact | Path |
 |---|---|
 | Development JAR | `versions/26.3/fabric/build/libs/rtx-remix-renderer-<buildVersion>.jar` |
-| Self-contained JAR | `versions/26.3/fabric/build/distributions/rtx-remix-renderer-fabric-mc26.3-<buildVersion>.jar` |
-| Installer bundle | `build/distributions/rtx-remix-renderer-mc26.3-<buildVersion>-installer.zip`, with the JAR under `mods/fabric/` |
+| Self-contained JAR | `versions/26.3/fabric/build/distributions/rtx-remix-renderer-<mod-version>-mc26.3-fabric.jar`, universal; `-Parch=win64` or `-Parch=arm64` appends the architecture |
+| Installer bundle | `build/distributions/rtx-remix-renderer-mc26.3-<buildVersion>-installer.zip`, with the thin Fabric component under `components/fabric/` and each runtime under `runtime/`; always universal |
 | Installed mod | `<game>/mods/rtx-remix-renderer-fabric.jar`, replacing the versioned `rtx-remix-renderer-*.jar` earlier fork releases installed |
 
 `tools\rtx.bat launch`, `run`, and `install` default to 26.3 and Fabric. The

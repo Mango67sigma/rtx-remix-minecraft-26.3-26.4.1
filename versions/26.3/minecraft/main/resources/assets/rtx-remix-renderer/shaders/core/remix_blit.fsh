@@ -8,6 +8,11 @@
 // opaque full-screen triangle (vertex stage: minecraft:core/screenquad). The
 // interop image holds its top row first, so the GL-convention screen quad
 // samples it with the vertical axis flipped.
+//
+// Zero alpha marks a frame Remix has not written, for example while it compiles
+// shaders: the image then still holds the previous host frame, which the present
+// copied into it with its alpha cleared. Such texels are discarded, so the main
+// render target stays as vanilla drew it.
 
 uniform sampler2D InSampler;
 
@@ -16,5 +21,9 @@ layout(location = 0) in vec2 texCoord;
 layout(location = 0) out vec4 fragColor;
 
 void main() {
-    fragColor = vec4(texture(InSampler, vec2(texCoord.x, 1.0 - texCoord.y)).rgb, 1.0);
+    vec4 remix = texture(InSampler, vec2(texCoord.x, 1.0 - texCoord.y));
+    if (remix.a == 0.0) {
+        discard;
+    }
+    fragColor = vec4(remix.rgb, 1.0);
 }

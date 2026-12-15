@@ -81,22 +81,22 @@ breaks, report it (see below); that is how it gets fixed.
 | `project-state.json` | The release's loader, version, and artifact catalog, consumed by the installer |
 | `README.md` | This file |
 | `INSTALLER_REFERENCE.md` | The installer modes, every flag, headless and CI use, and what the installer verifies before it downloads anything. |
-| `mods\fabric\` | The mod, RTX Remix Renderer, one self-contained Fabric JAR for Minecraft 26.3 |
+| `components\fabric\` | The mod, RTX Remix Renderer, as the verified Fabric component for Minecraft 26.3, without the runtime; the installer consumes it, so do not copy it directly into `mods\` |
+| `runtime\` | Shared win64 and ARM64 runtime components; the installer embeds only the host architecture in the mod JAR |
 | `resourcepacks\` | RTX Remix Materials, the texture pack, one ZIP. The installer copies it as it is, and Minecraft loads it without unpacking |
 | `saves\` | RTX Remix Showcase World, one ZIP. The installer unpacks it into the game's `saves\NVIDIA RTX Demo\` |
 | `migrate_resource_packs.ps1` | Migrates legacy baseline packs and resource-pack ordering |
 | `LICENSE`, `NOTICE` | The project's Apache License 2.0 and its attribution notices |
 | `THIRD_PARTY_NOTICES.md`, `packaging\licenses\` | The third-party components the mod JAR carries, chiefly the RTX Remix runtime, and their license texts |
 
-The packaged mod file name ends in the version, a build timestamp, and a short
-commit hash, which together identify the exact build. The installer copies it
-to the stable loader-specific name declared by `project-state.json`,
-`mods\rtx-remix-renderer-fabric.jar`, and removes the versioned
-`rtx-remix-renderer-*.jar` an earlier release installed; the
+The standalone mod JAR published beside this archive carries both native
+architectures. The installer instead assembles one JAR from the Fabric
+component and the runtime of this computer's architecture alone, then puts it
+in the launcher's `mods` folder under the stable loader-specific name declared
+by `project-state.json`, `mods\rtx-remix-renderer-fabric.jar`, and removes the
+versioned `rtx-remix-renderer-*.jar` an earlier release installed. The
 `RTX Remix Renderer v<version> initializing` line near the top of
-`logs\latest.log` identifies the running build for bug reports. A packaged file name
-ending in `-win64` or `-arm64` carries one architecture; any other name carries
-both, and the matching runtime is unpacked on first launch.
+`logs\latest.log` identifies the running build for bug reports.
 
 The installer reads `project-state.json` beside itself in a release bundle (or
 at the repository root when run from `packaging\`). It requires schema
@@ -107,8 +107,8 @@ components. Loader-specific Microsoft setup and companion handling remain
 provider code in `installer.ps1`. A missing or invalid manifest, target, or
 provider declaration is a packaging error and stops before installation. The
 catalog also declares targets this archive does not carry, such as NVIDIA's
-Minecraft 1.21.1 editions; the installer offers only the version whose JAR is
-under `mods\`, here 26.3.
+Minecraft 1.21.1 editions; the installer offers only the version whose
+component is under `components\`, here 26.3.
 
 ## Detailed installation
 
@@ -312,7 +312,7 @@ if you are wiping it anyway.
 |---|---|
 | The installer says it is running as another account, not as the one signed in to this desktop | It was started with another account's rights, such as an administrator's through Run as administrator, and would install into that account's folders. Close that window and start `install.bat` by double-clicking it |
 | `The installer is running as administrator and cannot tell which account is signed in to this desktop.` | Start `install.bat` by double-clicking it. If Windows starts every program as administrator, run the `runas /trustlevel:0x20000` command the installer prints, in Command Prompt |
-| `More than one mod JAR is in` the `mods` folder, and Install is greyed out | A newer download was extracted over an older one. Extract the download into an empty folder and run `install.bat` from there |
+| `More than one mod JAR is in` the `components\fabric` folder, and Install is greyed out | A newer download was extracted over an older one. Extract the download into an empty folder and run `install.bat` from there |
 | Windows SmartScreen warns about the Prism Launcher download | Prism Launcher is open-source and is not signed by Microsoft. Choose More info, then Run anyway. You can also install it yourself from <https://prismlauncher.org>, start it once, then re-run `install.bat`, which detects it |
 | The installer does not find your Prism Launcher, such as a portable copy | At the launcher question, choose Use a Prism I already have and enter the folder holding `prismlauncher.exe`. Later runs remember that Prism. A headless run takes `-PrismDataDir` instead |
 | The Prism download fails | Check the firewall and retry. The installer asks GitHub for the newest Prism release, and a shared network address can hit GitHub's anonymous rate limit. If GitHub reports a rate limit, wait before retrying |

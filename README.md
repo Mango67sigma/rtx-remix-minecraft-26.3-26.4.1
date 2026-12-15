@@ -51,10 +51,15 @@ Download the installer bundle,
 hash, from the
 [Releases page](https://github.com/Mango67sigma/rtx-remix-minecraft-26.3/releases/latest);
 for this port it is `rtx-remix-renderer-mc26.3-<version>-installer.zip`.
-It holds the self-contained mod JAR for Fabric under `mods/fabric/`, the
+It holds the thin mod component for Fabric, both supported native runtimes,
+the
 [RTX Remix Materials pack and the RTX Remix Showcase World](#showcase-world-and-materials-pack),
-and the installer that sets them up. The same JAR is also on the Releases page
-as `rtx-remix-renderer-fabric-mc26.3-<version>.jar` for manual installation.
+and the installer that sets them up. The installer combines that component
+with the host architecture's runtime and installs the resulting
+self-contained JAR. For manual installation, download the universal JAR
+published separately with the release,
+`rtx-remix-renderer-<mod-version>-mc26.3-fabric.jar`; it contains both
+supported native architectures.
 
 ## Install in four steps
 

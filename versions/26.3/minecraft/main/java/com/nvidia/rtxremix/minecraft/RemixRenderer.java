@@ -8,11 +8,14 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import com.nvidia.rtxremix.CameraInfo;
 import com.nvidia.rtxremix.CameraInfoParameterizedEXT;
 import com.nvidia.rtxremix.CameraType;
+import com.nvidia.rtxremix.ErrorCode;
 import com.nvidia.rtxremix.InteropInfo;
 import com.nvidia.rtxremix.PresentInfo;
 import com.nvidia.rtxremix.RemixAPI;
 import com.nvidia.rtxremix.RemixException;
 import com.nvidia.rtxremix.StartupInfo;
+import com.nvidia.rtxremix.core.CrashReportTags;
+import com.nvidia.rtxremix.core.RuntimeHome;
 import com.nvidia.rtxremix.minecraft.asset.RemixInstanceStore;
 import com.nvidia.rtxremix.minecraft.asset.RemixLightStore;
 import com.nvidia.rtxremix.minecraft.asset.RemixMaterial;
@@ -55,6 +58,7 @@ import com.mojang.renderpearl.api.device.DeviceInfo;
 import com.mojang.renderpearl.api.textures.GpuTextureView;
 import it.unimi.dsi.fastutil.longs.LongSet;
 import net.fabricmc.loader.api.FabricLoader;
+import net.minecraft.SharedConstants;
 import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.PreferredGraphicsApi;
@@ -150,6 +154,8 @@ public class RemixRenderer {
     private boolean submitFrameCalled = false;
     private boolean presentFailureLogged = false;
     private int presentedFrames = 0;
+
+    private final RenderOrigin renderOrigin = new RenderOrigin(this::moveRemixWorldOrigin);
 
     // Scene managers
     private ChunkManager chunkManager;
@@ -296,7 +302,8 @@ public class RemixRenderer {
 
             LOGGER.info("Got window handle: 0x{}", Long.toHexString(windowHandle));
             
-            Path dll = runtimeDll(FabricLoader.getInstance().getGameDir());
+            Path gameDir = FabricLoader.getInstance().getGameDir();
+            Path dll = runtimeDll(gameDir);
             if (!Files.isRegularFile(dll)) {
                 throw new IllegalStateException("RTX Remix runtime not found at " + dll
                         + "; reinstall the mod or run gradlew setupRuntime");
@@ -315,6 +322,28 @@ public class RemixRenderer {
             int blankedValues = RemixAPI.redactCommandLineOptions(dllPath, ACCOUNT_OPTIONS);
             LOGGER.info("Blanked {} account values in the process command line", blankedValues);
 
+            // A launcher can start the process outside the game directory, where
+            // the runtime would look for rtx.conf and put its logs and caches.
+            // The runtime reads some of these locations while it loads, so they
+            // are set first, and so is the bridge's crash folder.
+            RuntimeHome runtimeHome = RuntimeHome.resolve(
+                    gameDir, Path.of(RemixAPI.processWorkingDirectory(dllPath)), System::getenv);
+            if (!runtimeHome.environment().isEmpty()) {
+                LOGGER.info("The working directory {} is not the game directory {}, so RTX Remix "
+                        + "is pointed at the game directory through {}",
+                        runtimeHome.workingDirectory(), runtimeHome.home(),
+                        runtimeHome.environment().keySet());
+            }
+            for (String warning : runtimeHome.warnings()) {
+                LOGGER.warn(warning);
+            }
+            RemixAPI.setProcessEnvironment(dllPath, runtimeHome.environment());
+            if (!RemixAPI.setCrashDirectory(dllPath, runtimeHome.crashDirectory().toString())) {
+                LOGGER.warn("{} is too long a path for the bridge's crash files; they go to "
+                        + "crash\\ under the working directory, {}",
+                        runtimeHome.crashDirectory(), runtimeHome.workingDirectory());
+            }
+
             remixApi = RemixAPI.load(dllPath);
             LOGGER.info("RTX Remix API loaded successfully");
             if (!FORWARD_REMIX_FAULTS) {
@@ -332,6 +361,16 @@ public class RemixRenderer {
             // overrides for this session. Applied before startup() so options that
             // are only read at device/swapchain creation (e.g. frame generation)
             // take effect. Benchmark runs use this for per-run config matrices.
+            // The crash report tags are written before them, so an override of
+            // the tags option wins, and before startup(), so the runtime has the
+            // tags when it first reads its options.
+            String crashReportTags = CrashReportTags.optionValue(
+                    RtxRemixMod.getModVersion(),
+                    SharedConstants.getCurrentVersion().name(),
+                    // Fork: Fabric is the only loader this port builds.
+                    "fabric");
+            LOGGER.info("Crash report tags: {}", crashReportTags);
+            remixApi.setConfigVariable(CrashReportTags.OPTION, crashReportTags);
             String extraConf = System.getenv("RTXREMIX_EXTRA_RTXCONF");
             if (extraConf != null && !extraConf.isBlank()) {
                 for (String pair : extraConf.split(";")) {
@@ -405,25 +444,25 @@ public class RemixRenderer {
                     Integer.toHexString(interopGlVk.getClientDoneSemaphore()));
             
             textureManager = new BlockTextureManager(this);
-            chunkManager = new ChunkManager(this);
-            lightManager = new LightManager(this);
-            skyRenderer = new SkyRenderer(this);
-            cloudRenderer = new CloudRenderer(this);
+            chunkManager = new ChunkManager(this, renderOrigin);
+            lightManager = new LightManager(this, renderOrigin);
+            skyRenderer = new SkyRenderer(this, renderOrigin);
+            cloudRenderer = new CloudRenderer(this, renderOrigin);
             LodSource lodSource = DistantHorizonsLod.createSource();
             if (lodSource != null) {
-                lodTerrain = new LodTerrain(perfTimer, LodCapture.shared(), lodSource);
+                lodTerrain = new LodTerrain(perfTimer, LodCapture.shared(), lodSource, renderOrigin);
                 perfLod = perfTimer.registerSection("Lod");
             }
             
             particleAtlasManager = new ParticleAtlasManager(this);
             entityPass = new RemixEntityPass(lightManager::ownsLightThisFrame);
-            entitySubmitter = new RemixEntitySubmitter(remixApi, particleAtlasManager);
-            firstPersonPass = new RemixFirstPersonPass();
+            entitySubmitter = new RemixEntitySubmitter(remixApi, particleAtlasManager, renderOrigin);
+            firstPersonPass = new RemixFirstPersonPass(renderOrigin);
 
             blockEntityPass = new RemixBlockEntityPass();
             blockDamagePass = new RemixBlockDamagePass();
 
-            particleRenderer = new RemixParticleRenderer(this, particleAtlasManager);
+            particleRenderer = new RemixParticleRenderer(this, particleAtlasManager, renderOrigin);
             weatherRenderer = new RemixWeatherRenderer();
             
             perfCamera = perfTimer.registerSection("Camera");
@@ -484,7 +523,7 @@ public class RemixRenderer {
             cntParticleMeshUpdates = perfTimer.registerCounter("Ptcl.MeshUpdates");
             
             initAssetStores();
-            blockOutlinePass = new RemixBlockOutlinePass(remixApi);
+            blockOutlinePass = new RemixBlockOutlinePass(remixApi, renderOrigin);
             
             // Conf layers own every dynamic gameplay look, so a runtime or an
             // install that cannot provide them fails initialization instead of
@@ -494,7 +533,6 @@ public class RemixRenderer {
             if (!remixApi.isConfigLayersSupported()) {
                 throw new IllegalStateException("runtime lacks the config-layer API (needs API >= 0.9.0)");
             }
-            Path gameDir = FabricLoader.getInstance().getGameDir();
             Path waterConf = gameDir.resolve("rtx-remix").resolve("mods").resolve("minecraft-logic")
                     .resolve("confs").resolve("water.conf");
             if (!Files.exists(waterConf)) {
@@ -612,16 +650,42 @@ public class RemixRenderer {
     }
     
     /**
-     * Applies pending world/resource invalidation and preloads the large
-     * block-entity atlases. Call before vanilla's world render, which is where
-     * block entities are captured in place.
+     * Updates the render origin, applies pending world/resource invalidation and
+     * preloads the large block-entity atlases. Call before vanilla's world render,
+     * which is where entities and block entities are captured in place.
      */
     public void beginWorldRenderFrame() {
         if (!initialized) return;
 
+        updateRenderOrigin();
         applyPendingWorldResourceChanges();
         if (RtxRemixMod.isBlockEntitiesEnabled()) {
             preloadEntityAtlasesForCapture();
+        }
+    }
+
+    /**
+     * Moves the render origin toward the camera before anything of the frame is submitted.
+     * {@code GameRenderer.update} has already placed this frame's camera.
+     */
+    private void updateRenderOrigin() {
+        Minecraft client = Minecraft.getInstance();
+        if (client.level == null || client.gameRenderer == null) return;
+
+        Vec3 camera = client.gameRenderer.mainCamera().position();
+        if (renderOrigin.update(client.level, camera.x, camera.y, camera.z) && entitySubmitter != null) {
+            // Fork: retained entity parts submit their transforms again after a move.
+            entitySubmitter.onRenderOriginMoved();
+        }
+    }
+
+    /** Returns the Remix error code; {@link RenderOrigin} logs a refusal. */
+    private int moveRemixWorldOrigin(double x, double y, double z) {
+        try {
+            remixApi.setWorldOrigin(x, y, z);
+            return ErrorCode.SUCCESS;
+        } catch (RemixException e) {
+            return e.getErrorCode();
         }
     }
 
@@ -884,7 +948,7 @@ public class RemixRenderer {
             if (!RtxRemixMod.isRtxEnabled()) {
                 if (chunkManager != null) chunkManager.hideRetainedInstances();
                 if (lodTerrain != null) lodTerrain.suspend();
-                // A payload prepared before the toggle holds world-space vertices from the
+                // A payload prepared before the toggle holds one frame's vertices from the
                 // old camera position; publishing it on re-enable would draw stale geometry.
                 discardPendingParticleFrame();
                 return;
@@ -1162,14 +1226,18 @@ public class RemixRenderer {
             return null;
         }
 
+        double originX = renderOrigin.x();
+        double originY = renderOrigin.y();
+        double originZ = renderOrigin.z();
         CompletableFuture<ParticleRenderResult> future = CompletableFuture.supplyAsync(
-                () -> renderParticlesOnWorker(tickDelta, frameIndex),
+                () -> renderParticlesOnWorker(tickDelta, originX, originY, originZ, frameIndex),
                 particleExecutor);
         particleRenderFuture = future;
         return future;
     }
 
-    private ParticleRenderResult renderParticlesOnWorker(float tickDelta, long frameIndex) {
+    private ParticleRenderResult renderParticlesOnWorker(
+            float tickDelta, double originX, double originY, double originZ, long frameIndex) {
         RemixAPI.tracyThreadName("Particles");
         long previousFrameIndex = ProfileScope.setFrameIndexForCurrentThread(frameIndex);
         PreparedFrame preparedFrame = null;
@@ -1177,7 +1245,7 @@ public class RemixRenderer {
         // belongs. It is deliberately not returned to the render thread: it is off the critical
         // path, so charging it to a render-thread section overstates that section.
         try (ProfileScope particleScope = ProfileScope.begin("Particles")) {
-            preparedFrame = particleRenderer.prepare(tickDelta);
+            preparedFrame = particleRenderer.prepare(tickDelta, originX, originY, originZ);
             particleScope
                     .captureCount(preparedFrame.particleCount())
                     .drawCalls(preparedFrame.plannedDrawCount())
@@ -1377,7 +1445,7 @@ public class RemixRenderer {
             }
     
             CameraInfoParameterizedEXT worldCameraParams = CameraInfoParameterizedEXT.builder()
-                .position((float) pos.x, (float) pos.y, (float) pos.z)
+                .position(renderOrigin.relativeX(pos.x), renderOrigin.relativeY(pos.y), renderOrigin.relativeZ(pos.z))
                 .forward(forwardX, forwardY, forwardZ)
                 .up(upX, upY, upZ)
                 .right(rightX, rightY, rightZ)
@@ -1665,7 +1733,8 @@ public class RemixRenderer {
         LOGGER.info("Clearing world resources...");
         joinInFlightParticleRenderTask();
         discardPendingParticleFrame();
-        
+        renderOrigin.reset();
+
         if (chunkManager != null) {
             chunkManager.clear();
         }

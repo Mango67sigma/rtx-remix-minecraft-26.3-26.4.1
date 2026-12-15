@@ -4,16 +4,19 @@
 """What packaging/installer.ps1 and packaging/migrate_resource_packs.ps1 do for the fork's Minecraft 26.3 release,
 through the checkout's own project-state.json, run under Windows PowerShell 5.1 as packaging/install.bat runs them.
 
-A 26.3 release bundle stages the whole catalog, which also declares NVIDIA's 1.21.1 targets, beside
-mods/fabric/rtx-remix-renderer-fabric-mc26.3-<build>.jar; the installer offers 26.3 alone. The target's Java, data
-version, loader pins and installed names all come from the catalog. 26.3 lists no Fabric pack in options.txt (Fabric
-API keeps mod resources in a hidden pack above vanilla), so the catalog marks the pack unlisted, and the Materials pack
-goes just above vanilla. NVIDIA's own installer tests cover the 1.21.1 behaviour of the same code."""
+A 26.3 release bundle stages the whole catalog, which also declares NVIDIA's 1.21.1 targets, beside the thin Fabric
+component components/fabric/rtx-remix-renderer-<version>-mc26.3-fabric-thin.jar and both runtimes under runtime/; the
+installer offers 26.3 alone and assembles the component with this host's runtime. The target's Java, data version,
+loader pins and installed names all come from the catalog. 26.3 lists no Fabric pack in options.txt (Fabric API keeps
+mod resources in a hidden pack above vanilla), so the catalog marks the pack unlisted, and the Materials pack goes just
+above vanilla. NVIDIA's own installer tests cover the 1.21.1 behaviour of the same code."""
 
 import json
 import os
+import re
 import shutil
 import subprocess
+import zipfile
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -30,8 +33,23 @@ INSTALLER = PACKAGING / "installer.ps1"
 MIGRATE = PACKAGING / "migrate_resource_packs.ps1"
 TARGET = loader_registry.load_registry(minecraft_version="26.3")
 FABRIC = TARGET.get("fabric")
-BUILD_VERSION = f"{TARGET.mod_version}-202611201200-abc1234"
-PACKAGED_JAR = f"{TARGET.mod_id}-fabric-mc{TARGET.minecraft_version}-{BUILD_VERSION}.jar"
+COMPONENT_JAR = f"{TARGET.mod_id}-{TARGET.mod_version}-mc{TARGET.minecraft_version}-fabric-thin.jar"
+# What the thin component holds: the mod without a runtime.
+COMPONENT_ENTRIES = {
+    "META-INF/MANIFEST.MF": b"Manifest-Version: 1.0\r\n",
+    "fabric.mod.json": b"{}",
+    "rtx-remix-shipped-payload.sha256": b"",
+}
+# The runtime the installer chooses from, as Test-HostIsArm64 decides it.
+WINDOWS_ARCH = os.environ.get("PROCESSOR_ARCHITEW6432") or os.environ.get("PROCESSOR_ARCHITECTURE", "")
+HOST_ARCH = "arm64" if WINDOWS_ARCH.lower() == "arm64" else "win64"
+OTHER_ARCH = "win64" if HOST_ARCH == "arm64" else "arm64"
+SHARED_RUNTIME = [
+    "native/rtx.conf",
+    "native/textures/overcast_thunderstorm_bc6u.dds",
+    "native/rtx-remix/mods/minecraft-logic/confs/view_distance_lod.conf",
+    "packaging/licenses/RTX-Remix-LICENSE.txt",
+]
 # What earlier fork releases installed: the packaged name, versioned, with no loader or Minecraft version in it.
 EARLIER_FORK_JARS = ["rtx-remix-renderer-0.1.3-202611011200-1234abc.jar", "rtx-remix-renderer-0.1.2-win64.jar"]
 PACK = "RTX-Remix-Materials-0.61.0.zip"
@@ -97,6 +115,9 @@ try {
         }
         'InstallMod' {
             Use-Bundle
+            # The JAR is assembled in the session's temp folder, kept beside the bundle here.
+            $script:SessionTempDir = Join-Path (Split-Path -Parent $Dist) 'session'
+            New-Item -ItemType Directory -Path $script:SessionTempDir -Force | Out-Null
             Install-ModFiles -McDir $McDir -ModLoader Fabric
         }
         'Final' {
@@ -116,10 +137,21 @@ Run = Callable[..., str]
 @pytest.fixture
 def dist(tmp_path: Path) -> Path:
     """A 26.3 release bundle as stageReleaseArchive lays it out: the whole catalog, the installer's scripts, the one
-    packaged Fabric JAR under mods/fabric/, and the Materials pack."""
+    thin Fabric component under components/fabric/, both runtimes under runtime/, and the Materials pack."""
     path = tmp_path / "dist"
-    (path / "mods" / "fabric").mkdir(parents=True)
-    (path / "mods" / "fabric" / PACKAGED_JAR).write_bytes(b"26.3 jar")
+    (path / "components" / "fabric").mkdir(parents=True)
+    with zipfile.ZipFile(path / "components" / "fabric" / COMPONENT_JAR, "w") as archive:
+        for name, data in COMPONENT_ENTRIES.items():
+            archive.writestr(name, data)
+    runtime = path / "runtime"
+    for arch in ("win64", "arm64"):
+        sdk = runtime / "native" / f"remix-sdk-{arch}"
+        sdk.mkdir(parents=True)
+        (sdk / "d3d9.dll").write_bytes(f"{arch} runtime".encode())
+        (sdk / "remixbridge.dll").write_bytes(f"{arch} bridge".encode())
+    for name in SHARED_RUNTIME:
+        (runtime / name).parent.mkdir(parents=True, exist_ok=True)
+        (runtime / name).write_bytes(name.encode())
     (path / "resourcepacks").mkdir()
     (path / "resourcepacks" / PACK).write_bytes(b"PK\x05\x06" + bytes(18))
     shutil.copy2(util.PROJECT_DIR / "project-state.json", path / "project-state.json")
@@ -207,7 +239,7 @@ def test_a_26_3_bundle_offers_26_3_alone_although_the_catalog_declares_1_21_1(ru
 
     bundle = last_json(run("Bundle"))
 
-    assert bundle == {"selected": "26.3", "available": ["26.3"], "jar": PACKAGED_JAR}
+    assert bundle == {"selected": "26.3", "available": ["26.3"], "jar": COMPONENT_JAR}
 
 
 def test_a_target_with_one_loader_does_not_ask_for_it(run: Run):
@@ -231,7 +263,16 @@ def test_the_mod_replaces_what_earlier_fork_releases_installed(run: Run, mc_dir:
     assert sorted(path.name for path in mods.iterdir()) == sorted(
         ["rtx-remix-renderer-fabric.jar", "fabric-api-0.165.0+26.3.jar", "another-mod-1.0.jar"]
     )
-    assert (mods / "rtx-remix-renderer-fabric.jar").read_bytes() == b"26.3 jar"
+    # The installed JAR is the component with this host's runtime and nothing of the other architecture's.
+    with zipfile.ZipFile(mods / "rtx-remix-renderer-fabric.jar") as archive:
+        installed = {name: archive.read(name) for name in archive.namelist()}
+    assert installed == {
+        **COMPONENT_ENTRIES,
+        f"native/remix-sdk-{HOST_ARCH}/d3d9.dll": f"{HOST_ARCH} runtime".encode(),
+        f"native/remix-sdk-{HOST_ARCH}/remixbridge.dll": f"{HOST_ARCH} bridge".encode(),
+        **{name: name.encode() for name in SHARED_RUNTIME},
+    }
+    assert not any(name.startswith(f"native/remix-sdk-{OTHER_ARCH}/") for name in installed)
     for name in EARLIER_FORK_JARS:
         assert f"Replacing old mod JAR: {name}" in output
     # 26.3 lists no Fabric pack: the migration drops the 1.21.1 entry and the retired baseline's, and lists nothing
@@ -322,3 +363,33 @@ def test_the_migration_lists_the_loader_pack_only_where_the_target_does(
 
     assert result.returncode == 0, result.stdout + result.stderr
     assert (game / "options.txt").read_bytes().decode() == resource_packs(*expected) + "\n"
+
+
+# An unattended command as install.bat's header, installer.ps1's help and INSTALLER_REFERENCE.md write it, after
+# PowerShell's backtick line continuations are joined.
+UNATTENDED_COMMAND = re.compile(r"(?:install\.bat|installer\.ps1)\s+-Mode\s+\w+[^\r\n]*?-Unattended[^\r\n]*")
+
+
+def documented_unattended_commands() -> list[str]:
+    commands = []
+    for document in (PACKAGING / "install.bat", INSTALLER, PACKAGING / "INSTALLER_REFERENCE.md"):
+        text = re.sub(r"`\r?\n\s*", " ", document.read_text(encoding="utf-8"))
+        commands += [match.group(0) for match in UNATTENDED_COMMAND.finditer(text)]
+    return commands
+
+
+def test_every_documented_unattended_command_names_26_3_and_fabric_and_real_flags():
+    commands = documented_unattended_commands()
+    parameters = set(re.findall(r"\[(?:string|switch)\]\$(\w+)", INSTALLER.read_text(encoding="utf-8")[:20000]))
+    parameters.add("Verbose")
+
+    # install.bat's header, installer.ps1's .EXAMPLE help, and INSTALLER_REFERENCE.md's headless section.
+    assert len(commands) >= 4 + 4 + 8, commands
+    for command in commands:
+        flags = re.findall(r"(?<![\w-])-([A-Z]\w*)", command)
+        assert set(flags) <= parameters, command
+        # An unattended run needs both, and this release carries 26.3 with Fabric alone.
+        assert "-MinecraftVersion 26.3" in command, command
+        assert "-ModLoader Fabric" in command, command
+        if "-Mode Uninstall" in command:
+            assert "-AcknowledgeDataLoss" in command, command

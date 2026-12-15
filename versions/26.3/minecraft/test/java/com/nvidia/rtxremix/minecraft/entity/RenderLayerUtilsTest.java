@@ -150,32 +150,52 @@ class RenderLayerUtilsTest {
         assertEquals(RenderLayerUtils.isStreamedPerFrame(plain), RenderLayerUtils.isStreamedPerFrame(glinted));
     }
 
-    /** Only the eyes' kind of layer emits its own texture; every other layer emits its LabPBR map or its glint. */
+    /**
+     * Only the eyes' kind of layer and the beacon beam emit their own texture; every other
+     * layer emits its LabPBR map or its glint.
+     */
     @Test
     void onlyEmissiveLayersEmitTheirAlbedo() {
         assertTrue(RemixEntitySubmitter.emitsAlbedo(RenderLayerUtils.SurfaceMode.EMISSIVE));
+        assertTrue(RemixEntitySubmitter.emitsAlbedo(RenderLayerUtils.SurfaceMode.EMISSIVE_CUTOUT));
         for (RenderLayerUtils.SurfaceMode mode : RenderLayerUtils.SurfaceMode.values()) {
-            if (mode == RenderLayerUtils.SurfaceMode.EMISSIVE) continue;
+            if (mode == RenderLayerUtils.SurfaceMode.EMISSIVE
+                    || mode == RenderLayerUtils.SurfaceMode.EMISSIVE_CUTOUT) continue;
             assertFalse(RemixEntitySubmitter.emitsAlbedo(mode), mode.name());
         }
         assertFalse(RemixEntitySubmitter.shouldAttachSubsurface(true, RenderLayerUtils.SurfaceMode.EMISSIVE));
+        assertFalse(RemixEntitySubmitter.shouldAttachSubsurface(
+                true, RenderLayerUtils.SurfaceMode.EMISSIVE_CUTOUT));
     }
 
     @ParameterizedTest
     @CsvSource({
-            "false, false, true, false, true, CUTOUT",
-            "false, false, true, false, false, TRANSLUCENT",
-            "true, false, true, false, true, EMISSIVE",
-            "false, true, false, false, false, EMISSIVE",
-            "false, false, false, true, false, OPAQUE"
+            "false, false, false, true, false, true, CUTOUT",
+            "false, false, false, true, false, false, TRANSLUCENT",
+            "true, false, false, true, false, true, EMISSIVE",
+            "false, false, true, false, false, false, EMISSIVE",
+            "false, false, false, false, true, false, OPAQUE",
+            // The beacon beam's translucent glow blends; its opaque core stays solid.
+            "false, true, false, true, false, false, EMISSIVE",
+            "false, true, false, false, false, false, EMISSIVE_CUTOUT"
     })
     void surfaceModeFollowsProgramAndTransparencyPrecedence(
-            boolean emissiveProgram, boolean additiveTransparency,
+            boolean emissiveProgram, boolean beaconBeamProgram, boolean additiveTransparency,
             boolean translucentTransparency, boolean solidProgram,
             boolean textProgram, RenderLayerUtils.SurfaceMode expected) {
         assertEquals(expected, RenderLayerUtils.classifySurfaceMode(
-                emissiveProgram, additiveTransparency, translucentTransparency,
+                emissiveProgram, beaconBeamProgram, additiveTransparency, translucentTransparency,
                 solidProgram, textProgram));
+    }
+
+    /** Fork: the same two verdicts on vanilla's own beacon beam render types. */
+    @Test
+    void vanillasBeaconBeamLayersGlow() {
+        Identifier beam = Identifier.withDefaultNamespace("textures/entity/beacon_beam.png");
+        assertEquals(RenderLayerUtils.SurfaceMode.EMISSIVE,
+                RenderLayerUtils.surfaceMode(RenderTypes.beaconBeam(beam, true)));
+        assertEquals(RenderLayerUtils.SurfaceMode.EMISSIVE_CUTOUT,
+                RenderLayerUtils.surfaceMode(RenderTypes.beaconBeam(beam, false)));
     }
 
     @ParameterizedTest

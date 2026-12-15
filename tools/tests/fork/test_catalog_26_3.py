@@ -57,6 +57,17 @@ def test_the_fork_target_pins_26_3_on_fabric():
     assert fabric.installed_jar == "rtx-remix-renderer-fabric.jar"
 
 
+def test_the_fork_target_packages_per_architecture_under_its_own_module():
+    registry = fork_registry()
+    fabric = registry.get("fabric")
+
+    assert registry.architectures == ("win64", "arm64")
+    assert fabric.packaged_jar_dir == "versions/26.3/fabric/build/distributions"
+    assert (
+        fabric.packaged_jar_pattern == "rtx-remix-renderer-{modVersion}-mc{minecraftVersion}-fabric-{architecture}.jar"
+    )
+
+
 def test_a_version_carried_from_upstream_still_loads_and_says_it_is_not_built_here():
     registry = loader_registry.load_registry(minecraft_version=UPSTREAM_TARGET)
 
@@ -138,6 +149,7 @@ def test_versions_reports_which_versions_this_checkout_builds(capsys):
 
     assert report["defaultMinecraftVersion"] == FORK_TARGET
     assert report["builtVersions"] == [FORK_TARGET]
+    assert report["architectures"] == ["win64", "arm64"]
     assert entries[FORK_TARGET]["resourcePackFormat"] == 97
     assert entries[FORK_TARGET]["rendererCore"] == "versions/26.3/renderer-core"
     assert "resourcePackFormat" not in entries[UPSTREAM_TARGET]

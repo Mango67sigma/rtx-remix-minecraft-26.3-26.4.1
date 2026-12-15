@@ -48,6 +48,14 @@ installed in the selected launcher; choose Install to switch loaders. The loader
 component or profile, built-in resource-pack ordering, and whether Fabric API
 is installed. `-MinecraftVersion` and `-ModLoader` name both parts explicitly.
 
+The offline archive stores each loader as a thin component under
+`components\<loader-id>\`, for this release `components\fabric\` alone, and
+stores the win64 and ARM64 runtimes once under `runtime\`, without debug
+symbols. Before changing the game directory, the installer combines the
+selected loader with the host architecture, validates the required runtime
+entries, and stages the resulting self-contained JAR through the same rollback
+path used by older bundles. Assembling it can take about a minute.
+
 The available choices come from the `multi-version/v1`
 `project-state.json`, staged beside the installer in a release bundle (or at
 the repository root for a source-tree run). Its `defaultMinecraftVersion` and
@@ -58,10 +66,10 @@ components, loader versions, and optional APIs. `installer.ps1` supplies narrow
 provider behavior for each declared loader. The current providers are Fabric,
 Forge, and NeoForge. A missing or invalid manifest, target, or provider
 declaration fails before the installer writes anything. A release only offers
-versions with staged mod subtrees. This fork's catalog also declares NVIDIA's
-Minecraft 1.21.1 targets, carried as source; a 26.3 release stages only
-`mods\fabric\rtx-remix-renderer-fabric-mc26.3-<build>.jar`, so it offers 26.3
-alone.
+versions with staged component subtrees. This fork's catalog also declares
+NVIDIA's Minecraft 1.21.1 targets, carried as source; a 26.3 release stages
+only the Fabric component, `components\fabric\`, whose JAR name carries
+`-mc26.3-`, so it offers 26.3 alone.
 
 A run chosen from the menu ends by waiting for a key, so the window a
 double-clicked `install.bat` opens stays up to show the result or the error.
@@ -137,7 +145,7 @@ Install, Upgrade, and Repair install three items, and each can be left out:
 
 | Item | What the archive holds | Flag |
 |---|---|---|
-| RTX Remix Renderer | The matching mod from `mods\<loader-id>\`. Ticking it also sets up Java, the launcher, the selected loader, and Fabric API when Fabric is selected | `-Mod` |
+| RTX Remix Renderer | A component from `components\<loader-id>\` plus the host runtime from `runtime\`. Ticking it assembles the installable JAR and also sets up Java, the launcher, the selected loader, and Fabric API when Fabric is selected | `-Mod` |
 | RTX Remix Materials | The texture pack, `resourcepacks\RTX-Remix-Materials-<version>.zip` | `-ArtPack` |
 | RTX Remix Showcase World | The demo world, `saves\RTX-Remix-Showcase-World-<version>.zip` | `-World` |
 

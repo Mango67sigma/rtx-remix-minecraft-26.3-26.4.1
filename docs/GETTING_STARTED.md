@@ -91,9 +91,9 @@ if it is missing and manages the shared Python environment (Python >=3.15,
 uv >=0.13). The staging command requires `d3d9.dll` in the source directory
 and checks its architecture against `--arch`. It copies the runtime into
 `remix-runtime/<arch>/`; it does not link to the source. Run
-`tools\rtx.bat sdk restage` after rebuilding the source runtime. `package`
-rejects a dual-architecture JAR whose runtimes came from different kinds of
-source, so stage both architectures the same way.
+`tools\rtx.bat sdk restage` after rebuilding the source runtime. The universal
+installer rejects runtimes from different kinds of source, so stage both
+architectures the same way before building `releaseArchive`.
 
 Without a path, `sdk local` reuses the recorded local source, then
 `sdk.localPath` from ignored `tools/config.local.json`, then
@@ -285,8 +285,8 @@ interactive readiness from the settled image.
 ```powershell
 .\gradlew.bat build                         # development JAR
 .\gradlew.bat test                          # JUnit suite
-.\gradlew.bat package -Parch=win64          # self-contained JAR
-.\gradlew.bat releaseArchive -Parch=win64   # installer ZIP
+.\gradlew.bat package -Parch=win64          # self-contained win64 JAR
+.\gradlew.bat releaseArchive                # universal installer ZIP
 .\gradlew.bat stageReleaseAssets            # release files
 ```
 
@@ -326,18 +326,23 @@ validation of native integration.
 `build` leaves the lightweight development JAR in
 `versions/26.3/fabric/build/libs/rtx-remix-renderer-<buildVersion>.jar`, where
 `<buildVersion>` is the mod version from `project-state.json`, a UTC build
-timestamp, the short commit hash, `-dirty` for uncommitted changes, and an
-architecture suffix when `-Parch` is given. A new JAR appears each minute and
+timestamp, the short commit hash, and `-dirty` for uncommitted changes.
+A new JAR appears each minute and
 old ones accumulate there. The root `package` task produces the self-contained
-JAR, `versions/26.3/fabric/build/distributions/rtx-remix-renderer-fabric-mc26.3-<buildVersion>.jar`.
-It embeds the runtime, gameplay conf payload, runtime textures, and baseline
-PBR textures, and is the one players get. To try it in a normal installation
-of Minecraft 26.3 that already has Fabric Loader and Fabric API, drop it into
-the instance's `mods` folder; the mod needs nothing else to run.
+universal JAR,
+`versions/26.3/fabric/build/distributions/rtx-remix-renderer-<mod-version>-mc26.3-fabric.jar`.
+It embeds the win64 and ARM64 runtimes, gameplay conf payload, runtime
+textures, and baseline PBR textures, and is the one players install by hand.
+To try it in a normal installation of Minecraft 26.3 that already has Fabric
+Loader and Fabric API, drop it into the instance's `mods` folder; the mod needs
+nothing else to run. Pass `-Parch=win64` or `-Parch=arm64` to produce a
+smaller local artifact containing only that architecture.
 
-`releaseArchive` contains the verified JAR under `mods/fabric/`. Its installer
-reads the packaged catalog, adds the RTX Remix Materials pack and the showcase
-world, migrates old generated baseline packs, and preserves user-pack
+`releaseArchive` carries the thin Fabric component under `components/fabric/`
+and one shared payload per architecture under `runtime/`. Its installer reads
+the packaged catalog, combines the component with the host architecture's
+runtime into a self-contained JAR, adds the RTX Remix Materials pack and the
+showcase world, migrates old generated baseline packs, and preserves user-pack
 ordering.
 
 The neutral root owns native compilation, runtime fetching, and
@@ -354,27 +359,34 @@ Each module's `build` produces a lightweight JAR that is not installable on its
 own. Its `package` embeds the runtime, `rtx.conf`, the gameplay conf payload,
 and the runtime textures.
 
-`verifyPackageJar` rejects Python interpreter and binding payloads because the
-runtime uses Python-free OpenUSD. Plain `.py` templates are not interpreters:
-`usd/usd/resources/codegenTemplates/__init__.py` is deliberately permitted.
-The task also requires every `packaging/licenses/` file in the JAR.
+`verifyPackageJar` rejects PDB symbols and Python interpreter or binding
+payloads. Release symbols are published separately by the runtime producer,
+and the runtime uses Python-free OpenUSD. Plain `.py` templates are not
+interpreters: `usd/usd/resources/codegenTemplates/__init__.py` is deliberately
+permitted. The task also requires every `packaging/licenses/` file in the JAR.
 
 | `package` invocation | Output |
 |---|---|
-| `package` | One dual-architecture fat JAR per declared loader, here the 26.3 Fabric JAR. Needs both architectures staged from the same kind of source |
-| `package -Ploader=<loader-id>` | One dual-architecture fat JAR for the selected loader |
+| `package` | One universal win64 + ARM64 self-contained JAR per declared loader, here the 26.3 Fabric JAR |
+| `package -Ploader=<loader-id>` | One universal win64 + ARM64 self-contained JAR for the selected loader |
 | `package -Parch=win64` | Declared loader JARs, win64 only; skips the arm64 bridge compile |
 | `package -Parch=arm64` | Declared loader JARs, arm64 only; useful for cross-building for device testing |
 
-`releaseArchive` runs every declared loader package verification task, then
-stages each JAR under `build/release/mods/<loader-id>/`, RTX Remix Materials under
+`releaseArchive` verifies each thin loader component, stages it under
+`build/release/components/<loader-id>/`, stages each runtime architecture once under
+`build/release/runtime/`, RTX Remix Materials under
 `build/release/resourcepacks/`, RTX Remix Showcase World under
 `build/release/saves/`, and the installer scripts, documentation, and license
 notices beside them, together with `project-state.json`. It writes that layout
 as `rtx-remix-renderer-mc<minecraft-version>-<buildVersion>-installer.zip` in
-`build/distributions/`, here `rtx-remix-renderer-mc26.3-<buildVersion>-installer.zip`. The same `-Parch` selection applies to every JAR;
-omitting it includes both architectures. The baseline resource pack is built
-into every JAR.
+`build/distributions/`, here `rtx-remix-renderer-mc26.3-<buildVersion>-installer.zip`.
+The installer release is always universal: `releaseArchive` and
+`stageReleaseAssets` refuse `-Parch`, so both architectures' bridges and
+runtimes are needed. The installed JAR carries only the host architecture.
+The standalone artifacts use
+`rtx-remix-renderer-<mod-version>-mc<minecraft-version>-<loader>.jar`;
+local `-Parch` builds append the selected architecture after the loader.
+The baseline resource pack is built into every standalone and assembled JAR.
 
 `fetchReleaseContent` pulls the pack and world through Packman into
 `remix-runtime/art-pack/` and `remix-runtime/world/` from the pins in
@@ -385,10 +397,10 @@ content. Because the installer finds the zips by name, `fetchReleaseContent`
 refuses a pack version that does not read `1.2.3` or a world version that does
 not read `v1.2.3`, its `v` optional. `materialsArchive` and `worldArchive` zip
 the two with the files in `packaging/content/`, and `stageReleaseAssets`
-collects one JAR per declared loader plus the Materials zip, Showcase World
-zip, and installer bundle in
+collects one universal JAR per declared loader plus the Materials zip,
+Showcase World zip, and installer bundle in
 `build/release-assets/`: for this checkout
-`rtx-remix-renderer-fabric-mc26.3-<buildVersion>.jar`,
+`rtx-remix-renderer-<mod-version>-mc26.3-fabric.jar`,
 `RTX-Remix-Materials-<version>.zip`, `RTX-Remix-Showcase-World-<version>.zip`,
 and `rtx-remix-renderer-mc26.3-<buildVersion>-installer.zip`. Only these release tasks fetch the pack and world;
 `build`, `test`, and `package` never do.
@@ -431,19 +443,19 @@ the selected fixture's configuration, and explicit CLI overrides in that order.
 `check --tests` runs the pytest suite and needs no staged assets or runtime.
 See [Configuration](../tools/README.md#configuration).
 
-Pull requests and pushes run manifest-derived GitHub
-[`check`](../.github/workflows/check.yml) and
-[`build`](../.github/workflows/build.yml) workflows on Windows.
-The `check` workflow runs `tools\rtx.bat check --tests`. The `build` workflow
-validates project state, then builds, tests, packages, and verifies every
+Pull requests and pushes to `main` run the Windows
+[build workflow](../.github/workflows/build.yml). It builds and tests every
 Minecraft-version/loader target of a version listed in the catalog's
 `builtVersions`, here 26.3 on Fabric, on the Java version the catalog declares
-for it. All jobs use read-only
-repository permissions and no secrets. Pull request checks also scan
-the added commit messages. These workflows do not launch a GPU client, run
-benchmarks, or produce a release archive; run those locally when relevant. The
+for it. The `build` and `check` status checks share those per-target builds
+and tests. The former also covers package verification and checks that each
+bridge DLL matches its PDB. The latter includes `tools\rtx.bat check --tests`
+and scans added commit messages on pull requests. CI uses read-only repository
+permissions and no secrets. Run GPU benchmarks and launch checks locally when
+relevant. The
 [`release`](../.github/workflows/release.yml) workflow builds the
-manifest-derived release files and runs only when a maintainer starts it; see
+manifest-derived release files and saves their bridge DLLs and PDBs as the
+`minecraft-bridge-release` Actions artifact. A maintainer starts it manually. See
 [Releases](../CONTRIBUTING.md#releases). Runtime fetching has the publication
 prerequisite described in [Get A Runtime](#get-a-runtime).
 
@@ -543,9 +555,9 @@ triage; confirm the indices against the runtime you are actually testing.
 
 ## Trying A Runtime Option
 
-The runtime reads `dxvk.conf` from the process working directory, which for
-`tools\rtx.bat launch` is the checkout-specific Prism instance's game
-directory. Put dxvk-level options such as
+The runtime reads `dxvk.conf` from the game directory, which for
+`tools\rtx.bat launch` is the checkout-specific Prism instance's. Put
+dxvk-level options such as
 `d3d9.*` swapchain settings or `dxvk.enableAftermath` there without rebuilding.
 It is the lowest config layer: built-in application defaults and `rtx.conf`
 outrank it. An `rtx.*` key already authored in `rtx.conf` can therefore appear
@@ -606,7 +618,7 @@ removes its stale registration.
 | The build fails at `fetchRuntimeTextures` | Packman could not pull the runtime textures pinned in `packman/textures.packman.xml`. Check access to Packman's download host |
 | `releaseArchive` fails at `fetchReleaseContent` | Packman could not pull the pack or world pinned in `tools/config.json`, or the cached copy has no `pack.mcmeta` or `world/level.dat`. Check access to Packman's download host, or delete the folder the message names and build again. A message quoting both pins means a version the installer would not find by name; see [Other Commands](#other-commands) |
 | The build reports that the runtime textures are missing files | The shared Packman cache holds the package without its textures. Delete the folder the message names and build again; Packman downloads the package afresh |
-| `package` reports mixed sources | Stage both architectures from one kind of source, or package one with `-Parch=` |
+| `releaseArchive` reports mixed sources | Stage both architectures from one kind of source. Use `package -Parch=<arch>` only when building standalone JARs |
 | Empty or partial scene on first launch | Shader compilation. Wait for it to settle before reporting a defect |
 | Frame-time spikes at high render distance | Garbage collection is one possible cause. Every launch gives the Prism instance the tuned JVM arguments and their heap limit; check that `launch.jvmArgs` does not override them |
 | A clone, checkout, `git clean`, or worktree removal reports `Filename too long` | Enable `git config --global core.longpaths true` (before cloning, or before cleaning a checkout that has run the tests), or choose a shorter checkout path |
@@ -625,8 +637,9 @@ points to a bridge that was not rebuilt or loaded, or the wrong architecture.
 
 For an ARM64 toolset failure,
 `:versions:26.3:fabric:verifyPackageJar -Parch=win64` checks the
-single-architecture package contents without running the tests. The
-dual-architecture artifacts still need both toolchains.
+single-architecture package contents without running the tests. The universal
+JAR and installer always need both toolchains; local single-architecture JARs
+can still be built with `package -Parch=win64`.
 
 ## Where To Go Next
 

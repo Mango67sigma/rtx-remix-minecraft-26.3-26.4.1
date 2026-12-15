@@ -25,6 +25,7 @@ import com.nvidia.rtxremix.minecraft.asset.RemixLight;
 import com.nvidia.rtxremix.minecraft.asset.RemixInstanceStore;
 import com.nvidia.rtxremix.minecraft.asset.RemixInstance;
 import com.nvidia.rtxremix.minecraft.RemixRenderer;
+import com.nvidia.rtxremix.minecraft.RenderOrigin;
 import com.nvidia.rtxremix.minecraft.ClientViewDistance;
 import com.nvidia.rtxremix.Float3D;
 import com.nvidia.rtxremix.InstanceCategoryBit;
@@ -91,6 +92,7 @@ public class ChunkManager {
     public static final int MAX_LIGHT_REACH_BLOCKS = 256;
 
     private final RemixRenderer renderer;
+    private final RenderOrigin renderOrigin;
     private final TerrainState terrain;
     private final BlockMeshBuilder meshBuilder;
     private final LongObjectMap<ColumnRenderState> renderColumns = new LongObjectMap<>();
@@ -259,7 +261,8 @@ public class ChunkManager {
             if (entry.lights().containsKey(mutation.key())) return;
             LightEntry incoming = mutation.incoming();
             BlockLightRadiance radiance = blockLightRadiance(incoming, textures);
-            LightInfo info = buildBlockLightInfo(incoming, radiance);
+            LightInfo info = buildBlockLightInfo(
+                    incoming, renderOrigin, radiance.r(), radiance.g(), radiance.b());
             RemixLight light = new RemixLight(info, null);
             RemixLightStore.get().create(light);
             TerrainLight record = new TerrainLight(light);
@@ -276,7 +279,8 @@ public class ChunkManager {
             if (record == null || record.light != mutation.existing()) return;
             LightEntry incoming = mutation.incoming();
             BlockLightRadiance radiance = blockLightRadiance(incoming, textures);
-            LightInfo info = buildBlockLightInfo(incoming, radiance);
+            LightInfo info = buildBlockLightInfo(
+                    incoming, renderOrigin, radiance.r(), radiance.g(), radiance.b());
             RemixLightStore.get().update(mutation.existing(), info);
             record.place(incoming.x(), incoming.y(), incoming.z(),
                     LightPower.of(incoming, radiance.r(), radiance.g(), radiance.b()));
@@ -370,6 +374,11 @@ public class ChunkManager {
         final long key;
         final int cx;
         final int cz;
+        /**
+         * Shared by every page instance of this column and set by
+         * {@link ChunkManager#submitPage}.
+         */
+        final Transform pageTransform = Transform.identity();
         final List<InstalledMeshPage> activePages = new ArrayList<>();
         final int[] categoryFingerprints = new int[CAT_COUNT];
         int generation;
@@ -518,8 +527,10 @@ public class ChunkManager {
 
     // --- construction ---
 
-    public ChunkManager(RemixRenderer renderer) {
+    /** @param renderOrigin origin that terrain pages and lights are submitted relative to */
+    public ChunkManager(RemixRenderer renderer, RenderOrigin renderOrigin) {
         this.renderer = renderer;
+        this.renderOrigin = renderOrigin;
 
         terrain = new TerrainState(DEFAULT_LIGHT_CULL_CHUNKS * 16);
         meshBuilder = new BlockMeshBuilder();
@@ -1202,13 +1213,22 @@ public class ChunkManager {
         return new BlockLightRadiance(r * intensity, g * intensity, b * intensity);
     }
 
-    private LightInfo buildBlockLightInfo(LightEntry entry, BlockLightRadiance radiance) {
+    /** Builds the light with its world position made relative to {@code origin}. */
+    static LightInfo buildBlockLightInfo(
+            LightEntry entry,
+            RenderOrigin origin,
+            float radianceR,
+            float radianceG,
+            float radianceB) {
+        float x = origin.relativeX(entry.x());
+        float y = origin.relativeY(entry.y());
+        float z = origin.relativeZ(entry.z());
         LightInfo.Builder builder = LightInfo.builder()
-                .radiance(radiance.r(), radiance.g(), radiance.b());
+                .radiance(radianceR, radianceG, radianceB);
         return switch (entry.shape()) {
             case SPHERE -> {
                 LightInfoSphereEXT.Builder sphere = LightInfoSphereEXT.builder()
-                        .position(entry.x(), entry.y(), entry.z())
+                        .position(x, y, z)
                         .radius(entry.radius())
                         .volumetricRadianceScale(entry.volumetricRadianceScale());
                 // Spot lights: only sphere/rect/disk accept shaping in the Remix
@@ -1220,7 +1240,7 @@ public class ChunkManager {
             }
             case CYLINDER -> builder
                     .cylinderExt(LightInfoCylinderEXT.builder()
-                            .position(entry.x(), entry.y(), entry.z())
+                            .position(x, y, z)
                             .radius(entry.radius())
                             .axis(entry.axisX(), entry.axisY(), entry.axisZ())
                             .axisLength(entry.axisLength())
@@ -1229,7 +1249,7 @@ public class ChunkManager {
                     .build();
             case RECT -> builder
                     .rectExt(LightInfoRectEXT.builder()
-                            .position(entry.x(), entry.y(), entry.z())
+                            .position(x, y, z)
                             .xAxis(entry.xAxisX(), entry.xAxisY(), entry.xAxisZ())
                             .xSize(entry.xSize())
                             .yAxis(entry.yAxisX(), entry.yAxisY(), entry.yAxisZ())
@@ -1240,7 +1260,7 @@ public class ChunkManager {
                     .build();
             case DISK -> builder
                     .diskExt(LightInfoDiskEXT.builder()
-                            .position(entry.x(), entry.y(), entry.z())
+                            .position(x, y, z)
                             .xAxis(entry.xAxisX(), entry.xAxisY(), entry.xAxisZ())
                             .xRadius(entry.xSize())
                             .yAxis(entry.yAxisX(), entry.yAxisY(), entry.yAxisZ())
@@ -1290,6 +1310,10 @@ public class ChunkManager {
 
     private static int bits(float value) {
         return Float.floatToIntBits(value);
+    }
+
+    private static int bits(double value) {
+        return Double.hashCode(value);
     }
 
     // --- background build / native install ---
@@ -1535,7 +1559,6 @@ public class ChunkManager {
                 pages[pageIndex] = null;
 
                 instance = new RemixInstance(mesh)
-                        .setTransform(columnTransform(result.owner().cx, result.owner().cz))
                         .setCategoryFlags(categoryFlags | InstanceCategoryBit.HIDDEN)
                         .setBlendExt(blendExtForCategory(category))
                         .setDoubleSided(true);
@@ -1544,7 +1567,7 @@ public class ChunkManager {
                     // Create the retained scene object while hidden. This keeps
                     // first submission inside the page budget without exposing
                     // a partial replacement before every page is owned by the column.
-                    instance.drawFast(api);
+                    submitPage(result.owner(), instance, api);
                     nativeCallStats.instanceAdded();
                 }
                 cursor.installedPages.add(new InstalledMeshPage(
@@ -1580,7 +1603,7 @@ public class ChunkManager {
         try (ProfileScope activationScope = ProfileScope.begin("activateTerrainPage")) {
             activationScope.meshCategory(page.category);
             page.instance.setCategoryFlags(page.categoryFlags);
-            page.instance.drawFast(api);
+            submitPage(cursor.result.owner(), page.instance, api);
         } catch (RuntimeException | Error failure) {
             LOGGER.error("Native terrain activation failed for category {}",
                     page.category, failure);
@@ -1597,7 +1620,7 @@ public class ChunkManager {
             rollbackScope.meshCategory(page.category);
             page.instance.setCategoryFlags(
                     page.categoryFlags | InstanceCategoryBit.HIDDEN);
-            page.instance.drawFast(api);
+            submitPage(cursor.result.owner(), page.instance, api);
             cursor.nextActivation--;
         } catch (RuntimeException | Error failure) {
             LOGGER.error("Failed to hide staged terrain page for category {}",
@@ -1929,7 +1952,7 @@ public class ChunkManager {
                     for (int pageIndex = 0; pageIndex < state.activePages.size(); pageIndex++) {
                         RemixInstance instance = state.activePages.get(pageIndex).instance;
                         if (instance != null && !instance.isDeletedFast()) {
-                            instance.drawFast(api);
+                            submitPage(state, instance, api);
                             drawCalls++;
                         }
                     }
@@ -2139,10 +2162,18 @@ public class ChunkManager {
         };
     }
 
-    private static Transform columnTransform(int cx, int cz) {
-        Transform transform = Transform.identity();
-        transform.setTranslation(cx * 16f, 0f, cz * 16f);
-        return transform;
+    /**
+     * Submits a terrain page with its column's translation relative to the current
+     * render origin, derived from the column coordinates at every submit. Page meshes
+     * are column-local in X and Z and hold world Y.
+     */
+    private void submitPage(ColumnRenderState column, RemixInstance instance, RemixAPI api) {
+        column.pageTransform.setTranslation(
+                renderOrigin.relativeX(column.cx * 16.0),
+                renderOrigin.relativeY(0.0),
+                renderOrigin.relativeZ(column.cz * 16.0));
+        instance.setTransform(column.pageTransform);
+        instance.drawFast(api);
     }
 
     private static int hashCapture(SectionBlockData cap) {

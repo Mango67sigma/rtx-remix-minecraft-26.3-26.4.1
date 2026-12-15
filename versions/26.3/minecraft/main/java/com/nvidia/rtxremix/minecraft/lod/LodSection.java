@@ -5,6 +5,7 @@
  */
 package com.nvidia.rtxremix.minecraft.lod;
 
+import com.nvidia.rtxremix.Transform;
 import com.nvidia.rtxremix.minecraft.asset.RemixInstance;
 
 import java.nio.ByteBuffer;
@@ -26,6 +27,9 @@ import java.util.concurrent.atomic.AtomicReference;
  * kazumasa200/rtx-remix-minecraft-26-3 (Apache-2.0).
  */
 public final class LodSection {
+
+    /** {@link #submittedFlags} of an instance that has not been submitted to the scene yet. */
+    static final int NOT_SUBMITTED = -1;
 
     private final LodCapture capture;
     /** The level the section belongs to, compared by identity; never dereferenced. */
@@ -55,6 +59,13 @@ public final class LodSection {
     boolean starved;
     /** The installed mesh's instance, or null. Kept while a newer mesh builds, so nothing goes missing. */
     RemixInstance instance;
+    /**
+     * The instance's transform: a translation to the section's minimum corner, relative to
+     * the render origin of the instance's last submit.
+     */
+    final Transform transform = Transform.identity();
+    /** Category flags the instance was last submitted with, or {@link #NOT_SUBMITTED}. */
+    int submittedFlags = NOT_SUBMITTED;
     /** Whether the instance is in the scene unhidden. */
     boolean shown;
     /** Estimated native bytes of the installed mesh. */

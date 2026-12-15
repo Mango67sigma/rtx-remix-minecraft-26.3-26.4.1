@@ -9,6 +9,92 @@ and the project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 The version in a release is `mod.version` in `project-state.json`, and it is
 also part of every release file name.
 
+## Unreleased
+
+NVIDIA's changes to the project through 2026-12-11 are merged and carried
+over to 26.3. None of the changes below has been tried in game on 26.3 yet:
+they build, and the mod's tests pass, but how they look and whether the new
+runtime calls work is still to be checked in a launched game.
+
+### Added
+
+- The Lighting settings page has a Held Lights group with an **Underwater
+  Torches** switch. It is the same switch `/rtx heldlights underwater` flips,
+  and it is now saved with the other settings. Off, the default, water still
+  puts a held torch out until its holder surfaces.
+
+### Changed
+
+- The vanilla beacon's beam glows. It used to be lit like any other surface,
+  so at night it was as dark as the sky behind it. Its core stays solid where
+  the beam passes through stained glass. The beam lights its surroundings only
+  through its own glow: it adds no light of its own, because a light that
+  strong flickers across unrelated parts of the scene.
+- A held torch whose flame is out, under water or with Toggle Held Lights,
+  shows a dark head instead of a bright one. A lantern or glowstone keeps its
+  glow, and so does a torch held by a mob or another player whose flame is
+  still lit.
+- Far from the world's centre, such as a million blocks out, the scene keeps
+  the precision it has near spawn: positions are sent to RTX Remix relative
+  to a point near the camera that moves along in 512-block steps, rather than
+  as world coordinates. NVIDIA checked on 1.21.1, out to ten million blocks,
+  that the rendering errors that grew with distance are gone. `-Drtxremix.renderOrigin=false` brings the old behaviour
+  back for comparison.
+- When a launcher starts the game in a folder other than its game directory,
+  as the Minecraft Launcher does with a custom game directory, RTX Remix now
+  reads `rtx.conf` and keeps its logs, caches and `rtx-remix\` folder in the
+  game directory. It used to run on its own defaults there, which could
+  scramble block faces under a pack with height maps. `user.conf` and
+  `imgui.ini` still stay in the folder the launcher started in, and a
+  `user.conf` in the game directory that will not be read is logged.
+- RTX Remix's crash reports and session data name the mod, its version and
+  build, the Minecraft version and the loader, where they used to say only
+  `java.exe` or `javaw.exe`. Nothing about the player or the computer is
+  added, and the consent questions are unchanged.
+- The release ships for both Windows x64 and ARM64, where earlier releases of
+  this port were x64 only. The standalone mod is one JAR for both,
+  `rtx-remix-renderer-<version>-mc26.3-fabric.jar`, without the build stamp in
+  its name. The installer bundle keeps its name but now carries the mod
+  without its runtime and each runtime once; the installer joins the mod with
+  this computer's runtime and installs it as
+  `mods\rtx-remix-renderer-fabric.jar`, as before. The port has not been run
+  on ARM64.
+- The mod moves to a newer RTX Remix runtime, `ef3e66a9`, with Remix API
+  0.18.0.
+
+### Fixed
+
+- While RTX Remix compiles its shaders, on a first launch or after a driver or
+  runtime update, the loading screen and the world no longer show the
+  previous frame doubled and upside down: Minecraft's own picture stays on
+  screen until RTX Remix draws.
+- A resource reload no longer uploads atlas textures that nothing reads: a
+  second copy of each atlas and one set of textures per sprite are gone, which
+  stops video memory from growing with every reload. The runtime still keeps
+  some memory from destroyed textures; that needs a runtime fix.
+- An atlas colour texture whose name merely ends like a LabPBR sidecar, such
+  as a `single` alias named `panel_n` that points at stone, is kept as a
+  texture again. Only a sidecar with its own texture file is kept out of the
+  atlas.
+- An interrupted update of the shipped lighting profiles, the runtime
+  textures or a missing `rtx.conf` no longer leaves a half-written file behind
+  that later launches would keep as your edit. Each file is written beside its
+  target first and moved into place only once complete.
+
+### For Contributors
+
+- CI runs as one build workflow: the 26.3 Fabric build and tests, the universal
+  JAR's packaging and verification, which checks each bridge DLL against its
+  symbols, and the tooling suite. The release workflow uploads the bridge
+  symbols as an Actions artifact.
+- `package` builds one universal JAR, and `-Parch=win64` or `-Parch=arm64`
+  one JAR for that architecture, named from the catalog's `packagedArtifact`.
+  `releaseArchive` and `stageReleaseAssets` refuse `-Parch`, so a hand-built
+  release needs both architectures' bridge toolsets and runtimes. The build
+  version no longer carries an architecture suffix.
+- The developer tools need Pillow 13.0 or newer, and a Tracy benchmark finds
+  the runtime's Tracy client in `usdg.dll` as well as `d3d9.dll`.
+
 ## 0.1.4 - 2026-11-22
 
 NVIDIA's changes to the project through 2026-11-19 are merged, and the three

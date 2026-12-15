@@ -14,6 +14,7 @@ import com.nvidia.rtxremix.LightInfoSphereEXT;
 import com.nvidia.rtxremix.RemixAPI;
 import com.nvidia.rtxremix.RemixException;
 import com.nvidia.rtxremix.minecraft.RemixRenderer;
+import com.nvidia.rtxremix.minecraft.RenderOrigin;
 import com.nvidia.rtxremix.minecraft.asset.RemixLight;
 import com.nvidia.rtxremix.minecraft.asset.RemixLightStore;
 import com.nvidia.rtxremix.minecraft.block.CopperBeaconBlock;
@@ -37,6 +38,7 @@ import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
@@ -110,6 +112,7 @@ public class LightManager {
     private static float moonIntensity = DEFAULT_MOON_INTENSITY;
 
     private final RemixRenderer renderer;
+    private final RenderOrigin renderOrigin;
 
     private final Map<EntityLightKey, RemixLight> entityLights = new HashMap<>();
     /** Reusable scratch set for {@link #updateEntityLights}; cleared per call. */
@@ -140,8 +143,10 @@ public class LightManager {
     private Vec3 firstPersonShadowModelOffset = Vec3.ZERO;
     private long lastEntityLightUpdateNanos;
 
-    public LightManager(RemixRenderer renderer) {
+    /** @param renderOrigin origin that entity and beacon lights are positioned relative to */
+    public LightManager(RemixRenderer renderer, RenderOrigin renderOrigin) {
         this.renderer = renderer;
+        this.renderOrigin = Objects.requireNonNull(renderOrigin, "renderOrigin");
         LOGGER.info("Light manager initialized");
     }
 
@@ -328,9 +333,9 @@ public class LightManager {
                     .radiance(red * intensity, green * intensity, blue * intensity)
                     .diskExt(LightInfoDiskEXT.builder()
                             .position(
-                                    pos.getX() + emitter.x(),
-                                    pos.getY() + emitter.y(),
-                                    pos.getZ() + emitter.z())
+                                    renderOrigin.relativeX(pos.getX()) + emitter.x(),
+                                    renderOrigin.relativeY(pos.getY()) + emitter.y(),
+                                    renderOrigin.relativeZ(pos.getZ()) + emitter.z())
                             .xAxis(xAxis.x(), xAxis.y(), xAxis.z())
                             .xRadius(BeaconBeam.RADIUS)
                             .yAxis(yAxis.x(), yAxis.y(), yAxis.z())
@@ -501,6 +506,9 @@ public class LightManager {
             PendingAnalyticLight light, float radianceScale) {
         seenEntityKeys.add(light.key);
         lightOwnerIds.add(light.key.entityId());
+        float x = renderOrigin.relativeX(light.position.x);
+        float y = renderOrigin.relativeY(light.position.y);
+        float z = renderOrigin.relativeZ(light.position.z);
         try {
             LightInfo.Builder lightBuilder = LightInfo.builder()
                     .radiance(
@@ -510,10 +518,7 @@ public class LightManager {
             if (light.diskBasis != null) {
                 DiskBasis basis = light.diskBasis;
                 var diskBuilder = LightInfoDiskEXT.builder()
-                        .position(
-                                (float) light.position.x,
-                                (float) light.position.y,
-                                (float) light.position.z)
+                        .position(x, y, z)
                         .xAxis(
                                 (float) basis.xAxis.x,
                                 (float) basis.xAxis.y,
@@ -537,10 +542,7 @@ public class LightManager {
             }
 
             var sphereBuilder = LightInfoSphereEXT.builder()
-                    .position(
-                            (float) light.position.x,
-                            (float) light.position.y,
-                            (float) light.position.z)
+                    .position(x, y, z)
                     .radius(light.emitterRadius)
                     .volumetricRadianceScale(light.volumetricRadianceScale);
             if (light.shaping != null) {
@@ -652,7 +654,7 @@ public class LightManager {
                 BeaconBeam.lensLocal(mount.getStepZ(), facing.getStepZ()));
         matrix.transformPosition(lens);
         billboard.transform(lens);
-        Vec3 origin = display.getPosition(tickDelta);
+        Vec3 displayPos = display.getPosition(tickDelta);
 
         Vector3f diskX = scratchDiskX.set(scratchDisplayBeaconPose.xAxis());
         matrix.transformDirection(diskX);
@@ -694,9 +696,9 @@ public class LightManager {
                     .radiance(r * intensity, g * intensity, b * intensity)
                     .diskExt(LightInfoDiskEXT.builder()
                             .position(
-                                    (float) (origin.x + lens.x()),
-                                    (float) (origin.y + lens.y()),
-                                    (float) (origin.z + lens.z()))
+                                    renderOrigin.relativeX(displayPos.x + lens.x()),
+                                    renderOrigin.relativeY(displayPos.y + lens.y()),
+                                    renderOrigin.relativeZ(displayPos.z + lens.z()))
                             .xAxis(diskX.x(), diskX.y(), diskX.z())
                             .xRadius(xRadius)
                             .yAxis(diskY.x(), diskY.y(), diskY.z())
@@ -951,6 +953,10 @@ public class LightManager {
         return tex != null ? tex.getLightColorForBlock(block) : new float[]{1.0f, 1.0f, 1.0f};
     }
 
+    /**
+     * An entity light ready to submit. Its position is in absolute world coordinates,
+     * and becomes relative to the render origin only at submission.
+     */
     record PendingAnalyticLight(
             EntityLightKey key,
             Vec3 position,

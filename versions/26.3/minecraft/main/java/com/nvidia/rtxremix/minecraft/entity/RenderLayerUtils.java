@@ -40,19 +40,36 @@ import net.minecraft.resources.Identifier;
  */
 final class RenderLayerUtils {
 
-    /** Material behavior encoded by Minecraft's actual render pipelines, and clear glass. */
+    /**
+     * Material behavior encoded by Minecraft's actual render pipelines, clear glass,
+     * and a doused held item.
+     */
     enum SurfaceMode {
         OPAQUE,
         CUTOUT,
         TRANSLUCENT,
         EMISSIVE,
         /**
+         * Alpha-tested and self-lit: an unblended surface that glows. Seen
+         * through refracting glass, a blended emitter drops out wherever the ray
+         * past it reaches only sky; an emitter that must stay solid, such as the
+         * beacon beam's core, takes this instead.
+         */
+        EMISSIVE_CUTOUT,
+        /**
          * Clear glass on the block atlas: blended, through the refracting material
          * terrain gives placed clear glass. No pipeline encodes it, since vanilla
          * draws clear glass as a cutout; {@code RemixEntitySubmitter.atlasSurfaceMode}
          * assigns it to geometry from a clear-glass block item.
          */
-        GLASS
+        GLASS,
+        /**
+         * A block-atlas cutout with its emission off: a hand-held item whose lit
+         * element is out. A torch's texture glows by itself, so the torch would
+         * otherwise look lit after its flame and its light have gone. No pipeline
+         * encodes it; {@code RemixEntitySubmitter.dousedSurfaceMode} assigns it.
+         */
+        DOUSED
     }
 
     /**
@@ -333,6 +350,12 @@ final class RenderLayerUtils {
      * has no material for. Its texels are either fully opaque grey or fully
      * transparent, so alpha blending them over the surface is the closest surface
      * behaviour and it is classified as translucent.
+     *
+     * <p>The beacon beam is light, not a lit surface: vanilla draws it unlit at
+     * full brightness. Its translucent glow stays a blended emitter, while its
+     * opaque core keeps the alpha-tested surface it had and glows as
+     * {@link SurfaceMode#EMISSIVE_CUTOUT}, so the core still occludes what is
+     * behind it where the beam runs through glass.
      */
     static SurfaceMode surfaceMode(RenderType layer) {
         RenderPipeline pipeline = layer.pipeline();
@@ -344,6 +367,7 @@ final class RenderLayerUtils {
         BlendFunction blend = blendFunction(pipeline);
         return classifySurfaceMode(
                 isEmissivePipeline(pipeline),
+                isBeaconBeamPipeline(pipeline),
                 BlendFunction.ADDITIVE.equals(blend),
                 BlendFunction.TRANSLUCENT.equals(blend) || pipeline == RenderPipelines.CRUMBLING,
                 isSolidPipeline(pipeline),
@@ -394,9 +418,14 @@ final class RenderLayerUtils {
      * not. Cutout keeps those quads out of the blended path, so text and maps are opaque
      * hits that cast shadows and appear in reflections instead of ghosted decals.
      */
-    static SurfaceMode classifySurfaceMode(boolean emissiveProgram, boolean additiveTransparency,
+    static SurfaceMode classifySurfaceMode(boolean emissiveProgram, boolean beaconBeamProgram,
+                                           boolean additiveTransparency,
                                            boolean translucentTransparency, boolean solidProgram,
                                            boolean textProgram) {
+        if (beaconBeamProgram) {
+            return translucentTransparency
+                    ? SurfaceMode.EMISSIVE : SurfaceMode.EMISSIVE_CUTOUT;
+        }
         if (emissiveProgram || additiveTransparency) {
             return SurfaceMode.EMISSIVE;
         }

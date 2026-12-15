@@ -12,6 +12,7 @@ import com.nvidia.rtxremix.minecraft.asset.RemixMesh;
 import com.nvidia.rtxremix.minecraft.asset.RemixMaterialStore;
 import com.nvidia.rtxremix.minecraft.asset.RemixMaterial;
 import com.nvidia.rtxremix.minecraft.RemixRenderer;
+import com.nvidia.rtxremix.minecraft.RenderOrigin;
 import java.nio.ByteBuffer;
 import com.mojang.blaze3d.platform.NativeImage;
 import com.nvidia.rtxremix.HardcodedVertex;
@@ -69,6 +70,7 @@ public final class CloudRenderer {
     private static final float SSS_MAX_SAMPLE_RADIUS = 1.0f;
 
     private final RemixRenderer renderer;
+    private final RenderOrigin renderOrigin;
     private final MeshCreator meshCreator;
     private final PaletteEntry[] palette = new PaletteEntry[PALETTE_SIZE];
     private final Map<Long, ActiveCloud> clouds = new HashMap<>();
@@ -111,12 +113,14 @@ public final class CloudRenderer {
     private int lastTriangleCount;
     private long lastGenerationNanos;
 
-    public CloudRenderer(RemixRenderer renderer) {
-        this(renderer, null);
+    /** @param renderOrigin origin that cloud instances are submitted relative to */
+    public CloudRenderer(RemixRenderer renderer, RenderOrigin renderOrigin) {
+        this(renderer, renderOrigin, null);
     }
 
-    CloudRenderer(RemixRenderer renderer, MeshCreator meshCreator) {
+    CloudRenderer(RemixRenderer renderer, RenderOrigin renderOrigin, MeshCreator meshCreator) {
         this.renderer = renderer;
+        this.renderOrigin = renderOrigin;
         this.meshCreator = meshCreator;
     }
 
@@ -590,6 +594,7 @@ public final class CloudRenderer {
 
         publishVanillaChunks();
         RemixAPI api = renderer.getRemixApi();
+        float layerY = renderOrigin.relativeY(cloudHeight + cloudsHeight);
         VanillaCloudPlacement.forEachVisible(
                 cameraPos.x,
                 cameraPos.z,
@@ -609,15 +614,15 @@ public final class CloudRenderer {
                     matrix[0] = 1.0f;
                     matrix[1] = 0.0f;
                     matrix[2] = 0.0f;
-                    matrix[3] = (float) placement.x;
+                    matrix[3] = renderOrigin.relativeX(placement.x);
                     matrix[4] = 0.0f;
                     matrix[5] = 1.0f;
                     matrix[6] = 0.0f;
-                    matrix[7] = cloudHeight + cloudsHeight;
+                    matrix[7] = layerY;
                     matrix[8] = 0.0f;
                     matrix[9] = 0.0f;
                     matrix[10] = 1.0f;
-                    matrix[11] = (float) placement.z;
+                    matrix[11] = renderOrigin.relativeZ(placement.z);
                     api.drawInstance(
                             entry.mesh.getHandle(),
                             matrix,
@@ -670,24 +675,24 @@ public final class CloudRenderer {
                 CURVATURE_RADIUS * CURVATURE_RADIUS);
         double curvatureDrop = CURVATURE_RADIUS
                 - Math.sqrt(CURVATURE_RADIUS * CURVATURE_RADIUS - clampedDistanceSquared);
-        float worldY = cloudHeight
+        double worldY = cloudHeight
                 + cloudsHeight
                 + placement.altitudeOffset()
-                - (float) curvatureDrop;
+                - curvatureDrop;
         float scale = placement.scale() * cloudSize;
         float[] matrix = cloud.transform.matrix;
         matrix[0] = scale;
         matrix[1] = 0.0f;
         matrix[2] = 0.0f;
-        matrix[3] = (float) worldX;
+        matrix[3] = renderOrigin.relativeX(worldX);
         matrix[4] = 0.0f;
         matrix[5] = scale;
         matrix[6] = 0.0f;
-        matrix[7] = worldY;
+        matrix[7] = renderOrigin.relativeY(worldY);
         matrix[8] = 0.0f;
         matrix[9] = 0.0f;
         matrix[10] = scale;
-        matrix[11] = (float) worldZ;
+        matrix[11] = renderOrigin.relativeZ(worldZ);
     }
 
     public void cleanup() {

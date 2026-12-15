@@ -60,6 +60,38 @@ class RemixEntitySubmitterAtlasSurfaceModeTest {
     }
 
     @Test
+    void aHeldItemWhoseLitElementIsOutLosesTheAtlasMaterialThatGlows() {
+        assertEquals(RenderLayerUtils.SurfaceMode.DOUSED,
+                RemixEntitySubmitter.dousedSurfaceMode(BlockTextureManager.BLOCK_ATLAS_ID,
+                        RenderLayerUtils.SurfaceMode.CUTOUT, true));
+        assertEquals(RenderLayerUtils.SurfaceMode.CUTOUT,
+                RemixEntitySubmitter.dousedSurfaceMode(BlockTextureManager.BLOCK_ATLAS_ID,
+                        RenderLayerUtils.SurfaceMode.CUTOUT, false));
+    }
+
+    @Test
+    void onlyAnAtlasCutoutIsEverDoused() {
+        // Nothing that carries a lit element is glass or translucent, and an
+        // entity texture has its own material.
+        for (RenderLayerUtils.SurfaceMode mode : RenderLayerUtils.SurfaceMode.values()) {
+            if (mode == RenderLayerUtils.SurfaceMode.CUTOUT) {
+                continue;
+            }
+            assertEquals(mode, RemixEntitySubmitter.dousedSurfaceMode(
+                    BlockTextureManager.BLOCK_ATLAS_ID, mode, true), mode.name());
+        }
+        assertEquals(RenderLayerUtils.SurfaceMode.CUTOUT,
+                RemixEntitySubmitter.dousedSurfaceMode(ENTITY_TEXTURE,
+                        RenderLayerUtils.SurfaceMode.CUTOUT, true));
+    }
+
+    @Test
+    void aDousedPartBlendsAndBorrowsAsTheCutoutItReplaces() {
+        assertEquals(BlockTextureManager.L_CUTOUT,
+                RemixEntitySubmitter.atlasLayerType(RenderLayerUtils.SurfaceMode.DOUSED));
+    }
+
+    @Test
     void texturesOtherThanTheAtlasAreNeverNarrowed() {
         // A genuinely translucent entity layer, a ghast or a slime, must keep it,
         // and an entity texture is never glass.

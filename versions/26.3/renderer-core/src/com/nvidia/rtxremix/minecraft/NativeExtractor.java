@@ -11,6 +11,10 @@ import org.slf4j.LoggerFactory;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.OutputStream;
+import java.nio.channels.Channels;
+import java.nio.channels.FileChannel;
+import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.FileVisitResult;
 import java.nio.file.Files;
@@ -18,6 +22,7 @@ import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.nio.file.SimpleFileVisitor;
 import java.nio.file.StandardCopyOption;
+import java.nio.file.StandardOpenOption;
 import java.nio.file.attribute.BasicFileAttributes;
 import java.util.Set;
 import java.util.concurrent.Executor;
@@ -127,8 +132,9 @@ public final class NativeExtractor {
      * <p>The version marker is written only after the copy and both staged
      * moves succeed. A failure before that point leaves the marker stale so the
      * next launch retries extraction. Auxiliary directories may already be
-     * partially updated, and a failed SDK swap can leave the live SDK path
-     * absent; callers must not rely on rollback to the prior payload.
+     * partially updated, each file in them whole, and a failed SDK swap can
+     * leave the live SDK path absent; callers must not rely on rollback to the
+     * prior payload.
      *
      * @return false when extraction failed with an error this launch, so the
      *         caller can say why the runtime is missing
@@ -183,11 +189,12 @@ public final class NativeExtractor {
             if (markerMatches(existing, expectedMarker)) {
                 if (Files.isRegularFile(remixSdkDir.resolve("d3d9.dll"))) {
                     cleanupObsoleteRuntimeTextures(gameDir);
-                    if (restoreMissingRtxConf(nativeRoot, gameDir)) {
+                    if (restoreMissingRtxConf(nativeRoot, gameDir, Files::newInputStream, Thread::sleep)) {
                         LOGGER.info("Restored mod-owned {} after it was deleted since the last extraction",
                                 RTX_CONF);
                     }
-                    extractTextures(nativeRoot, gameDir, true, fileCount, totalBytes);
+                    extractTextures(nativeRoot, gameDir, true, Files::newInputStream, Thread::sleep,
+                            fileCount, totalBytes);
                     extractAuthorPayload(nativeRoot, gameDir, history, fileCount, totalBytes, keptCount);
                     LOGGER.info("Native runtime {} already extracted; restored or updated {} payload file(s)",
                             expectedMarker, fileCount.get());
@@ -231,7 +238,8 @@ public final class NativeExtractor {
         Files.deleteIfExists(rtxConfStaging);
 
         // Mod-owned files stage first and replace their live copies only once
-        // every copy succeeds. Author-owned directories are repaired in place.
+        // every copy succeeds. Author-owned directories are repaired in place,
+        // one whole file at a time.
         try (var topStream = Files.list(nativeRoot)) {
             for (Path entry : (Iterable<Path>) topStream::iterator) {
                 String name = entry.getFileName().toString();
@@ -252,7 +260,8 @@ public final class NativeExtractor {
                 }
             }
         }
-        extractTextures(nativeRoot, gameDir, false, fileCount, totalBytes);
+        extractTextures(nativeRoot, gameDir, false, Files::newInputStream, Thread::sleep,
+                fileCount, totalBytes);
         extractAuthorPayload(nativeRoot, gameDir, history, fileCount, totalBytes, keptCount);
 
         // Commit: swap staging into place. If either move fails we abort
@@ -260,10 +269,10 @@ public final class NativeExtractor {
         retireAndSwap(remixSdkDir, sdkStaging, retiredSdkCleanup);
 
         if (Files.exists(rtxConfStaging)) {
-            // This single-file replacement is the closest to atomic we get
-            // on Windows (ReplaceFileW underneath).
+            // One replacing rename, so the live conf is never absent between
+            // a delete and a rename.
             retrying("Moving " + rtxConfStaging + " to " + rtxConfFile,
-                    () -> Files.move(rtxConfStaging, rtxConfFile, StandardCopyOption.REPLACE_EXISTING),
+                    () -> moveReplacing(rtxConfStaging, rtxConfFile),
                     Thread::sleep, RENAME_RETRY_DELAYS_MS);
         }
 
@@ -285,7 +294,8 @@ public final class NativeExtractor {
             for (Path entry : (Iterable<Path>) topStream::iterator) {
                 String name = entry.getFileName().toString();
                 if (Files.isDirectory(entry) && !name.startsWith("remix-sdk-") && !TEXTURES_DIR.equals(name)) {
-                    extractAuthorTree(entry, gameDir.resolve(name), name, history, fileCount, totalBytes, keptCount);
+                    extractAuthorTree(entry, gameDir.resolve(name), name, history, Files::newInputStream,
+                            fileCount, totalBytes, keptCount);
                 }
             }
         }
@@ -297,8 +307,9 @@ public final class NativeExtractor {
      * written; without it every shipped texture replaces its live copy. Other
      * files in the folder are never touched.
      */
-    private static void extractTextures(Path nativeRoot, Path gameDir, boolean onlyMissing,
-                                        AtomicInteger fileCount, AtomicLong totalBytes) throws IOException {
+    static void extractTextures(Path nativeRoot, Path gameDir, boolean onlyMissing,
+                                FileOpener opener, Sleeper sleeper,
+                                AtomicInteger fileCount, AtomicLong totalBytes) throws IOException {
         Path bundled = nativeRoot.resolve(TEXTURES_DIR);
         if (!Files.isDirectory(bundled)) {
             return;
@@ -314,9 +325,7 @@ public final class NativeExtractor {
                 // Through a staging file, so an interrupted copy never leaves a
                 // truncated texture that a matching marker would then keep.
                 Files.createDirectories(texturesDir);
-                Path staging = texturesDir.resolve(name + ".staging");
-                Files.copy(texture, staging, StandardCopyOption.REPLACE_EXISTING);
-                Files.move(staging, live, StandardCopyOption.REPLACE_EXISTING);
+                writeThroughStaging(texture, live, opener, sleeper);
                 fileCount.incrementAndGet();
                 totalBytes.addAndGet(Files.size(live));
             }
@@ -351,14 +360,19 @@ public final class NativeExtractor {
      * {@code rtx.conf} carries no intent: it is mod-owned, so the only way to
      * change it is to edit it, and deleting it asks for the shipped default
      * back. Restoring is therefore safe, and an existing file is never touched.
+     * That is also why the copy goes through a staging file: a truncated conf
+     * exists, so no later launch would restore it.
      *
      * @param nativeRoot the JAR's {@code native/} root, which need not exist
      * @param gameDir    the Minecraft game directory
+     * @param opener     opens the bundled conf
+     * @param sleeper    waits between attempts to move the copy into place
      * @return true when a file was written, false when the live conf was
      *         already present or the JAR carries no bundled conf
-     * @throws IOException if the copy fails
+     * @throws IOException if the copy fails, leaving no conf behind
      */
-    static boolean restoreMissingRtxConf(Path nativeRoot, Path gameDir) throws IOException {
+    static boolean restoreMissingRtxConf(Path nativeRoot, Path gameDir, FileOpener opener, Sleeper sleeper)
+            throws IOException {
         Path liveConf = gameDir.resolve(RTX_CONF);
         if (Files.exists(liveConf)) {
             return false;
@@ -367,7 +381,7 @@ public final class NativeExtractor {
         if (!Files.isRegularFile(bundledConf)) {
             return false;
         }
-        Files.copy(bundledConf, liveConf);
+        writeThroughStaging(bundledConf, liveConf, opener, sleeper);
         return true;
     }
 
@@ -407,7 +421,7 @@ public final class NativeExtractor {
      *                    root, which prefixes the paths {@code history} records
      */
     static void extractAuthorTree(Path src, Path dst, String historyRoot, ShippedPayloadHistory history,
-                                  AtomicInteger fileCount, AtomicLong totalBytes,
+                                  FileOpener opener, AtomicInteger fileCount, AtomicLong totalBytes,
                                   AtomicInteger keptCount) throws IOException {
         Files.createDirectories(dst);
         Files.walkFileTree(src, new SimpleFileVisitor<>() {
@@ -432,10 +446,64 @@ public final class NativeExtractor {
                     }
                     LOGGER.info("Updating unedited {} to its current shipped default", target);
                 }
-                copyFile(file, target, attrs, fileCount, totalBytes);
+                writeThroughStaging(file, target, opener, Thread::sleep);
+                fileCount.incrementAndGet();
+                totalBytes.addAndGet(attrs.size());
                 return FileVisitResult.CONTINUE;
             }
         });
+    }
+
+    /** Opens a bundled file for copying; tests substitute one whose stream fails partway. */
+    @FunctionalInterface
+    interface FileOpener {
+        InputStream open(Path file) throws IOException;
+    }
+
+    /**
+     * Writes the bundled {@code file} to {@code target} through a staging file
+     * beside it, so the live path keeps its previous content until the whole
+     * copy exists. A partial file would be kept: an author-owned one matches
+     * no shipped version, so each later launch would take it for an edit, and
+     * a mod-owned one is restored only while it is missing. The copy is flushed
+     * to disk before the move for the same reason: after a power loss the move
+     * can otherwise be on disk without the bytes it moved. A failed write
+     * removes the staging file and nothing else.
+     */
+    static void writeThroughStaging(Path file, Path target, FileOpener opener, Sleeper sleeper)
+            throws IOException {
+        Path staging = target.resolveSibling(target.getFileName() + ".staging");
+        try {
+            try (InputStream in = opener.open(file);
+                 FileChannel out = FileChannel.open(staging, StandardOpenOption.CREATE,
+                         StandardOpenOption.TRUNCATE_EXISTING, StandardOpenOption.WRITE)) {
+                OutputStream bytes = Channels.newOutputStream(out);
+                byte[] chunk = new byte[8192];
+                for (int read = in.read(chunk); read != -1; read = in.read(chunk)) {
+                    bytes.write(chunk, 0, read);
+                }
+                out.force(true);
+            }
+            retrying("Moving " + staging + " to " + target, () -> moveReplacing(staging, target),
+                    sleeper, RENAME_RETRY_DELAYS_MS);
+        } catch (IOException e) {
+            try {
+                // One entry, never a tree: a folder holding this name is not ours.
+                Files.deleteIfExists(staging);
+            } catch (IOException cleanupFailure) {
+                e.addSuppressed(cleanupFailure);
+            }
+            throw e;
+        }
+    }
+
+    /** Replaces {@code target} with {@code source}, in one step where the file system can. */
+    private static void moveReplacing(Path source, Path target) throws IOException {
+        try {
+            Files.move(source, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+        } catch (AtomicMoveNotSupportedException e) {
+            Files.move(source, target, StandardCopyOption.REPLACE_EXISTING);
+        }
     }
 
     private static void createTargetDirectory(Path src, Path dst, Path dir) throws IOException {
@@ -445,6 +513,11 @@ public final class NativeExtractor {
         }
     }
 
+    /**
+     * Streams {@code file} straight onto {@code target}, so a failure leaves a
+     * partial file there. Only for a target inside a staging directory that is
+     * discarded unless every copy succeeds.
+     */
     private static void copyFile(Path file, Path target, BasicFileAttributes attrs,
                                  AtomicInteger fileCount, AtomicLong totalBytes) throws IOException {
         Files.createDirectories(target.getParent());

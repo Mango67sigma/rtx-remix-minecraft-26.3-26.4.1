@@ -194,13 +194,20 @@ static void writeAllThreadStacks(FILE* f, DWORD faultingTid, EXCEPTION_POINTERS*
 // Set from Java through RemixBridge.setCrashDumpDetail; see writeCrashFiles.
 static volatile bool g_crashDumpDetail = false;
 
+// Where writeCrashFiles puts its files. Set from Java through
+// RemixBridge.setCrashDirectory before the runtime loads, so the handler
+// builds no path from the working directory a launcher happened to choose.
+// The longest file name written below takes 33 characters after the folder.
+static const size_t kCrashFileNameRoom = 34;
+static wchar_t g_crashDir[MAX_PATH - kCrashFileNameRoom] = L"crash";
+
 // Writes both a .dmp and a .txt crash report for the given exception.
 static void writeCrashFiles(EXCEPTION_POINTERS* ep) {
     static volatile LONG dumping = 0;
     if (InterlockedCompareExchange(&dumping, 1, 0) != 0)
         return;
 
-    CreateDirectoryA("crash", nullptr);
+    CreateDirectoryW(g_crashDir, nullptr);
 
     char tag[32];
     time_t now = time(nullptr);
@@ -211,10 +218,12 @@ static void writeCrashFiles(EXCEPTION_POINTERS* ep) {
              tm.tm_hour, tm.tm_min, tm.tm_sec);
 
     // ── Minidump ──
-    char dmpPath[MAX_PATH];
-    snprintf(dmpPath, sizeof(dmpPath), "crash\\minidump_%s.dmp", tag);
+    char dmpName[64];
+    snprintf(dmpName, sizeof(dmpName), "minidump_%s.dmp", tag);
+    wchar_t dmpPath[MAX_PATH];
+    swprintf_s(dmpPath, L"%ls\\%hs", g_crashDir, dmpName);
 
-    HANDLE dmpFile = CreateFileA(dmpPath, GENERIC_WRITE, 0, nullptr,
+    HANDLE dmpFile = CreateFileW(dmpPath, GENERIC_WRITE, 0, nullptr,
                                  CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
     if (dmpFile != INVALID_HANDLE_VALUE) {
         MINIDUMP_EXCEPTION_INFORMATION mei;
@@ -241,15 +250,17 @@ static void writeCrashFiles(EXCEPTION_POINTERS* ep) {
     }
 
     // ── Text crash report ──
-    char txtPath[MAX_PATH];
-    snprintf(txtPath, sizeof(txtPath), "crash\\crash_report_%s.txt", tag);
+    wchar_t txtPath[MAX_PATH];
+    swprintf_s(txtPath, L"%ls\\crash_report_%hs.txt", g_crashDir, tag);
 
     DWORD code = ep->ExceptionRecord->ExceptionCode;
 
-    FILE* f = fopen(txtPath, "w");
+    FILE* f = _wfopen(txtPath, L"w");
     if (f) {
         fprintf(f, "=== RTX Remix for Minecraft: Crash Report ===\n");
-        fprintf(f, "Minidump: %s\n\n", dmpPath);
+        // The file name alone: the dump sits beside this report, and the
+        // folder may hold characters the C locale cannot print.
+        fprintf(f, "Minidump: %s\n\n", dmpName);
 
         fprintf(f, "Exception: 0x%08lX (%s)\n",
                 code, exceptionCodeName(code));
@@ -425,10 +436,11 @@ static auto remixCall(Call&& call) -> decltype(call()) {
     return decltype(call())();
 }
 
-// Tracy profiling: resolve ___tracy_* symbols from d3d9.dll at runtime so
+// Tracy profiling: resolve ___tracy_* symbols from the runtime at run time so
 // Java zones appear on the same timeline as dxvk-remix zones. We can't use
 // TRACY_IMPORTS because we link against the Windows SDK d3d9.lib which
-// doesn't contain Tracy symbols.
+// doesn't contain Tracy symbols. A Tracy-enabled runtime has one client,
+// exported by d3d9.dll or by the usdg.dll it imports.
 struct TracyCZoneCtx { uint32_t id; int active; };
 
 using FnAllocSrclocName = uint64_t(*)(uint32_t line, const char* source, size_t sourceSz,
@@ -453,6 +465,9 @@ static bool                 s_tracyResolved = false;
 static bool                 s_tracyAvailable = false;
 static bool                 s_tracyEnabled = false;
 
+// The runtime modules that can export the Tracy client, in lookup order.
+static const char* const TRACY_CLIENT_MODULES[] = { "d3d9.dll", "usdg.dll" };
+
 static void resetTracyFunctionsLocked() {
     s_allocSrclocName = nullptr;
     s_emitZoneBeginAlloc = nullptr;
@@ -469,16 +484,27 @@ static bool initTracyFunctionsLocked() {
     if (!s_tracyEnabled) return false;
     if (s_tracyResolved) return s_tracyAvailable;
 
-    HMODULE d3d9 = GetModuleHandleA("d3d9.dll");
-    if (!d3d9) return false;
+    if (!GetModuleHandleA("d3d9.dll")) return false;
 
-    s_allocSrclocName    = (FnAllocSrclocName)   GetProcAddress(d3d9, "___tracy_alloc_srcloc_name");
-    s_emitZoneBeginAlloc = (FnEmitZoneBeginAlloc)GetProcAddress(d3d9, "___tracy_emit_zone_begin_alloc");
-    s_emitZoneEnd        = (FnEmitZoneEnd)       GetProcAddress(d3d9, "___tracy_emit_zone_end");
-    s_setThreadName      = (FnSetThreadName)     GetProcAddress(d3d9, "___tracy_set_thread_name");
-    s_emitPlot           = (FnEmitPlot)          GetProcAddress(d3d9, "___tracy_emit_plot");
-    s_emitMessage        = (FnEmitMessage)       GetProcAddress(d3d9, "___tracy_emit_message");
-    s_emitFrameMark      = (FnEmitFrameMark)     GetProcAddress(d3d9, "___tracy_emit_frame_mark");
+    // usdg.dll is a static import of d3d9.dll, so it is loaded whenever d3d9.dll is.
+    HMODULE client = nullptr;
+    for (const char* name : TRACY_CLIENT_MODULES) {
+        HMODULE module = GetModuleHandleA(name);
+        if (module && GetProcAddress(module, "___tracy_emit_zone_begin_alloc")) {
+            client = module;
+            break;
+        }
+    }
+
+    if (client) {
+        s_allocSrclocName    = (FnAllocSrclocName)   GetProcAddress(client, "___tracy_alloc_srcloc_name");
+        s_emitZoneBeginAlloc = (FnEmitZoneBeginAlloc)GetProcAddress(client, "___tracy_emit_zone_begin_alloc");
+        s_emitZoneEnd        = (FnEmitZoneEnd)       GetProcAddress(client, "___tracy_emit_zone_end");
+        s_setThreadName      = (FnSetThreadName)     GetProcAddress(client, "___tracy_set_thread_name");
+        s_emitPlot           = (FnEmitPlot)          GetProcAddress(client, "___tracy_emit_plot");
+        s_emitMessage        = (FnEmitMessage)       GetProcAddress(client, "___tracy_emit_message");
+        s_emitFrameMark      = (FnEmitFrameMark)     GetProcAddress(client, "___tracy_emit_frame_mark");
+    }
 
     s_tracyAvailable = s_allocSrclocName && s_emitZoneBeginAlloc && s_emitZoneEnd;
     s_tracyResolved = true;
@@ -633,6 +659,14 @@ bool setJavaInstanceField(JNIEnv *env, jclass java_class,
                                        java_fieldName, (int32_t *)c_srcValue);
 }
 } // namespace
+
+static std::wstring wideString(JNIEnv* env, jstring jText)
+{
+    const jsize length = env->GetStringLength(jText);
+    std::wstring text((size_t)length, L'\0');
+    env->GetStringRegion(jText, 0, length, (jchar*)text.data());
+    return text;
+}
 
 static jint initializeRuntime(const wchar_t* dllPath)
 {
@@ -842,12 +876,52 @@ Java_com_nvidia_rtxremix_RemixBridge_overwriteProcessCommandLine(JNIEnv* env, jc
     return REMIXAPI_ERROR_CODE_SUCCESS;
 }
 
+// ─── process environment ─────────────────────────────────────────────────
+
+JNIEXPORT jstring JNICALL
+Java_com_nvidia_rtxremix_RemixBridge_processWorkingDirectory(JNIEnv* env, jclass)
+{
+    // With no buffer the call returns the length including the terminator;
+    // with one, the length without it.
+    const DWORD size = GetCurrentDirectoryW(0, nullptr);
+    if (size == 0)
+        return nullptr;
+    std::vector<WCHAR> directory(size);
+    const DWORD length = GetCurrentDirectoryW(size, directory.data());
+    if (length == 0 || length >= size)
+        return nullptr;
+    return env->NewString((const jchar*)directory.data(), (jsize)length);
+}
+
+JNIEXPORT jboolean JNICALL
+Java_com_nvidia_rtxremix_RemixBridge_setProcessEnvironmentVariable(JNIEnv* env, jclass,
+    jstring jName, jstring jValue)
+{
+    if (!jName || !jValue)
+        return JNI_FALSE;
+    const std::wstring name = wideString(env, jName);
+    const std::wstring value = wideString(env, jValue);
+    return SetEnvironmentVariableW(name.c_str(), value.c_str()) ? JNI_TRUE : JNI_FALSE;
+}
+
 // ─── crash dumps ─────────────────────────────────────────────────────────
 
 JNIEXPORT void JNICALL
 Java_com_nvidia_rtxremix_RemixBridge_setCrashDumpDetail(JNIEnv*, jclass, jboolean full)
 {
     g_crashDumpDetail = full;
+}
+
+JNIEXPORT jboolean JNICALL
+Java_com_nvidia_rtxremix_RemixBridge_setCrashDirectory(JNIEnv* env, jclass, jstring jDirectory)
+{
+    if (!jDirectory)
+        return JNI_FALSE;
+    const std::wstring directory = wideString(env, jDirectory);
+    if (directory.empty() || directory.size() >= _countof(g_crashDir))
+        return JNI_FALSE;
+    wcscpy_s(g_crashDir, directory.c_str());
+    return JNI_TRUE;
 }
 
 // ─── lifecycle ───────────────────────────────────────────────────────────
@@ -1350,6 +1424,19 @@ Java_com_nvidia_rtxremix_RemixBridge_setCameraMediumMaterial(JNIEnv*, jclass, jl
     info.medium = (remixapi_MaterialHandle)(uintptr_t)materialHandle;
 
     return (jint)remixCall([&] { return g_remix.SetCameraMediumMaterial(&info); });
+}
+
+JNIEXPORT jint JNICALL
+Java_com_nvidia_rtxremix_RemixBridge_setWorldOrigin(JNIEnv*, jclass, jdouble x, jdouble y, jdouble z)
+{
+    if (!g_inited || !g_remix.SetWorldOrigin) return REMIXAPI_ERROR_CODE_NOT_INITIALIZED;
+
+    remixapi_WorldOriginInfo info = remixapi_WorldOriginInfo_init();
+    info.origin.x = x;
+    info.origin.y = y;
+    info.origin.z = z;
+
+    return (jint)remixCall([&] { return g_remix.SetWorldOrigin(&info); });
 }
 
 // ─── instances ───────────────────────────────────────────────────────────

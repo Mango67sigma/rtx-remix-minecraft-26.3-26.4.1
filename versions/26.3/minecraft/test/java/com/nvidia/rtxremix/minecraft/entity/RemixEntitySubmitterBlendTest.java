@@ -4,7 +4,9 @@
  */
 package com.nvidia.rtxremix.minecraft.entity;
 
+import com.nvidia.rtxremix.ErrorCode;
 import com.nvidia.rtxremix.InstanceInfoBlendEXT;
+import com.nvidia.rtxremix.minecraft.RenderOrigin;
 import com.nvidia.rtxremix.minecraft.texture.BlockTextureManager;
 import net.minecraft.resources.Identifier;
 import com.nvidia.rtxremix.minecraft.entity.RemixEntitySubmitter.PatternCanvasRole;
@@ -46,7 +48,8 @@ class RemixEntitySubmitterBlendTest {
 
     @BeforeEach
     void createSubmitter() {
-        submitter = new RemixEntitySubmitter(null, null);
+        submitter = new RemixEntitySubmitter(
+                null, null, new RenderOrigin((ox, oy, oz) -> ErrorCode.SUCCESS));
     }
 
     @AfterEach

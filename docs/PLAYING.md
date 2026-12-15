@@ -120,15 +120,15 @@ Microsoft account.
 
 If you already run a Fabric instance for Minecraft 26.3 in a launcher of
 your choice, you can install by hand from the release's standalone files on the
-[Releases page](https://github.com/Mango67sigma/rtx-remix-minecraft-26.3/releases/latest)
-or from the same three files inside the installer bundle, under
-`mods\fabric\`, `resourcepacks\`, and `saves\`. The instance needs Java 25,
+[Releases page](https://github.com/Mango67sigma/rtx-remix-minecraft-26.3/releases/latest).
+The installer bundle's internal component JAR is not directly installable;
+use the installer when downloading that bundle. The instance needs Java 25,
 Fabric Loader 0.20.1 or newer, and Fabric API 0.165.0+26.3 or newer.
 
-1. Copy the mod, `rtx-remix-renderer-fabric-mc26.3-<version>.jar` from the
-   release or the bundle's `mods\fabric\` folder, into the instance's `mods\`
-   folder. It carries the runtime and its textures and unpacks them into the
-   game folder on first launch.
+1. Copy the mod's universal JAR, `rtx-remix-renderer-<version>-mc26.3-fabric.jar`,
+   from the release into the instance's `mods\` folder. It carries both native
+   architectures plus the runtime textures and unpacks the architecture this
+   machine needs into the game folder on first launch.
 2. Copy RTX Remix Materials, `RTX-Remix-Materials-<version>.zip`, into the
    instance's `resourcepacks\` folder without extracting it, start the game,
    and turn it on in Options, Resource Packs.
@@ -212,8 +212,9 @@ diagnostic data to NVIDIA, and its First Use Guide asks about it with two
 checkboxes, both on by default:
 
 - **Basic session and system information**, collected each time RTX Remix
-  launches: the game name, the Remix version, your GPU model and driver, the
-  Windows version, the amount of memory, and session configuration flags.
+  launches: the mod's name, version, and build, the Minecraft version and mod
+  loader, the Remix version, your GPU model and driver, the Windows version,
+  the amount of memory, and session configuration flags.
 - **Technical crash information**, sent when RTX Remix crashes: the same system
   information plus the crash type and the GPU's diagnostic state. A crash report
   carries a memory snapshot of the crashed process and the runtime's

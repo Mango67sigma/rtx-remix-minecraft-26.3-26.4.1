@@ -7,6 +7,7 @@ Gradle tasks that prepare it, and the development install into it."""
 import json
 import re
 import subprocess
+import zipfile
 from pathlib import Path
 from unittest.mock import Mock
 
@@ -244,6 +245,25 @@ def test_install_migrates_packs_for_the_26_3_target(installation, isolated_tools
     assert args[args.index("-MinecraftVersion") + 1] == "26.3"
     assert args[-2:] == ["-ModLoader", "Fabric"]
     assert "fabric-api >=0.165.0+26.3 (https://modrinth.com/mod/fabric-api)" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("arch", ["win64", "arm64"])
+def test_a_packaged_install_finds_the_26_3_jar_and_migrates_packs_for_26_3(installation, arch):
+    project, game, migration = installation
+    packaged = project / FABRIC.packaged_jar_dir / f"rtx-remix-renderer-{REGISTRY.mod_version}-mc26.3-fabric-{arch}.jar"
+    packaged.parent.mkdir(parents=True, exist_ok=True)
+    with zipfile.ZipFile(packaged, "w") as archive:
+        archive.writestr(f"native/remix-sdk-{arch}/d3d9.dll", b"runtime")
+        archive.writestr("native/rtx.conf", b"config")
+    (game / "mods" / "rtx-remix-renderer-0.1.2-mc26.3.jar").write_bytes(b"earlier")
+
+    assert install.packaged_mod_jar(project, "fabric", arch) == packaged
+    assert install.install_packaged_build(project, game_dir=game, arch=arch, mod_loader="fabric") == 0
+
+    assert sorted(path.name for path in (game / "mods").iterdir()) == ["rtx-remix-renderer-fabric.jar"]
+    args = migration.call_args.args[0]
+    assert args[args.index("-MinecraftVersion") + 1] == "26.3"
+    assert args[-2:] == ["-ModLoader", "Fabric"]
 
 
 def test_the_pack_migration_lists_no_fabric_pack_for_26_3(tmp_path):

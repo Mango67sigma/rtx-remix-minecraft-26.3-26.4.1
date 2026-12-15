@@ -74,6 +74,16 @@ def test_the_ci_matrix_is_the_26_3_fabric_target_alone(tmp_path: Path):
             }
         ]
     }
+    # The package matrix is the same target, packaged once as the universal JAR.
+    assert json.loads(outputs["packageMatrix"]) == {
+        "include": [
+            {
+                **json.loads(outputs["matrix"])["include"][0],
+                "architecture": "universal",
+                "packageVerifyTask": ":versions:26.3:fabric:verifyPackageJarUniversal",
+            }
+        ]
+    }
     # The release workflow's empty minecraft_version input selects the default, and its Java comes from the target.
     assert outputs["minecraftVersion"] == "26.3"
     assert outputs["defaultMinecraftVersion"] == "26.3"
@@ -125,6 +135,8 @@ def test_without_built_versions_every_declared_target_is_in_the_matrix(checkout:
     assert result.returncode == 0, result.stdout + result.stderr
     rows = [(row["minecraftVersion"], row["loader"]) for row in json.loads(outputs["matrix"])["include"]]
     assert rows == [("1.21.1", "fabric"), ("1.21.1", "forge"), ("1.21.1", "neoforge"), ("26.3", "fabric")]
+    package_rows = [(row["minecraftVersion"], row["loader"]) for row in json.loads(outputs["packageMatrix"])["include"]]
+    assert package_rows == rows
 
 
 def broken(change: Callable[[dict[str, Any]], None]) -> dict[str, Any]:

@@ -78,7 +78,7 @@ Remix runtime automatically. [Getting Started](docs/GETTING_STARTED.md) covers l
 .\tools\rtx.bat launch
 .\gradlew.bat test
 .\gradlew.bat package -Parch=win64
-.\gradlew.bat releaseArchive -Parch=win64
+.\gradlew.bat releaseArchive
 ```
 
 `tools\rtx.bat launch` builds the mod, installs it into a checkout-specific
@@ -117,26 +117,35 @@ loader module's `classes` depends on `setupRuntime`, which compiles the JNI
 bridge, fetches a missing runtime, and stages it into `run/`, so even `test`
 needs the C++ toolchain. Only `runClient` also applies the resource-pack
 migration. `build` leaves the lightweight development JAR,
-`versions/26.3/fabric/build/libs/rtx-remix-renderer-<buildVersion>.jar`;
-`package` embeds the runtime and payload in
-`versions/26.3/fabric/build/distributions/rtx-remix-renderer-fabric-mc26.3-<buildVersion>.jar`.
+`versions/26.3/fabric/build/libs/rtx-remix-renderer-<buildVersion>.jar`.
 `<buildVersion>` is `mod.version`, a UTC timestamp, the short commit hash,
-`-dirty` for an uncommitted tree, and `-win64` or `-arm64` with `-Parch`.
-Packaging verifies inclusion of every `packaging/licenses/` file and excludes
-Python interpreter and binding payloads. Staged and packaged contents must
-agree with `NativeExtractor`. Tests run with the repository root as their
-working directory.
+and `-dirty` for an uncommitted tree.
+`package` embeds the runtime and payload in one self-contained universal JAR
+with both native architectures,
+`versions/26.3/fabric/build/distributions/rtx-remix-renderer-<mod.version>-mc26.3-fabric.jar`,
+the `packagedArtifact` pattern of the catalog; `-Parch=` narrows local
+packaging to one architecture-specific JAR whose filename carries that
+architecture after the loader. Packaging verifies inclusion of every
+`packaging/licenses/` file and excludes PDB symbols plus Python interpreter
+and binding payloads. Staged and packaged contents must agree with
+`NativeExtractor`. Tests run with the repository root as their working
+directory.
 
 A release carries four files, which `stageReleaseAssets` collects in
-`build/release-assets/`: the self-contained JAR; the RTX Remix Materials and
+`build/release-assets/`: the universal JAR; the RTX Remix Materials and
 RTX Remix Showcase World zips, which `materialsArchive` and `worldArchive`
 build from what `fetchReleaseContent` pulls for the `resourcePack` and `world`
 pins in `tools/config.json`; and the installer bundle `releaseArchive` makes
-from those three and the installer,
+from those artifacts and the installer,
 `build/distributions/rtx-remix-renderer-mc26.3-<buildVersion>-installer.zip`.
-The bundle stages the JAR under `mods/fabric/` beside `project-state.json`;
-its `install.bat` offers the targets whose JARs it carries, so 26.3 alone, and
-asks for no loader. The installer installs the mod as
+The installer release is always universal, so `releaseArchive` and
+`stageReleaseAssets` refuse `-Parch`. The bundle stages the thin Fabric
+component under `components/fabric/` and each native architecture once under
+`runtime/`, beside `project-state.json`; its `install.bat` offers the targets
+whose components it carries, so 26.3 alone, asks for no loader, and assembles
+the component and the host architecture's runtime into a self-contained JAR,
+the host-specific subset of the universal JAR published separately for manual
+launcher installs. The installer installs the mod as
 `mods/rtx-remix-renderer-fabric.jar` and removes the versioned
 `rtx-remix-renderer-*.jar` earlier fork releases installed. `build`, `test`,
 and `package` never fetch the pack or world. Both were made for 1.21.1:
@@ -149,8 +158,8 @@ the world when a player first opens it. See
 
 Do not run Gradle while a client from the same checkout is up: staging can fail
 on locked DLLs or replace its live configuration. Stop the client or use another
-worktree. Build guards should prevent a silently wrong artifact, as the
-mixed-runtime-source guard does, rather than police checkout cleanliness.
+worktree. Build guards should prevent a silently wrong artifact rather than
+police checkout cleanliness.
 
 Keep the unconditional tuning arguments in `loom.runs.client.vmArgs` in
 `versions/26.3/fabric/build.gradle` and `RECOMMENDED_JVM_ARGS` in
@@ -228,13 +237,25 @@ the delete fails; a development JAR carries no `native/` root and skips this.
 The `rtx-remix/` payload is author-owned: an existing file is replaced only
 when its content is a version of that file that has shipped, so an untouched
 old default takes the current one and edited confs are never overwritten, even
-during full extraction.
+during full extraction. Each file is written to a staging file beside it,
+flushed to disk, and moved into place, because a partial file matches no
+shipped version and would be kept as an edit.
 `versions/26.3/renderer-core/main/resources/rtx-remix-shipped-payload.sha256`
 records every shipped version; a payload change appends its line and never
 removes one, and `ShippedPayloadHistoryTest` fails with the missing line.
 Deleting a shipped conf restores its default on the next launch. A present
 conf that fails to acquire still prevents renderer initialization; the error
 identifies the file.
+
+The runtime resolves `rtx.conf`, `dxvk.conf`, its `rtx-remix/` folder, its
+caches, and its dump files against the process working directory, which a
+launcher need not set to the game directory. When the two differ,
+`RuntimeHome` moves each of those into the game directory through the
+environment variable the runtime reads it from, set in the process before the
+runtime loads, and leaves alone a variable the process started with. The
+bridge's `crash\` folder is always under the game directory. `user.conf` and
+`imgui.ini` have no such variable and stay in the working directory; a
+`user.conf` in the game directory that will not be read is logged.
 
 Baseline LabPBR textures live in
 `versions/26.3/minecraft/main/resources/assets/` and load through the mod's
@@ -258,7 +279,9 @@ indefinitely.
 **Frame.** Minecraft 26.3 extracts render state before it renders, and the
 mod's frame follows that split. `LevelExtractorFrameMixin` begins the frame at
 the head of `LevelExtractor.extract`, before anything a pending texture or
-material reload invalidates is extracted. `LevelRendererFrameMixin` brackets
+material reload invalidates is extracted; while RTX is on, that is also where
+the render origin moves (`RemixRenderer.beginWorldRenderFrame`), before any of
+the frame is captured or submitted. `LevelRendererFrameMixin` brackets
 `LevelRenderer.render`: its head opens the entity frame and its return marks the
 world ready to submit. `GameRendererMixin` submits the Remix frame in
 `GameRenderer.render3dHud`, after the first-person hand and before the screen
@@ -268,7 +291,12 @@ over it the same way. Present goes through Remix by wrapping the backend call in
 `FrontendGpuSurface.present` (`FrontendGpuSurfaceMixin`). Remix presents into a
 child window it owns over Minecraft's window, so the host's default framebuffer
 holds nothing usable and the present copies the main render target's colour
-texture (`GlInterop.copyFromTexture`). `GlInterop` marks each imported memory
+texture (`GlInterop.copyFromTexture`). That copy shares the image the
+composite reads, so it zeroes the alpha it writes: Remix's output is opaque,
+and while Remix renders nothing, such as during a shader compile, the
+composite's `remix_blit.fsh` discards the zero-alpha texels and leaves
+vanilla's frame in place instead of drawing the previous one upside down; the
+weather overlay's `rain_refraction.fsh` discards them too. `GlInterop` marks each imported memory
 object a dedicated allocation (`GL_DEDICATED_MEMORY_OBJECT_EXT`) before
 `glImportMemoryWin32HandleEXT`, which Proton and Wine need. Vanilla skips the
 present while the window is iconified, so `MinecraftClientMixin` presents then
@@ -482,8 +510,10 @@ Distant Horizons does not draw gives its mesh up and keeps its geometry.
 out to the LOD radius, and the camera's far plane follows it (the weather
 overlay's projection with it).
 
-**Textures and atlases.** Atlas capture produces per-sprite materials plus
-atlas-level PBR, emissive, and luminance textures. The block atlas holds only
+**Textures and atlases.** Atlas capture produces atlas-level materials plus
+atlas-level PBR, emissive, and luminance textures; sprites carry UV bounds and
+flags, never their own textures, and the atlas albedo is uploaded once, after
+the atlas edits (`BlockTextureManager`). The block atlas holds only
 block sprites in 26.3; items have their own atlas. The stitcher surrounds every
 sprite with a padding ring that vanilla fills with the sprite's edge texels, so
 every CPU atlas copy the mod builds fills that ring the same way for every
@@ -505,8 +535,11 @@ from their files and kept out of every atlas vanilla stitches:
 `SpriteSourceListMixin` appends `LabPBRSidecarFilter` to each atlas's
 `SpriteSourceList` in `SpriteSourceList.load`, after every source the packs
 define, and it drops a sprite named another sprite's name in the same atlas
-plus `_n`, `_s`, or `_sss` (the list is `LabPBRConverter.VARIANT_SUFFIXES`); a
-suffixed texture with no base stays. The runtime builds a full mip chain over
+plus `_n`, `_s`, or `_sss` (the list is `LabPBRConverter.VARIANT_SUFFIXES`)
+when one of that atlas's directory sources, whose folder and prefix the mixin
+passes in, maps it to a real texture file. A suffixed texture with no base
+stays, and so does a colour alias that only borrows a sidecar name, such as a
+`single` source's `panel_n` for stone. The runtime builds a full mip chain over
 the atlas copy it is given, and past a sprite's own size a mip texel averages
 the sprite with its neighbours, so a stitched sidecar tinted them. The water
 normal flipbook is generated in memory by the bridge
@@ -568,8 +601,12 @@ halves.
 `FirstPersonHandsAndItemsRenderer.submitHandsWithItems` into the capture.
 Rigid occurrences retain instances keyed by owner, category, layer, and part;
 `CuboidMixin` keys a cube by its sprite at `ModelPart.Cube.compile`; strips and
-beams stream transient meshes per frame. Enchantment glint is a second sampler
-of one pipeline in 26.3, so a glinted surface is captured once, under its
+beams stream transient meshes per frame. The vanilla beacon beam is an
+emissive surface, not a light: its translucent glow blends as `EMISSIVE` and
+its opaque core stays alpha-tested as `EMISSIVE_CUTOUT`, so the core still
+occludes where the beam runs through glass (`RenderLayerUtils`). Enchantment
+glint is a second sampler of one pipeline in 26.3, so a glinted surface is
+captured once, under its
 glinted render type, and `RemixEntitySubmitter` gives that layer its plain
 material with the glint as emission: vanilla's glint transform evaluated at
 time zero over the surface texture's coordinates, the texel squared
@@ -595,7 +632,11 @@ sun and moon light follow the `SUN_ANGLE` attribute at the camera and exist
 only in a dimension whose skybox is the overworld's. `HeldLightState` is the
 one decision on whether a held item's lit element is burning: the local
 player's Toggle Held Lights key puts out everything in their own hands, and by
-default an open flame goes out for any holder whose eyes are under water.
+default an open flame goes out for any holder whose eyes are under water. A
+torch's own texture glows, so an item whose flame is out is drawn through the
+atlas material with its emission off: `RemixSubmitNodeCollector.submitItem`
+marks the item's own quads doused (`HeldItemEffectsRenderer.isDoused`), and
+`RemixEntitySubmitter` gives those parts the `DOUSED` surface mode.
 
 Terrain block lights are per-frame draws, not retained instances: every frame
 `ChunkManager.draw` submits each surviving `TerrainLight` (the `RemixLight`
@@ -618,8 +659,22 @@ diluting the sampler's candidate pool.
   (`BlockDataQueue`, `ChunkManager`, `LodCapture`).
 - A retained instance is submitted where it is created or mutated, never once
   per frame (`ChunkManager`, `RemixEntitySubmitter`).
-- A prepared particle payload holds world-space vertices and a live bucket, so
-  every path that suspends or tears down rendering discards it rather than
+- Every position submitted to Remix is relative to `RenderOrigin`, subtracted
+  in double precision before the cast to float. Workers keep world or local
+  coordinates and never read the origin; work prepared off the render thread
+  copies the origin it used (`RenderOrigin`, `RemixParticleRenderer`).
+- The render origin moves only in `RemixRenderer.beginWorldRenderFrame`, before
+  anything of the frame is submitted, because the runtime's `SetWorldOrigin`
+  moves everything submitted before the call and nothing after it. A retained
+  terrain page or LOD section takes its translation afresh wherever it is
+  submitted anyway; nothing is resubmitted because the origin moved, except
+  that, as a fork-only addition, a retained entity part resubmits its transform
+  after a move even when it reads the same, which a teleport by an exact
+  multiple of the origin's step would otherwise leave displaced
+  (`RemixEntitySubmitter.onRenderOriginMoved`).
+- A prepared particle payload holds one frame's vertices, relative to the
+  render origin it was prepared with, and a live bucket, so every path that
+  suspends or tears down rendering discards it rather than
   publishing it, including a world swap that keeps the connection alive
   (`RemixParticleRenderer`).
 - A coplanar decal stack, such as a banner's pattern layers, is one mesh in
@@ -754,6 +809,10 @@ diluting the sampler's candidate pool.
   aligned with the packaged contents they verify (`NativeExtractor`,
   `build.gradle`, `gradle/loader-module.gradle`,
   `packaging/runtime-payload.gradle`).
+- The runtime's and the bridge's files follow the game directory, not the
+  process working directory, and `RuntimeHome` is applied before the runtime
+  loads, because the runtime decides where `metrics.txt` goes while it loads
+  (`RuntimeHome`, `RemixRenderer`).
 - The water-normal flipbook is generated, never shipped, and is created once
   per renderer lifetime on the render thread; the buffer it is generated into
   is direct and released after upload (`BlockTextureManager`,
@@ -778,9 +837,13 @@ diluting the sampler's candidate pool.
 - The placed Copper Beacon is not a `BlockLightDefaults` rule: its block entity
   owns a dynamic articulated light, and a static rule would light it twice
   (`LightManager`, `CopperBeaconBlockEntityRenderer`).
+- The vanilla beacon and its beam get no analytic light: a cylinder light that
+  strong shimmers in unrelated areas, so the beam lights the scene only through
+  its emissive surfaces (`RenderLayerUtils`, `RemixEntitySubmitter`).
 - Whether a held item's lit element burns is decided once, in `HeldLightState`;
-  the flame, the smoke, the hand light, and the held beam all consult it
-  (`HeldItemEffectsRenderer`, `LightManager`).
+  the flame, the smoke, the hand light, the held beam, and the glow of the
+  item's own texture all consult it (`HeldItemEffectsRenderer`, `LightManager`,
+  `RemixSubmitNodeCollector`, `RemixEntitySubmitter`).
 - A terrain light's cull is the decision not to draw it this frame, never a
   destroy; the radius `TerrainState` holds is finite and pushed only on
   change, because a changed radius dirties the whole flood (`ChunkManager`,
