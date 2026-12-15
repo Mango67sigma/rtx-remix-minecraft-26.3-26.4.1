@@ -17,10 +17,12 @@ import org.jspecify.annotations.Nullable;
  * Vanilla's loaded sprite set for a particle type, for code that draws a
  * particle's sprites without spawning the particle (held-item flame and smoke).
  *
- * <p>Since 1.21.9 the sprite sets live on {@link ParticleResources}, the
- * reload listener the {@code ParticleEngine} holds, rather than on the engine.
- * The returned set is vanilla's live one, rebound in place on every resource
- * reload, so a caller may keep it.
+ * <p>This is the Minecraft 26.3 copy. In 26.3 the sprite sets live on
+ * {@link ParticleResources}, the reload listener the {@code ParticleEngine}
+ * holds, in a map keyed by the particle type's id. Minecraft 26.4 keeps them in
+ * one static map keyed by the particle provider's registry key; its copy of
+ * this class is in the 26.4 Minecraft module. The returned set is vanilla's
+ * live one, rebound in place on every resource reload, so a caller may keep it.
  */
 public final class ParticleSpriteSets {
     private ParticleSpriteSets() {}

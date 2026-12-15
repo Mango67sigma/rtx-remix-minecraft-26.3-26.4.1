@@ -781,7 +781,7 @@ public class RemixCapturingConsumer implements VertexConsumer {
         int quadStart = vertexCount;
         int overlay = instance.overlayCoords();
         for (int v = 0; v < 4; v++) {
-            quadColors[v] = applyEntityOverlay(instance.getColor(v), overlay);
+            quadColors[v] = applyEntityOverlay(QuadVertexColor.of(instance, v), overlay);
         }
         boolean cardFace = isFullCardFace(quad);
         int[] rects = cardFace

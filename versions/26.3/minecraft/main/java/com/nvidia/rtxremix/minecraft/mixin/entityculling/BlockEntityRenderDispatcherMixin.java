@@ -68,7 +68,8 @@ public abstract class BlockEntityRenderDispatcherMixin {
      * Whether none of vanilla's own reasons to extract no state applies: the block entity
      * has a renderer, a level and a block that still carries it, it is asked for from the
      * list its renderer belongs to, and it lies within the renderer's view distance. These
-     * are the early returns of 26.3's {@code tryExtractRenderState}, asked in its order.
+     * are the early returns of vanilla's {@code tryExtractRenderState}, asked in its order;
+     * Minecraft 26.3 and 26.4 have the same ones.
      */
     @Unique
     private boolean rtxremix$passesVanillaGuards(BlockEntity blockEntity, boolean isGloballyRendered) {

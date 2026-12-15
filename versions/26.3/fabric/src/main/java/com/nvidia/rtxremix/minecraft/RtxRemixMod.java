@@ -33,6 +33,7 @@ import com.nvidia.rtxremix.minecraft.logic.ConfLayerDriver;
 import com.nvidia.rtxremix.minecraft.light.LightManager;
 import com.nvidia.rtxremix.minecraft.light.HeldLightState;
 import com.nvidia.rtxremix.minecraft.light.BlockLightRuleManager;
+import com.nvidia.rtxremix.minecraft.input.OverlayCursor;
 import com.nvidia.rtxremix.minecraft.input.RemixMouseAccess;
 import com.nvidia.rtxremix.minecraft.input.RemixKeyboardAccess;
 import com.nvidia.rtxremix.minecraft.input.RemixInputGate;
@@ -79,10 +80,8 @@ import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.Button;
-import net.minecraft.client.gui.screens.MenuScreens;
 import net.minecraft.client.gui.screens.options.OptionsScreen;
 import net.minecraft.client.player.LocalPlayer;
-import net.minecraft.client.renderer.blockentity.BlockEntityRenderers;
 import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
@@ -298,7 +297,7 @@ public class RtxRemixMod implements ClientModInitializer {
 
     /**
      * Finalizes Minecraft's held key bindings, F3 combination and mouse button, whose releases
-     * will not reach Minecraft while a menu holds input, and frees the cursor.
+     * will not reach Minecraft while a menu holds input, frees the cursor and makes it visible.
      */
     private static void takeInputFromMinecraft() {
         Minecraft client = Minecraft.getInstance();
@@ -308,6 +307,7 @@ public class RtxRemixMod implements ClientModInitializer {
             ((RemixMouseAccess) client.mouseHandler).rtxremix$releaseActiveButton();
         } finally {
             client.mouseHandler.releaseMouse();
+            OverlayCursor.show(client);
         }
     }
 
@@ -341,9 +341,9 @@ public class RtxRemixMod implements ClientModInitializer {
         ModelLayerRegistry.registerModelLayer(
                 CopperBeaconBlockEntityRenderer.LENS_MODEL_LAYER,
                 CopperBeaconBlockEntityRenderer::getLensTexturedModelData);
-        BlockEntityRenderers.register(
+        ClientContentRegistration.blockEntityRenderer(
                 CopperBeaconBlockEntity.TYPE, CopperBeaconBlockEntityRenderer::new);
-        MenuScreens.register(CopperBeaconScreenHandler.TYPE, CopperBeaconScreen::new);
+        ClientContentRegistration.menuScreen(CopperBeaconScreenHandler.TYPE, CopperBeaconScreen::new);
         // The weather pipelines compile on demand from the mod's shader resources;
         // 26.x has no core-shader registration step.
         LOGGER.info("========================================");

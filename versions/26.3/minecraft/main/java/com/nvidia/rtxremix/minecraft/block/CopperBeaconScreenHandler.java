@@ -76,7 +76,7 @@ public final class CopperBeaconScreenHandler extends AbstractContainerMenu {
         this.pos = pos.immutable();
         this.dyeInventory = beacon != null ? beacon : new SimpleContainer(1);
 
-        addSlot(new Slot(dyeInventory, DYE_SLOT, DYE_SLOT_X, DYE_SLOT_Y) {
+        addSlot(new InputSlot(dyeInventory, DYE_SLOT, DYE_SLOT_X, DYE_SLOT_Y) {
             @Override
             public boolean mayPlace(ItemStack stack) {
                 return stack.getItem() instanceof DyeItem;
@@ -88,22 +88,9 @@ public final class CopperBeaconScreenHandler extends AbstractContainerMenu {
             }
         });
 
-        for (int row = 0; row < 3; row++) {
-            for (int column = 0; column < 9; column++) {
-                addSlot(new Slot(
-                        playerInventory,
-                        column + row * 9 + 9,
-                        PLAYER_INVENTORY_X + column * 18,
-                        PLAYER_INVENTORY_Y + row * 18));
-            }
-        }
-        for (int column = 0; column < 9; column++) {
-            addSlot(new Slot(
-                    playerInventory,
-                    column,
-                    PLAYER_INVENTORY_X + column * 18,
-                    PLAYER_INVENTORY_Y + 58));
-        }
+        // Vanilla's own layout: the three inventory rows, then the hotbar 58 pixels
+        // below the first row, which are the slots PLAYER_START to HOTBAR_END.
+        addStandardInventorySlots(playerInventory, PLAYER_INVENTORY_X, PLAYER_INVENTORY_Y);
     }
 
     public BlockPos getPos() {

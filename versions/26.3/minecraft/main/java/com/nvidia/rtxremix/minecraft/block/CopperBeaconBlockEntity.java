@@ -8,11 +8,9 @@ import com.nvidia.rtxremix.minecraft.RtxRemixCommonMod;
 import com.nvidia.rtxremix.minecraft.light.BeaconBeam;
 import net.fabricmc.fabric.api.menu.v1.ExtendedMenuProvider;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.HolderLookup;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.Registry;
 import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket;
 import net.minecraft.resources.Identifier;
@@ -26,7 +24,6 @@ import net.minecraft.world.item.DyeColor;
 import net.minecraft.world.item.DyeItem;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.storage.ValueInput;
@@ -37,7 +34,7 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
 /** Persistent optics, dye inventory, and articulated motion for one Copper Beacon. */
-public final class CopperBeaconBlockEntity extends BlockEntity
+public final class CopperBeaconBlockEntity extends FullySyncedBlockEntity
         implements Container, ExtendedMenuProvider<CopperBeaconScreenData> {
 
     private static final Set<CopperBeaconBlockEntity> LOADED =
@@ -213,7 +210,7 @@ public final class CopperBeaconBlockEntity extends BlockEntity
     public int getLensTint() {
         DyeColor color = dye.getItem() instanceof DyeItem ? dye.get(DataComponents.DYE) : null;
         return color != null
-                ? CopperBeaconState.applySaturation(color.getTextureDiffuseColor(), saturation)
+                ? CopperBeaconState.applySaturation(DyeTextureColor.of(color), saturation)
                 : 0xFFFFFFFF;
     }
 
@@ -451,11 +448,7 @@ public final class CopperBeaconBlockEntity extends BlockEntity
                 0L);
     }
 
-    @Override
-    public CompoundTag getUpdateTag(HolderLookup.Provider registryLookup) {
-        return saveWithoutMetadata(registryLookup);
-    }
-
+    /** Carries the update tag of {@link FullySyncedBlockEntity}: everything this block entity saves. */
     @Nullable
     @Override
     public ClientboundBlockEntityDataPacket getUpdatePacket() {

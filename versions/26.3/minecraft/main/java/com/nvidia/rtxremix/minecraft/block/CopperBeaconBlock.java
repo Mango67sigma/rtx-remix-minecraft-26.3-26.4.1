@@ -17,6 +17,7 @@ import net.minecraft.world.level.LevelReader;
 import net.minecraft.world.level.ScheduledTickAccess;
 import net.minecraft.world.level.redstone.Orientation;
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.EntityBlock;
 import net.minecraft.world.level.block.Mirror;
 import net.minecraft.world.level.block.RenderShape;
@@ -82,7 +83,7 @@ public class CopperBeaconBlock extends SpotLightBlock implements EntityBlock, Si
                 .setValue(MOUNT, mount)
                 .setValue(FACING, placementForward(context, mount))
                 .setValue(POWERED, world.hasNeighborSignal(pos))
-                .setValue(WATERLOGGED, world.getFluidState(pos).getType() == Fluids.WATER);
+                .setValue(WATERLOGGED, world.getFluidState(pos).isSourceOfType(Fluids.WATER));
     }
 
     static Direction placementForward(BlockPlaceContext context, Direction mount) {
@@ -164,9 +165,17 @@ public class CopperBeaconBlock extends SpotLightBlock implements EntityBlock, Si
                 state, world, ticks, pos, direction, neighborPos, neighborState, random);
     }
 
+    /**
+     * A waterlogged beacon holds still water, the fluid state of a water source block, which is
+     * the state vanilla's waterlogged blocks return. It is read from the block because the
+     * accessor on {@link Fluids#WATER} takes a different argument list in Minecraft 26.3 and
+     * 26.4.
+     */
     @Override
     protected FluidState getFluidState(BlockState state) {
-        return state.getValue(WATERLOGGED) ? Fluids.WATER.getSource(false) : super.getFluidState(state);
+        return state.getValue(WATERLOGGED)
+                ? Blocks.WATER.defaultBlockState().getFluidState()
+                : super.getFluidState(state);
     }
 
     @Override

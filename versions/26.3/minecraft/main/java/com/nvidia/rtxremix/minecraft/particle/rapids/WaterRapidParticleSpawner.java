@@ -16,7 +16,6 @@ import net.minecraft.core.particles.SimpleParticleType;
 import net.minecraft.tags.FluidTags;
 import net.minecraft.util.Mth;
 import net.minecraft.util.RandomSource;
-import net.minecraft.world.level.material.FlowingFluid;
 import net.minecraft.world.level.material.FluidState;
 import net.minecraft.world.phys.Vec3;
 
@@ -211,7 +210,17 @@ public final class WaterRapidParticleSpawner {
     }
 
     private static boolean isFallingWater(FluidState state) {
-        return state.is(FluidTags.WATER) && state.hasProperty(FlowingFluid.FALLING) && state.getValue(FlowingFluid.FALLING);
+        return state.is(FluidTags.WATER) && isFalling(state);
+    }
+
+    /**
+     * Whether {@code state} is the liquid of a falling column. A liquid flows at the full amount
+     * only where it falls: below more of itself its state is the falling one, and where it
+     * spreads sideways each step loses at least one level. Minecraft 26.3 marks that state with
+     * a property of its own and 26.4 defines falling as this test, so one test serves both.
+     */
+    static boolean isFalling(FluidState state) {
+        return !state.isSource() && state.isFull();
     }
 
     private static void emitMist(Minecraft client, ClientLevel world, BlockPos pos, BlockPos impactPos,
@@ -239,7 +248,7 @@ public final class WaterRapidParticleSpawner {
 
     private static double spawnCoord(int blockCoord, double flowComponent, RandomSource random) {
         double center = 0.5 + flowComponent * 0.32 + (random.nextDouble() - 0.5) * 0.55;
-        return blockCoord + Mth.clamp(center, 0.08, 0.92);
+        return blockCoord + Math.clamp(center, 0.08, 0.92);
     }
 
     private static double spawnY(ClientLevel world, BlockPos pos, FluidState fluidState, RandomSource random) {
@@ -271,7 +280,7 @@ public final class WaterRapidParticleSpawner {
     }
 
     private static float brightenTowardFoam(float channel) {
-        return Mth.clamp(channel * 1.25f + 0.28f, 0.0f, 1.0f);
+        return Math.clamp(channel * 1.25f + 0.28f, 0.0f, 1.0f);
     }
 
     private static void tint(Particle particle, float[] color) {

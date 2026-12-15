@@ -23,7 +23,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 /**
  * Applies the shared Remix overlay input policy to Minecraft's mouse callbacks.
  *
- * <p>The gate blocks Minecraft only while the overlay capture session owns input. Minecraft 26.3
+ * <p>The gate blocks Minecraft only while the overlay capture session owns input. Minecraft
  * receives the mouse as SDL events: buttons are SDL button numbers ({@code SDL_BUTTON_LEFT} is 1)
  * in a {@link MouseButtonInfo}, and actions are {@link InputConstants#PRESS} and
  * {@link InputConstants#RELEASE}.
@@ -33,8 +33,6 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
  */
 @Mixin(MouseHandler.class)
 public abstract class MouseMixin implements RemixMouseAccess {
-    private static final double rtxremix$HIDDEN_CURSOR_COORDINATE = -Double.MAX_VALUE;
-
     @Shadow @Final
     private Minecraft minecraft;
 
@@ -94,29 +92,16 @@ public abstract class MouseMixin implements RemixMouseAccess {
 
     /*
      * Screen rendering derives hover state from these coordinates even without a movement event:
-     * Gui.extractRenderState reads getScaledXPos/getScaledYPos(Window) every frame, and xpos/ypos
-     * stay hidden for any other reader. The synthetic release keeps the real position, as its
-     * press had it.
+     * Gui.extractRenderState reads getScaledXPos/getScaledYPos(Window) every frame. They are the
+     * getters every vanilla reader of the cursor goes through. Minecraft 26.3 also has getters
+     * for the unscaled position, which MouseHandlerRawPositionMixin hides the same way; 26.4 has
+     * none. The synthetic release keeps the real position, as its press had it.
      */
-    @Inject(method = "xpos", at = @At("HEAD"), cancellable = true)
-    private void rtxremix$hideXWhileMenuOpen(CallbackInfoReturnable<Double> cir) {
-        if (rtxremix$isCursorHidden()) {
-            cir.setReturnValue(rtxremix$HIDDEN_CURSOR_COORDINATE);
-        }
-    }
-
-    @Inject(method = "ypos", at = @At("HEAD"), cancellable = true)
-    private void rtxremix$hideYWhileMenuOpen(CallbackInfoReturnable<Double> cir) {
-        if (rtxremix$isCursorHidden()) {
-            cir.setReturnValue(rtxremix$HIDDEN_CURSOR_COORDINATE);
-        }
-    }
-
     @Inject(method = "getScaledXPos(Lcom/mojang/blaze3d/platform/Window;)D",
             at = @At("HEAD"), cancellable = true)
     private void rtxremix$hideScaledXWhileMenuOpen(Window window, CallbackInfoReturnable<Double> cir) {
         if (rtxremix$isCursorHidden()) {
-            cir.setReturnValue(rtxremix$HIDDEN_CURSOR_COORDINATE);
+            cir.setReturnValue(HIDDEN_CURSOR_COORDINATE);
         }
     }
 
@@ -124,11 +109,12 @@ public abstract class MouseMixin implements RemixMouseAccess {
             at = @At("HEAD"), cancellable = true)
     private void rtxremix$hideScaledYWhileMenuOpen(Window window, CallbackInfoReturnable<Double> cir) {
         if (rtxremix$isCursorHidden()) {
-            cir.setReturnValue(rtxremix$HIDDEN_CURSOR_COORDINATE);
+            cir.setReturnValue(HIDDEN_CURSOR_COORDINATE);
         }
     }
 
-    private boolean rtxremix$isCursorHidden() {
+    @Override
+    public boolean rtxremix$isCursorHidden() {
         return RtxRemixMod.getRemixInputGate().isCaptureSessionOpen() && !rtxremix$releasingActiveButton;
     }
 

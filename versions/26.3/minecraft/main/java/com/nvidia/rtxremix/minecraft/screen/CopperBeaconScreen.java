@@ -20,16 +20,14 @@ import net.minecraft.client.gui.components.AbstractSliderButton;
 import net.minecraft.client.gui.components.Checkbox;
 import net.minecraft.client.gui.components.CycleButton;
 import net.minecraft.client.gui.components.Tooltip;
-import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.client.input.MouseButtonEvent;
-import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.player.Inventory;
 
 /** Minecraft-style per-block controls for the Copper Beacon. */
-public final class CopperBeaconScreen extends AbstractContainerScreen<CopperBeaconScreenHandler> {
+public final class CopperBeaconScreen extends PanelContainerScreen<CopperBeaconScreenHandler> {
 
     private static final int BACKGROUND_HEIGHT = 230;
     private static final int OUTER_MARGIN = 8;
@@ -61,6 +59,7 @@ public final class CopperBeaconScreen extends AbstractContainerScreen<CopperBeac
         // articulated beacon remains visible while its controls are adjusted.
         if (width >= imageWidth + 16) {
             leftPos = 8;
+            placeSlots();
         }
         buildControls();
     }
@@ -235,6 +234,7 @@ public final class CopperBeaconScreen extends AbstractContainerScreen<CopperBeac
 
     private void rebuildControls() {
         clearWidgets();
+        placeSlots();
         buildControls();
     }
 
@@ -289,13 +289,11 @@ public final class CopperBeaconScreen extends AbstractContainerScreen<CopperBeac
     }
 
     @Override
-    public void extractBackground(
-            GuiGraphicsExtractor graphics, int mouseX, int mouseY, float delta) {
-        super.extractBackground(graphics, mouseX, mouseY, delta);
+    protected void extractPanel(GuiGraphicsExtractor graphics) {
         graphics.outline(leftPos, topPos, imageWidth, imageHeight, 0xFF8B8B8B);
         for (var slot : menu.slots) {
-            graphics.blitSprite(
-                    RenderPipelines.GUI_TEXTURED,
+            blitSprite(
+                    graphics,
                     SLOT_TEXTURE,
                     leftPos + slot.x - 1,
                     topPos + slot.y - 1,
@@ -305,7 +303,7 @@ public final class CopperBeaconScreen extends AbstractContainerScreen<CopperBeac
     }
 
     @Override
-    protected void extractLabels(GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
+    protected void extractPanelLabels(GuiGraphicsExtractor graphics) {
         graphics.text(font, title, titleLabelX, titleLabelY, 0xFFE0E0E0, false);
         graphics.text(
                 font,

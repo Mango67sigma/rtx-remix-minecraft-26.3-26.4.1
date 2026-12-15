@@ -32,3 +32,8 @@ com/nvidia/rtxremix/minecraft/mixin/NativeImageBackedTextureMixin.java
 # itself. 26.4 declares it in the task base class, and SectionTaskCancelMixin
 # hooks it there.
 com/nvidia/rtxremix/minecraft/mixin/CompileTaskCancelMixin.java
+
+# The cursor hiding of MouseHandler.xpos() and ypos() for 26.3. 26.4 has no
+# getter for the unscaled cursor position: MouseMixin hides the scaled ones,
+# which are all that is left to read.
+com/nvidia/rtxremix/minecraft/mixin/MouseHandlerRawPositionMixin.java

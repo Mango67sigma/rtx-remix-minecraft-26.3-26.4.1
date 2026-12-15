@@ -9,7 +9,6 @@ import org.junit.jupiter.api.Test;
 
 import java.lang.reflect.Method;
 import net.minecraft.client.Camera;
-import net.minecraft.world.level.material.FogType;
 import net.minecraft.world.phys.Vec3;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
@@ -47,20 +46,19 @@ class RemixRendererCameraFrameTest {
 
     @Test
     void mediumErrorsStayLocalToTheMediumUpdate() throws Exception {
-        RemixRenderer renderer = new RemixRenderer();
         Method update = RemixRenderer.class.getDeclaredMethod(
-                "updateCameraMedium", Camera.class, Vec3.class, float.class, float.class, float.class);
+                "updateCameraMedium", Vec3.class, float.class, float.class, float.class);
         update.setAccessible(true);
         for (RuntimeException error : new RuntimeException[] {
                 new RemixException("medium failed"), new IllegalStateException("medium failed")}) {
-            Camera camera = new Camera() {
+            RemixRenderer renderer = new RemixRenderer() {
                 @Override
-                public FogType getFluidInCamera() {
+                boolean isCameraUnderWater() {
                     throw error;
                 }
             };
 
-            assertDoesNotThrow(() -> update.invoke(renderer, camera, Vec3.ZERO, 0.0f, 0.0f, 0.0f));
+            assertDoesNotThrow(() -> update.invoke(renderer, Vec3.ZERO, 0.0f, 0.0f, 0.0f));
         }
     }
 }

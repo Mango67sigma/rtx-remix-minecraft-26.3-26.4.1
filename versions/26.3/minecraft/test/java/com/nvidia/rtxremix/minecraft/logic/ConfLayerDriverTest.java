@@ -5,10 +5,13 @@
 package com.nvidia.rtxremix.minecraft.logic;
 
 import com.nvidia.rtxremix.RemixException;
+import net.minecraft.world.level.biome.Biomes;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
+import java.nio.file.FileSystem;
+import java.nio.file.FileSystems;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -17,6 +20,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -314,8 +318,6 @@ class ConfLayerDriverTest {
         // 1 water + 2 view-distance controllers (render distance, LOD terrain)
         // + 1 volumetric settling controller + 2 weather + 4 time profiles.
         // Optional biome and zone rows are discovered from disk.
-        assertEquals(67, ConfLayerDriver.vanillaBiomeNames().size(),
-                "vanilla 26.3 biome count (Biomes)");
         assertEquals(10, ConfLayerDriver.STATIC_LAYER_TABLE.size());
         Set<String> names = new HashSet<>();
         Set<String> paths = new HashSet<>();
@@ -323,6 +325,28 @@ class ConfLayerDriverTest {
             assertTrue(names.add(spec.name()), "duplicate layer name: " + spec.name());
             assertTrue(paths.add(spec.confPath()), "duplicate conf path: " + spec.confPath());
         }
+    }
+
+    /**
+     * The biome names a conf file may carry are the biomes of the Minecraft version under
+     * test, all of them and nothing else: 67 in 26.3, and 68 in 26.4, which adds the ice
+     * caves. The game's own data pack, one worldgen file per biome, is what they are
+     * checked against.
+     */
+    @Test
+    void vanillaBiomeNamesAreTheBiomesTheGameShips() throws Exception {
+        List<String> shipped = new ArrayList<>();
+        Path gameJar = Path.of(Biomes.class.getProtectionDomain().getCodeSource().getLocation().toURI());
+        try (FileSystem jar = FileSystems.newFileSystem(gameJar);
+                Stream<Path> files = Files.list(jar.getPath("data", "minecraft", "worldgen", "biome"))) {
+            files.map(file -> file.getFileName().toString())
+                    .filter(name -> name.endsWith(".json"))
+                    .forEach(name -> shipped.add(name.substring(0, name.length() - ".json".length())));
+        }
+        shipped.sort(String::compareTo);
+
+        assertTrue(shipped.contains("plains") && shipped.size() >= 67, "the game jar's biome data: " + shipped);
+        assertEquals(shipped, ConfLayerDriver.vanillaBiomeNames());
     }
 
     @Test

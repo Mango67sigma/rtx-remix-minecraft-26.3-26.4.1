@@ -26,7 +26,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  * boundaries the Remix renderer and benchmark follow, fine profiling scopes
  * through {@code runTick}, {@code renderFrame} and {@code tick}, and the close.
  *
- * <p>In 26.3 one frame is {@code runTick} (tasks, ticks, sound, mouse) around
+ * <p>In 26.3 and 26.4 one frame is {@code runTick} (tasks, ticks, sound, mouse) around
  * {@code renderFrame} (surface acquire, camera update, extraction, {@code
  * GameRenderer.render}, swapchain blit, submit, present, frame limiter). The
  * render-phase skeleton spans both methods; the per-frame scopes are thread
@@ -63,13 +63,16 @@ public abstract class MinecraftClientMixin {
      * Makes the game start on the OpenGL backend when no launch argument chose
      * one. Minecraft reads {@code GameConfig.GameData.forcedGraphicsApi} once in
      * its constructor; a null there leaves the backend to the in-game Graphics API
-     * preference. Its Default and OpenGL values already try OpenGL first, so the
-     * force only overrides an explicit Vulkan preference, which the Remix GL interop
-     * cannot work on. Supplying it here is the same path {@code --graphicsBackend
-     * OPENGL} takes: vanilla logs the backend as forced by launch argument and skips
-     * its unclean-shutdown preference reset. The Video Settings option stays editable
-     * but is ignored while the force applies; {@code RemixRenderer.initialize} logs
-     * the preference that was overridden.
+     * preference, and the Remix GL interop cannot work on Vulkan. In 26.3 the
+     * preference's Default and OpenGL values try OpenGL first, so the force only
+     * overrides an explicit Vulkan preference. In 26.4 Default tries Vulkan first
+     * as well, so the force decides the backend for every player who has not
+     * chosen OpenGL. Supplying it here is the same path {@code --graphicsBackend
+     * OPENGL} takes: vanilla logs the backend as forced by launch argument and, in
+     * 26.3, skips its unclean-shutdown preference reset, which 26.4 does not have.
+     * The Video Settings option stays editable but is ignored while the force
+     * applies; {@code RemixRenderer.initialize} logs the preference that was
+     * overridden.
      */
     @ModifyExpressionValue(
             method = "<init>",
@@ -152,7 +155,12 @@ public abstract class MinecraftClientMixin {
         rtxremix$closeClientTaskDrain();
     }
 
-    /** Texture animation ticks moved from {@code tick} to {@code runTick} in 26.x. */
+    /**
+     * Texture animation ticks in {@code runTick}, ahead of the client ticks. 26.3
+     * runs it as {@code TextureManager.tick}, which this pair brackets; 26.4 has no
+     * such call and runs {@code AtlasManager.tick} in its place, which the next
+     * pair brackets. Each version matches one pair, and the other finds nothing.
+     */
     @Inject(
         method = "runTick",
         at = @At(
@@ -175,6 +183,32 @@ public abstract class MinecraftClientMixin {
         require = 0
     )
     private void rtxremix$afterTextureTick(boolean tick, CallbackInfo ci) {
+        rtxremix$closeScope(rtxremix$textureTickScope);
+    }
+
+    /** The 26.4 form of the texture animation tick; see {@link #rtxremix$beforeTextureTick}. */
+    @Inject(
+        method = "runTick",
+        at = @At(
+            value = "INVOKE",
+            target = "Lnet/minecraft/client/resources/model/sprite/AtlasManager;tick()V"
+        ),
+        require = 0
+    )
+    private void rtxremix$beforeAtlasTick(boolean tick, CallbackInfo ci) {
+        rtxremix$openScope(rtxremix$textureTickScope, "MinecraftClient.render.textureTick");
+    }
+
+    @Inject(
+        method = "runTick",
+        at = @At(
+            value = "INVOKE",
+            target = "Lnet/minecraft/client/resources/model/sprite/AtlasManager;tick()V",
+            shift = At.Shift.AFTER
+        ),
+        require = 0
+    )
+    private void rtxremix$afterAtlasTick(boolean tick, CallbackInfo ci) {
         rtxremix$closeScope(rtxremix$textureTickScope);
     }
 

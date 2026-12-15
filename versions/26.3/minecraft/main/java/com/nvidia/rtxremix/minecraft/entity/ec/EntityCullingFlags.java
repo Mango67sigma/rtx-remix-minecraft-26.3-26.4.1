@@ -19,6 +19,11 @@ import java.lang.reflect.Modifier;
  * block entity, and asks of an entity the test Entity Culling asks before it withholds one.
  * The only class that names Entity Culling types: {@link EntityCullingSupport} reaches it
  * only after finding the mod, so without the mod nothing links against Entity Culling.
+ *
+ * <p>This is the Minecraft 26.3 copy. The class links against the Entity Culling build of its
+ * Minecraft version, 1.11.3 here. The build for Minecraft 26.4, 1.12.3, keeps its culling
+ * test in another package, so the 26.4 Minecraft module has its own copy of this class, which
+ * differs from this one in that import.
  */
 final class EntityCullingFlags {
 

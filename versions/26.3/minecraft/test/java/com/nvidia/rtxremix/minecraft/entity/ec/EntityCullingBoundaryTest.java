@@ -32,13 +32,11 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 class EntityCullingBoundaryTest {
 
     private static final String ENTITY_CULLING_PACKAGE = "dev.tr7zw";
-    private static final String MOD_PACKAGE = ENTITY_CULLING_PACKAGE + ".entityculling";
-    /** What the flags reader reads: the flags, the mod and its setting, and its culling test. */
-    private static final Set<String> READ_TYPES = Set.of(
-            MOD_PACKAGE + ".access.Cullable",
-            MOD_PACKAGE + ".EntityCullingModBase",
-            MOD_PACKAGE + ".NMSCullingHelper",
-            MOD_PACKAGE + ".versionless.Config");
+    /**
+     * What the flags reader reads: the flags, the mod and its setting, and its culling test, as
+     * the Entity Culling build of the Minecraft version under test names them.
+     */
+    private static final Set<String> READ_TYPES = EntityCullingReadTypes.NAMES;
     private static final String FLAGS_READER = "com.nvidia.rtxremix.minecraft.entity.ec.EntityCullingFlags";
 
     @Test

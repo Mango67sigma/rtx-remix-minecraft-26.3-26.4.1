@@ -6,6 +6,7 @@
     "client": [
         "CloudRendererOitMixin",
         "CompileTaskCancelMixin",
+        "MouseHandlerRawPositionMixin",
         "NativeImageBackedTextureMixin"
     ],
     "injectors": {

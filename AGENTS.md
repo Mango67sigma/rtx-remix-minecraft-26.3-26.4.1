@@ -1104,8 +1104,9 @@ root `test` task accepts no `--tests`. A test tagged `@Tag("fabric")` runs
 instead in `fabricTest`, which `test` depends on: a second JVM under Fabric
 Loader's JUnit runner, where the game's classes load through Knot with the
 access widener and every mixin in effect and the game's registries can be
-bootstrapped. `MixinApplicationTest` and `FluidIdentityTest` are the two
-today. NVIDIA's tests under `renderer-core/` and `versions/1.21.1/` are carried
+bootstrapped. `MixinApplicationTest`, `FluidIdentityTest`, and
+`CopperBeaconContentTest` are three of them.
+NVIDIA's tests under `renderer-core/` and `versions/1.21.1/` are carried
 and do not run here. A test that reads a source file names it by its path
 relative to a source root and finds it through `TargetSources`, never under a
 `versions/<version>/` directory of its own choosing:

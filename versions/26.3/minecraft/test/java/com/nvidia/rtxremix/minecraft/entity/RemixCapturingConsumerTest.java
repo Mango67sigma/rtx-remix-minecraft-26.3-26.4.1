@@ -7,6 +7,7 @@ package com.nvidia.rtxremix.minecraft.entity;
 import com.mojang.blaze3d.platform.NativeImage;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.QuadInstance;
+import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.nvidia.rtxremix.HardcodedVertex;
 import com.nvidia.rtxremix.minecraft.texture.BlockTextureManager;
 import org.joml.Matrix4f;
@@ -657,7 +658,7 @@ class RemixCapturingConsumerTest {
     /**
      * One upward quad of a block model. A baked quad carries no colour of its own any
      * more: the {@link QuadInstance} it is drawn with supplies each vertex's colour,
-     * as ARGB, already multiplied by the tint.
+     * as ARGB, the tint multiplied by that corner's shade.
      */
     private static BakedQuad bakedQuad() {
         return quadAt(new float[][] {{0, 0, 0}, {0, 0, 1}, {1, 0, 1}, {1, 0, 0}}, Direction.UP);
@@ -678,19 +679,43 @@ class RemixCapturingConsumerTest {
 
     @Test
     void bakedQuadKeepsEachVertexsOwnColour() {
-        // Block AO shades the four corners differently; the capture keeps them apart.
+        // Block AO shades the four corners differently; the capture keeps them apart, each
+        // the colour vanilla's own baked quad writer gives that corner.
         EntityRenderContext.get().begin(true);
         RemixCapturingConsumer consumer = new RemixCapturingConsumer(null, true);
-        QuadInstance instance = new QuadInstance();
-        instance.setColor(0, 0xFF804010);
-        instance.setColor(1, 0xFF102040);
-        instance.setColor(2, 0xFFFFFFFF);
-        instance.setColor(3, 0xFF000000);
+        QuadInstance instance = ShadedQuadInstance.of(0xFF80C0FF, 1.0f, 0.75f, 0.5f, 0.25f);
+        PoseStack.Pose pose = new PoseStack().last();
 
-        consumer.putBakedQuad(new PoseStack().last(), bakedQuad(), instance);
+        consumer.putBakedQuad(pose, bakedQuad(), instance);
 
-        assertArrayEquals(new int[] {0xFF804010, 0xFF102040, 0xFFFFFFFF, 0xFF000000},
-                Arrays.copyOf(consumer.getColors(), 4));
+        int[] vanilla = vanillaVertexColours(pose, bakedQuad(), instance);
+        assertEquals(4, Arrays.stream(vanilla).distinct().count(), "the corners are shaded apart");
+        assertEquals(0xFF80C0FF, vanilla[0], "an unshaded corner keeps the tint");
+        assertArrayEquals(vanilla, Arrays.copyOf(consumer.getColors(), 4));
+    }
+
+    /**
+     * The colours vanilla writes to the four vertices of {@code quad} drawn with
+     * {@code instance}: what {@code VertexConsumer.putBakedQuad} hands a consumer that does not
+     * override it, in the Minecraft version under test.
+     */
+    private static int[] vanillaVertexColours(PoseStack.Pose pose, BakedQuad quad, QuadInstance instance) {
+        int[] colours = new int[4];
+        VertexConsumer recorder = new VertexConsumer() {
+            private int vertex;
+
+            @Override public VertexConsumer addVertex(float x, float y, float z) { return this; }
+            @Override public VertexConsumer setColor(int r, int g, int b, int a) { return this; }
+            @Override public VertexConsumer setColor(int color) { colours[vertex++] = color; return this; }
+            @Override public VertexConsumer setUv(float u, float v) { return this; }
+            @Override public VertexConsumer setUv1(int u, int v) { return this; }
+            @Override public VertexConsumer setUv2(int u, int v) { return this; }
+            @Override public VertexConsumer setUv3(float u, float v) { return this; }
+            @Override public VertexConsumer setNormal(float x, float y, float z) { return this; }
+            @Override public VertexConsumer setLineWidth(float width) { return this; }
+        };
+        recorder.putBakedQuad(pose, quad, instance);
+        return colours;
     }
 
     // ---- Block item layer ----

@@ -56,6 +56,7 @@ import com.nvidia.rtxremix.minecraft.cloud.CloudRenderer;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.renderpearl.api.device.DeviceInfo;
 import com.mojang.renderpearl.api.textures.GpuTextureView;
+import com.mojang.renderpearl.backend.opengl.GlBackend;
 import it.unimi.dsi.fastutil.longs.LongSet;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.SharedConstants;
@@ -286,8 +287,9 @@ public class RemixRenderer {
 
             Minecraft client = Minecraft.getInstance();
             PreferredGraphicsApi preferredApi = client.options.preferredGraphicsBackend().get();
-            if (preferredApi == PreferredGraphicsApi.VULKAN) {
-                // Only a Vulkan preference would have tried Vulkan first; the OpenGL force
+            if (!(preferredApi.getBackendsToTry()[0] instanceof GlBackend)) {
+                // The preference would have tried another backend first: Vulkan alone in
+                // Minecraft 26.3, Default as well in 26.4. The OpenGL force
                 // (MinecraftClientMixin, or the launcher's --graphicsBackend) overrode it.
                 LOGGER.info("Video Settings > Graphics API is set to {}; it is ignored while RTX Remix runs on OpenGL",
                         preferredApi.getSerializedName());
@@ -1474,7 +1476,7 @@ public class RemixRenderer {
             int renderDistance = ClientViewDistance.chunks();
             float viewDistanceStrength = viewDistanceFade.layerStrength(renderDistance);
             float lodViewDistanceStrength = viewDistanceFade.lodLayerStrength(renderDistance, lodRadius);
-            updateCameraMedium(camera, pos, viewDistanceStrength, lodViewDistanceStrength, tickDelta);
+            updateCameraMedium(pos, viewDistanceStrength, lodViewDistanceStrength, tickDelta);
         } catch (RemixException e) {
             LOGGER.error("Error updating camera: {} (code: {})", e.getMessage(), e.getErrorCode());
         } catch (Exception e) {
@@ -1510,7 +1512,19 @@ public class RemixRenderer {
         viewDistanceFade.lodLayerStrength(renderDistance, lodTerrain != null ? lodTerrain.radiusBlocks() : 0f);
     }
 
-    private void updateCameraMedium(Camera camera, Vec3 cameraPos, float viewDistanceStrength,
+    /**
+     * Whether the camera is in water this frame: the fog type vanilla extracted from the main
+     * camera before it rendered the level, which names the fluid the camera is in. False
+     * while there is no client. Not private so a test can make it fail.
+     */
+    boolean isCameraUnderWater() {
+        Minecraft client = Minecraft.getInstance();
+        return client != null
+                && client.gameRenderer.gameRenderState().levelRenderState.cameraRenderState.fogType
+                        == FogType.WATER;
+    }
+
+    private void updateCameraMedium(Vec3 cameraPos, float viewDistanceStrength,
                                     float lodViewDistanceStrength, float tickDelta) {
         try {
             Minecraft client = Minecraft.getInstance();
@@ -1518,7 +1532,7 @@ public class RemixRenderer {
     
             // Submersion is read before material readiness so the driver sees
             // it on early frames.
-            boolean underwater = camera.getFluidInCamera() == FogType.WATER;
+            boolean underwater = isCameraUnderWater();
             long materialHandle = 0;
             if (underwater && textureManager != null) {
                 RemixMaterial cameraMediumMaterial = textureManager.getWaterCameraMediumMaterial();
