@@ -26,6 +26,10 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  *
  * <p>Only stores pixels for textures that {@code TextureManagerMixin} registered
  * for tracking; all others are ignored with minimal overhead.
+ *
+ * <p>This mixin is Minecraft 26.3's alone. 26.4 has no {@code DynamicTexture}: an image
+ * is uploaded there through {@code NativeImage.writeToGpuTexture}, which
+ * {@code NativeImageTextureWriteMixin} hooks.
  */
 @Mixin(DynamicTexture.class)
 public class NativeImageBackedTextureMixin {

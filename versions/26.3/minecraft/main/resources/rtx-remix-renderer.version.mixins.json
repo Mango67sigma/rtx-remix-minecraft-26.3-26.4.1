@@ -4,7 +4,8 @@
     "package": "com.nvidia.rtxremix.minecraft.mixin",
     "compatibilityLevel": "JAVA_25",
     "client": [
-        "CloudRendererOitMixin"
+        "CloudRendererOitMixin",
+        "NativeImageBackedTextureMixin"
     ],
     "injectors": {
         "defaultRequire": 1

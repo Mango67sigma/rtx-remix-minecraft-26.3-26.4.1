@@ -34,7 +34,7 @@ public final class GlyphPageMirror {
     public static final int PAGE_SIZE = 256;
     private static final int CHANNELS = 4;
 
-    /** Implemented by the glyph atlas texture, so the page is reachable from the texture object. */
+    /** Implemented by vanilla's glyph page, {@code FontTexture}, so its mirror is reachable from the page object. */
     public interface Owner {
         GlyphPageMirror rtxremix$glyphPageMirror();
     }

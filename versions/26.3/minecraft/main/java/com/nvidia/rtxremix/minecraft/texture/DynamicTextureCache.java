@@ -13,23 +13,28 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
 import java.util.WeakHashMap;
-import net.minecraft.client.renderer.texture.AbstractTexture;
-import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.resources.Identifier;
 
 /**
  * Pixel cache for dynamic textures (maps, player skins, etc.) that are not
  * accessible through the resource manager.
  *
- * <p>Every such texture is a {@link DynamicTexture}: maps, capes, and, since 1.21.4,
- * player skins, which {@code SkinTextureDownloader} wraps in one once the download and
- * the legacy-skin fix-up are done. {@code TextureManagerMixin} intercepts
- * {@code TextureManager.register} to record the texture-to-identifier mapping in
- * {@link #TEXTURE_IDS} and to snapshot the image the texture already holds, and
- * {@code NativeImageBackedTextureMixin} re-captures it at every later
- * {@code DynamicTexture.upload} via {@link #captureFromUpload}. A skin is registered
- * with its final image and never uploaded again, so its snapshot is the one taken at
- * registration.
+ * <p>Every such texture is registered with the texture manager under an identifier and
+ * filled from an image the game keeps to itself: maps, capes, player skins once the
+ * download and the legacy-skin fix-up are done, server and pack icons. The mixins of each
+ * Minecraft version report two events for it. {@link #onRegisterTexture} records the
+ * texture-to-identifier mapping in {@link #TEXTURE_IDS}, and snapshots the image the
+ * texture holds when it is handed one. {@link #captureFromUpload} snapshots an image
+ * uploaded whole to a registered texture. A skin is uploaded with its final image and
+ * never again, so its snapshot is the one taken as it is registered.
+ *
+ * <p>What stands for the texture differs between versions, so this class holds it as an
+ * opaque object with identity semantics. In Minecraft 26.3 it is the texture object, a
+ * {@code DynamicTexture}: {@code TextureManagerMixin} sees it in
+ * {@code TextureManager.register} and {@code NativeImageBackedTextureMixin} at every
+ * {@code DynamicTexture.upload}. Minecraft 26.4 has no texture objects, and there it is
+ * the {@code GpuTexture} the texture's owner registers; {@code DynamicTextureCapture}
+ * describes those hooks.
  *
  * <p>Font glyph pages are served here too but never snapshotted: Minecraft assembles a
  * page on the GPU one glyph at a time and {@link GlyphPageMirror} follows along, so
@@ -43,12 +48,10 @@ import net.minecraft.resources.Identifier;
  * whole client session and uploads it exactly once, so a snapshot dropped for any reason
  * other than its texture's release would never be captured again and the player would
  * render with the default skin until the game restarts. {@link #TEXTURE_IDS} holds its
- * keys weakly. Image-backed textures also count as released once their image is closed:
- * vanilla can close a map texture without removing it from the texture manager, and
- * in 26.3 a closed {@code DynamicTexture} keeps its closed image rather than
- * nulling it. A {@code DynamicTexture} is judged by the image it currently holds, so a
- * replaced image follows along; any other texture registered with an image is judged by
- * that image.
+ * keys weakly, so a texture nothing refers to any more is released. A texture also counts
+ * as released once it has given up its pixels while something still refers to it, which
+ * {@link DynamicTextureRelease} reads from the version's texture; any other texture
+ * registered with an image is judged by that image.
  *
  * <p>Versions are monotonic for the life of the process. Consumers keep the version they
  * last applied and compare it against the current one, so a counter reset would let a
@@ -71,20 +74,22 @@ public final class DynamicTextureCache {
             Collections.synchronizedMap(new HashMap<>());
 
     /**
-     * Maps a texture object to its identifier so that upload-time mixins
-     * ({@code NativeImageBackedTextureMixin}) can look up the id when
-     * {@code upload()} fires.  Uses identity semantics
-     * since {@code AbstractTexture} does not override {@code equals}/{@code hashCode}.
+     * Maps a texture to its identifier so that an upload hook, which sees the texture
+     * alone, can look up the id when an upload fires.  Uses identity semantics
+     * since neither version's texture overrides {@code equals}/{@code hashCode}.
      */
-    private static final Map<AbstractTexture, Identifier> TEXTURE_IDS =
+    private static final Map<Object, Identifier> TEXTURE_IDS =
             Collections.synchronizedMap(new WeakHashMap<>());
 
-    /** The image a texture was registered with, for the release test of textures that are not {@link DynamicTexture}s. */
-    private static final Map<AbstractTexture, NativeImage> REGISTERED_IMAGES =
+    /**
+     * The image a texture was registered with, for the release test of a texture
+     * {@link DynamicTextureRelease} does not cover.
+     */
+    private static final Map<Object, NativeImage> REGISTERED_IMAGES =
             Collections.synchronizedMap(new WeakHashMap<>());
     private static long nextVersion = 1L;
 
-    // ---- Called from TextureManagerMixin ----
+    // ---- Called when a texture is registered ----
 
     /**
      * Records the identifier for a texture about to be registered.
@@ -92,7 +97,7 @@ public final class DynamicTextureCache {
      * The mapping stays live so later uploads from mutable textures can replace
      * the cached pixels.
      */
-    public static void onRegisterTexture(Identifier id, AbstractTexture texture, NativeImage imageOrNull) {
+    public static void onRegisterTexture(Identifier id, Object texture, NativeImage imageOrNull) {
         TEXTURE_IDS.put(texture, id);
         if (imageOrNull != null) {
             REGISTERED_IMAGES.put(texture, imageOrNull);
@@ -108,15 +113,15 @@ public final class DynamicTextureCache {
         GLYPH_PAGES.put(id, page);
     }
 
-    // ---- Called from upload-time mixins ----
+    // ---- Called when an image is uploaded to a texture ----
 
     /**
      * Captures pixel data at upload time, where {@code image} is guaranteed non-null.
-     * Called from {@code NativeImageBackedTextureMixin}.
+     * Called from the version's upload hook.
      *
      * @return true if the texture was registered and pixels were stored
      */
-    public static boolean captureFromUpload(AbstractTexture texture, NativeImage image) {
+    public static boolean captureFromUpload(Object texture, NativeImage image) {
         Identifier id = TEXTURE_IDS.get(texture);
         if (id == null) return false;
         store(id, extractPixels(image));
@@ -190,19 +195,20 @@ public final class DynamicTextureCache {
         return liveIds;
     }
 
-    /** Whether {@code image} still holds pixels; a released {@code DynamicTexture} keeps its closed image. */
+    /** Whether {@code image} still holds pixels; an image outlives them as a closed object its owner may keep. */
     public static boolean isOpen(NativeImage image) {
         return image != null && !image.isClosed();
     }
 
     /**
-     * Whether an image-backed texture has released its image. A texture that was never
-     * registered with an image, such as a skin captured at upload, is only ever released
-     * by being collected.
+     * Whether a registered texture has given up its pixels. A texture of the kind the
+     * version registers says so itself ({@link DynamicTextureRelease}). Any other texture
+     * is judged by the image it was registered with, and one registered without an image
+     * is only ever released by being collected.
      */
-    private static boolean isReleased(AbstractTexture texture) {
-        if (texture instanceof DynamicTexture dynamic) {
-            return !isOpen(dynamic.getPixels());
+    private static boolean isReleased(Object texture) {
+        if (DynamicTextureRelease.appliesTo(texture)) {
+            return DynamicTextureRelease.hasReleased(texture);
         }
         NativeImage registered = REGISTERED_IMAGES.get(texture);
         return registered != null && !isOpen(registered);

@@ -62,7 +62,6 @@
         "MinecraftClientMixin",
         "ModelPartMixin",
         "MouseMixin",
-        "NativeImageBackedTextureMixin",
         "PackedIntegerArrayMixin",
         "ParticleAccessor",
         "ParticleGroupAccessor",

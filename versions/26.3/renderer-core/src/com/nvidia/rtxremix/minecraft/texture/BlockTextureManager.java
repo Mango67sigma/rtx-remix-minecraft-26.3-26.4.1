@@ -35,11 +35,11 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.texture.AbstractTexture;
 import net.minecraft.client.renderer.texture.SpriteContents;
 import net.minecraft.client.renderer.texture.TextureAtlas;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.data.AtlasIds;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
@@ -62,7 +62,7 @@ public class BlockTextureManager {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(BlockTextureManager.class);
     public static final Identifier BLOCK_ATLAS_ID = Identifier.fromNamespaceAndPath("minecraft", "textures/atlas/blocks.png");
-    /** The item atlas, {@code TextureAtlas.LOCATION_ITEMS}, which {@code AtlasManager} registers under this id. */
+    /** The texture id of the item atlas, {@code TextureAtlas.LOCATION_ITEMS}. */
     public static final Identifier ITEM_ATLAS_ID = Identifier.fromNamespaceAndPath("minecraft", "textures/atlas/items.png");
     /** Blend state for draw calls using the atlas cutout material, which sets useDrawCallAlphaState=true. */
     public static final InstanceInfoBlendEXT ATLAS_CUTOUT_BLEND =
@@ -267,10 +267,11 @@ public class BlockTextureManager {
         try {
             RemixAPI api = renderer.getRemixApi();
             Minecraft client = Minecraft.getInstance();
-            if (api == null || client == null || client.getTextureManager() == null) return;
+            if (api == null || client == null || client.getAtlasManager() == null) return;
 
-            AbstractTexture tex = client.getTextureManager().getTexture(BLOCK_ATLAS_ID);
-            if (!(tex instanceof TextureAtlas spriteAtlas)) return;
+            // The atlas manager owns the atlases. The texture manager holds no atlas since
+            // Minecraft 26.4, only the GPU texture an atlas registers under its texture id.
+            TextureAtlas spriteAtlas = client.getAtlasManager().getAtlasOrThrow(AtlasIds.BLOCKS);
 
             captureAtlas(api, spriteAtlas);
             LabPBRConverter.VariantCache labPBRVariants;
@@ -574,18 +575,15 @@ public class BlockTextureManager {
      * {@code textures/item/apple.png}), so the sidecar lookup is the block atlas's.
      * Subsurface scattering is left out: nothing samples this atlas with SSS.
      *
-     * <p>A missing or empty item atlas leaves the material null and the block atlas
-     * untouched; its quads are then not drawn, as before this material existed.
+     * <p>An empty item atlas, or one that cannot be captured, leaves the material null
+     * and the block atlas untouched; its quads are then not drawn, as before this
+     * material existed.
      */
     private void buildItemAtlasMaterial(RemixAPI api, Minecraft client,
                                         LabPBRConverter.VariantCache labPBRVariants) {
         itemAtlasMaterial = null;
         try {
-            AbstractTexture tex = client.getTextureManager().getTexture(ITEM_ATLAS_ID);
-            if (!(tex instanceof TextureAtlas atlas)) {
-                LOGGER.warn("Item atlas {} is not a TextureAtlas, item-atlas quads stay undrawn", ITEM_ATLAS_ID);
-                return;
-            }
+            TextureAtlas atlas = client.getAtlasManager().getAtlasOrThrow(AtlasIds.ITEMS);
             SpriteAtlasAccessor acc = (SpriteAtlasAccessor) atlas;
             int w = acc.getWidth(), h = acc.getHeight();
             Map<Identifier, TextureAtlasSprite> map = acc.getSprites();
@@ -1236,7 +1234,7 @@ public class BlockTextureManager {
      * Atlas texel column of the sprite's first content texel, the column its
      * {@code getU0()} samples. Since the atlas became GPU-stitched (1.21.11),
      * {@code TextureAtlasSprite.getX()} is the origin of the sprite's padded slot and
-     * the content starts {@code padding} texels further in: the 26.3 constructor sets
+     * the content starts {@code padding} texels further in: the sprite's constructor sets
      * {@code u0 = (x + padding) / atlasWidth}, and {@code Stitcher} pads every sprite
      * by {@code 1 << mipLevel << clamp(anisotropyBit - 1, 0, 4)}, so by at least one
      * texel (16 on the block atlas at the default four mip levels). {@code padding}

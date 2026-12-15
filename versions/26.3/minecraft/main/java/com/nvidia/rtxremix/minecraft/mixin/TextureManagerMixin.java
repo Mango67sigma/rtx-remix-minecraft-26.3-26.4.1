@@ -33,6 +33,10 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  *       submitter reads it like any other dynamic texture. {@code GlyphStitcher}
  *       registers a page before uploading its first glyph.</li>
  * </ul>
+ *
+ * <p>This is the mixin for Minecraft 26.3. Minecraft 26.4 has no texture objects and
+ * registers a texture's provider through another method, so it has a mixin of its own
+ * under this name.
  */
 @Mixin(TextureManager.class)
 public class TextureManagerMixin {

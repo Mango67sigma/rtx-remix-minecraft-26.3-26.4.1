@@ -23,3 +23,7 @@
 # 26.4 has no CloudRenderer.renderOit: both transparency modes draw clouds
 # through CloudRenderer.render, which the shared CloudRendererMixin cancels.
 com/nvidia/rtxremix/minecraft/mixin/CloudRendererOitMixin.java
+
+# 26.4 has no DynamicTexture: an image is uploaded to a texture through
+# NativeImage.writeToGpuTexture, which 26.4's NativeImageTextureWriteMixin hooks.
+com/nvidia/rtxremix/minecraft/mixin/NativeImageBackedTextureMixin.java

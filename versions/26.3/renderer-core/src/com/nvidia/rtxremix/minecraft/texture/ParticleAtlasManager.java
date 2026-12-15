@@ -27,9 +27,9 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.texture.AbstractTexture;
 import net.minecraft.client.renderer.texture.TextureAtlas;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
+import net.minecraft.data.AtlasIds;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.packs.resources.ResourceManager;
 
@@ -72,11 +72,11 @@ public class ParticleAtlasManager {
         try {
             RemixAPI api = renderer.getRemixApi();
             Minecraft client = Minecraft.getInstance();
-            if (api == null || client == null || client.getTextureManager() == null) return;
+            if (api == null || client == null || client.getAtlasManager() == null) return;
 
-            AbstractTexture tex = client.getTextureManager()
-                    .getTexture(TextureAtlas.LOCATION_PARTICLES);
-            if (!(tex instanceof TextureAtlas atlas)) return;
+            // The atlas manager owns the atlases. The texture manager holds no atlas since
+            // Minecraft 26.4, only the GPU texture an atlas registers under its texture id.
+            TextureAtlas atlas = client.getAtlasManager().getAtlasOrThrow(AtlasIds.PARTICLES);
 
             SpriteAtlasAccessor acc = (SpriteAtlasAccessor) atlas;
             int atlasW = acc.getWidth();

@@ -10,7 +10,6 @@ import java.lang.ref.WeakReference;
 import java.nio.ByteBuffer;
 import java.util.ArrayList;
 import java.util.List;
-import net.minecraft.client.renderer.texture.AbstractTexture;
 import net.minecraft.resources.Identifier;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -28,6 +27,10 @@ import com.mojang.blaze3d.platform.NativeImage;
  * the world clear. A page has no snapshot to capture: it is read live from its mirror,
  * and it belongs to the font rather than to a world. A snapshot follows its texture: it
  * survives while the texture is registered and goes when the texture does.
+ *
+ * <p>The cache holds a texture as an opaque object, so the textures here are plain
+ * objects: of no Minecraft version's kind, and therefore judged by the image they were
+ * registered with.
  */
 class DynamicTextureCacheTest {
 
@@ -69,7 +72,7 @@ class DynamicTextureCacheTest {
     @Test
     void clearKeepsTheSnapshotAndRegistrationOfALiveTexture() {
         Identifier id = Identifier.fromNamespaceAndPath("minecraft", "skins/live");
-        AbstractTexture texture = newTexture();
+        Object texture = newTexture();
         DynamicTextureCache.onRegisterTexture(id, texture, null);
         try (NativeImage image = new NativeImage(1, 1, true)) {
             assertTrue(DynamicTextureCache.captureFromUpload(texture, image));
@@ -92,7 +95,7 @@ class DynamicTextureCacheTest {
     @Test
     void clearDropsAClosedImageTextureEvenWhileTheManagerKeepsItRegistered() {
         Identifier id = Identifier.fromNamespaceAndPath("minecraft", "dynamic/closed-map");
-        AbstractTexture texture = newTexture();
+        Object texture = newTexture();
         NativeImage image = new NativeImage(1, 1, true);
         DynamicTextureCache.onRegisterTexture(id, texture, image);
         assertNotNull(DynamicTextureCache.get(id));
@@ -107,11 +110,11 @@ class DynamicTextureCacheTest {
     @Test
     void clearKeepsALiveImageTextureWhenAClosedTextureSharesItsId() {
         Identifier id = Identifier.fromNamespaceAndPath("minecraft", "dynamic/replaced-map");
-        AbstractTexture closed = newTexture();
+        Object closed = newTexture();
         NativeImage closedImage = new NativeImage(1, 1, true);
         DynamicTextureCache.onRegisterTexture(id, closed, closedImage);
         closedImage.close();
-        AbstractTexture live = newTexture();
+        Object live = newTexture();
         try (NativeImage liveImage = new NativeImage(1, 1, true)) {
             DynamicTextureCache.onRegisterTexture(id, live, liveImage);
             DynamicTextureCache.Pixels captured = DynamicTextureCache.get(id);
@@ -125,15 +128,15 @@ class DynamicTextureCacheTest {
     @Test
     void capacityPruningDropsClosedImageTexturesWithoutWaitingForCollection() {
         Identifier closedId = Identifier.fromNamespaceAndPath("minecraft", "dynamic/pruned-map");
-        AbstractTexture closed = newTexture();
+        Object closed = newTexture();
         NativeImage closedImage = new NativeImage(1, 1, true);
         DynamicTextureCache.onRegisterTexture(closedId, closed, closedImage);
         closedImage.close();
-        List<AbstractTexture> live = new ArrayList<>();
+        List<Object> live = new ArrayList<>();
         List<NativeImage> liveImages = new ArrayList<>();
         try {
             for (int i = 0; i < DynamicTextureCache.capacity(); i++) {
-                AbstractTexture texture = newTexture();
+                Object texture = newTexture();
                 live.add(texture);
                 Identifier id = Identifier.fromNamespaceAndPath("minecraft", "skins/closed-map-neighbour-" + i);
                 NativeImage image = new NativeImage(1, 1, true);
@@ -156,14 +159,14 @@ class DynamicTextureCacheTest {
     @Test
     void clearDropsTheSnapshotOfATextureTheGameReleased() throws InterruptedException {
         Identifier id = Identifier.fromNamespaceAndPath("minecraft", "skins/released");
-        AbstractTexture texture = newTexture();
+        Object texture = newTexture();
         DynamicTextureCache.onRegisterTexture(id, texture, null);
         try (NativeImage image = new NativeImage(1, 1, true)) {
             assertTrue(DynamicTextureCache.captureFromUpload(texture, image));
         }
         assertNotNull(DynamicTextureCache.get(id));
 
-        WeakReference<AbstractTexture> collected = new WeakReference<>(texture);
+        WeakReference<Object> collected = new WeakReference<>(texture);
         texture = null;
         for (int attempt = 0; attempt < 20 && collected.get() != null; attempt++) {
             System.gc();
@@ -193,11 +196,11 @@ class DynamicTextureCacheTest {
     @Test
     void capacityPruningNeverDropsTheSnapshotOfALiveTexture() {
         int count = DynamicTextureCache.capacity() + 8;
-        List<AbstractTexture> live = new ArrayList<>(count);
+        List<Object> live = new ArrayList<>(count);
         List<Identifier> ids = new ArrayList<>(count);
         for (int i = 0; i < count; i++) {
             Identifier id = Identifier.fromNamespaceAndPath("minecraft", "skins/crowd-" + i);
-            AbstractTexture texture = newTexture();
+            Object texture = newTexture();
             live.add(texture);
             ids.add(id);
             DynamicTextureCache.onRegisterTexture(id, texture, null);
@@ -212,7 +215,7 @@ class DynamicTextureCacheTest {
         assertEquals(count, live.size());
     }
 
-    private static AbstractTexture newTexture() {
-        return new AbstractTexture() {};
+    private static Object newTexture() {
+        return new Object();
     }
 }

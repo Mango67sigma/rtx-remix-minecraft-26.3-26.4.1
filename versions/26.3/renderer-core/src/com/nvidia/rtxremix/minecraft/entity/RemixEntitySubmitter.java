@@ -68,7 +68,6 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.model.geom.ModelPart;
 import net.minecraft.client.renderer.rendertype.RenderType;
 import net.minecraft.client.renderer.rendertype.RenderTypes;
-import net.minecraft.client.renderer.texture.AbstractTexture;
 import net.minecraft.client.renderer.texture.TextureAtlas;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 import net.minecraft.resources.Identifier;
@@ -161,9 +160,9 @@ public class RemixEntitySubmitter {
     /** {@code MapTextureManager.MapInstance} registers each map as {@code minecraft:map/<id>}. */
     private static final String MAP_TEXTURE_PREFIX = "map/";
     /**
-     * The largest block-entity atlas 26.3 still stitches. Beds became block models in
+     * The largest block-entity atlas Minecraft still stitches. Beds became block models in
      * 26.2 and their atlas is gone, so the chest sheet ({@code Sheets.CHEST_SHEET},
-     * which {@code AtlasManager} registers as a {@code TextureAtlas}) is what the first
+     * which {@code AtlasManager} stitches as a {@code TextureAtlas}) is what the first
      * chest in view would otherwise stall on. Chests draw through
      * {@code entityCutoutCull}, a cutout pipeline, so this is the key their layers use.
      */
@@ -2522,8 +2521,7 @@ public class RemixEntitySubmitter {
     /**
      * Creates the largest block-entity atlas during renderer warm-up instead of
      * stalling the first frame in which a chest becomes visible. The key names an
-     * atlas {@code AtlasManager} registers, so {@code TextureManager.getTexture} never
-     * registers a missing placeholder for it.
+     * atlas {@code AtlasManager} stitches, which is where {@link #stitchedAtlas} finds it.
      *
      * @return true only when a live material is cached for the atlas
      */
@@ -2566,15 +2564,31 @@ public class RemixEntitySubmitter {
                 || PARTICLE_ATLAS_ID.equals(textureId);
     }
 
+    /**
+     * The stitched atlas that draws into {@code textureId}, which is how a layer names
+     * it, or null when that texture is no atlas's. The atlas manager owns every atlas and
+     * offers no lookup by texture id. The texture manager is no substitute: since
+     * Minecraft 26.4 it holds the GPU texture an atlas registers, never the atlas.
+     */
+    private static TextureAtlas stitchedAtlas(Minecraft client, Identifier textureId) {
+        TextureAtlas[] found = new TextureAtlas[1];
+        client.getAtlasManager().forEach((definitionId, atlas) -> {
+            if (textureId.equals(atlas.location())) {
+                found[0] = atlas;
+            }
+        });
+        return found[0];
+    }
+
     /** Builds parallel LabPBR textures for runtime-stitched entity atlases. */
     private EntityTextureSet tryCreateAtlasTextureSet(Identifier textureId) {
         if (failedTextures.contains(textureId)) return null;
         try {
             var client = Minecraft.getInstance();
             if (client == null) return null;
-            AbstractTexture tex = client.getTextureManager().getTexture(textureId);
-            if (!(tex instanceof TextureAtlas atlas)) {
-                LOGGER.warn("Atlas texture {} is not a SpriteAtlasTexture", textureId);
+            TextureAtlas atlas = stitchedAtlas(client, textureId);
+            if (atlas == null) {
+                LOGGER.warn("Atlas texture {} belongs to no stitched atlas", textureId);
                 failedTextures.add(textureId);
                 return null;
             }

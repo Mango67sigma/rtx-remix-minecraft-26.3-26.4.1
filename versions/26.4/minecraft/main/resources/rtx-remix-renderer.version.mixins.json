@@ -4,6 +4,9 @@
     "package": "com.nvidia.rtxremix.minecraft.mixin",
     "compatibilityLevel": "JAVA_25",
     "client": [
+        "ExternalTextureProviderAccessor",
+        "FontTextureRegistrationMixin",
+        "NativeImageTextureWriteMixin",
         "RenderTypePipelineAccessor"
     ],
     "injectors": {
