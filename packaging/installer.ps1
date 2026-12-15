@@ -21,7 +21,7 @@
                 but brings the JVM args and Prism memory an earlier installer
                 wrote up to the current defaults.
       Repair    Reinstall packaged files for the currently-installed version.
-                Surfaced by the TUI when the package filename matches what's
+                Surfaced by the TUI when the packaged build is the one
                 already installed. Does not force native re-extraction.
       Uninstall Remove mod files. Optional deeper cleanup menu offers
                 the installer-managed Java / Prism portable / Prism
@@ -1616,6 +1616,57 @@ function Get-DistModJar {
     return $candidates[0].FullName
 }
 
+function Get-ModJarBuild {
+    <#
+      Fork: what a mod JAR's fabric.mod.json says the JAR is: Version, the
+      mod version its build wrote there (the release's version, the build
+      time and the commit), and Minecraft, the game version it depends on.
+      The installed file has the same name for every build, so this is what
+      tells an installed build from the packaged one. $null for a JAR that
+      does not say: one that cannot be read, or another loader's.
+    #>
+    param([string]$Path)
+    if (-not $Path -or -not (Test-Path -LiteralPath $Path -PathType Leaf)) { return $null }
+    try {
+        Add-Type -AssemblyName System.IO.Compression
+        Add-Type -AssemblyName System.IO.Compression.FileSystem
+        $archive = [IO.Compression.ZipFile]::OpenRead($Path)
+        try {
+            $entry = $archive.GetEntry('fabric.mod.json')
+            if ($null -eq $entry) { return $null }
+            $reader = [IO.StreamReader]::new($entry.Open(), [Text.UTF8Encoding]::new($false))
+            try { $text = $reader.ReadToEnd() } finally { $reader.Dispose() }
+        } finally {
+            $archive.Dispose()
+        }
+        $metadata = $text | ConvertFrom-Json -ErrorAction Stop
+    } catch {
+        Write-Trace "Could not read a mod version from ${Path}: $($_.Exception.Message)"
+        return $null
+    }
+    if ($metadata -isnot [pscustomobject]) { return $null }
+    # A placeholder the loader fills in when the game starts names no version.
+    $version = [string]$metadata.version
+    if ([string]::IsNullOrWhiteSpace($version) -or $version.Contains('${')) { return $null }
+    # The build writes the exact game version; the first version in a range
+    # another build may write is the lowest game it runs on.
+    $minecraft = $null
+    if ($metadata.PSObject.Properties['depends'] -and $metadata.depends -is [pscustomobject] -and
+        $metadata.depends.PSObject.Properties['minecraft']) {
+        $predicate = [string]@($metadata.depends.minecraft)[0]
+        if ($predicate -match '\d+(?:\.\d+)+') { $minecraft = $Matches[0] }
+    }
+    return [pscustomobject]@{ Version = $version.Trim(); Minecraft = $minecraft }
+}
+
+function Format-ModJarBuild {
+    # Fork: a build as the detected state shows it, such as
+    # "0.1.4-202611221200-1a2b3c4 for Minecraft 26.3".
+    param([pscustomobject]$Build)
+    if ($Build.Minecraft) { return "$($Build.Version) for Minecraft $($Build.Minecraft)" }
+    return $Build.Version
+}
+
 function Get-PrismLoader {
     param([string]$DataDir, [string]$InstanceName = $script:PRISM_INSTANCE_NAME)
     if (-not $DataDir) { return $null }
@@ -1864,8 +1915,12 @@ function Get-DetectedState {
       PrismLoader          : loader component declared by the managed Prism instance
       MsLoaderState        : catalog-keyed Microsoft version/profile readiness
       ModInstalled         : hashtable { Prism=<filename>, Microsoft=<filename> }
+      ModInstalledBuilds   : what each of those JARs says it is (Get-ModJarBuild),
+                             keyed like ModInstalled, for the ones that say
       ModLoaders           : loader inferred for each installed mod
       ModPackages          : packaged JAR names keyed by loader
+      ModPackageBuilds     : what each packaged component says it is, keyed
+                             by loader, for the ones that say
       Status               : 'install' | 'upgrade' | 'repair' | 'no-package'
                              | 'ambiguous-package'
                              (coarse summary of what the main menu should
@@ -1931,6 +1986,9 @@ function Get-DetectedState {
 
     $mods = @{}
     $modLoaders = @{}
+    # Fork: the installed name is the same for every build, so what each JAR
+    # says it is tells an older install from the packaged build.
+    $modBuilds = @{}
     $prismLegacyInstalled = $false
     if ($state.HasPrism -and $state.PrismDataDir) {
         $dir = Get-McDirForLauncher -Launcher 'Prism' -PrismDataDir $state.PrismDataDir
@@ -1941,6 +1999,8 @@ function Get-DetectedState {
                 $fromArtifact = Get-ModArtifactLoader -FileName $v
                 if ($fromArtifact) { $fromArtifact } else { 'Ambiguous' }
             }
+            $build = Get-InstalledModBuild -McDir $dir -JarName $v
+            if ($build) { $modBuilds['Prism'] = $build }
         }
         # Also detect mods installed under legacy instance names; prior
         # installer versions used different instance labels. Surface the
@@ -1972,6 +2032,8 @@ function Get-DetectedState {
         if ($installedProfiles.Count -eq 1) {
             $mods['Microsoft'] = $installedProfiles[0].Jar
             $modLoaders['Microsoft'] = $installedProfiles[0].Loader
+            $build = Get-InstalledModBuild -McDir $installedProfiles[0].McDir -JarName $installedProfiles[0].Jar
+            if ($build) { $modBuilds['Microsoft'] = $build }
         } elseif ($installedProfiles.Count -gt 1) {
             $mods['Microsoft'] = "(multiple: $(($installedProfiles.Jar | Sort-Object -Unique) -join ', '))"
             $modLoaders['Microsoft'] = 'Ambiguous'
@@ -1979,10 +2041,15 @@ function Get-DetectedState {
     }
 
     $packages = @{}
+    $packageBuilds = @{}
     foreach ($loader in Get-LoaderDisplayNames) {
         try {
             $p = Get-DistModJar -ModLoader $loader
-            if ($p) { $packages[$loader] = (Get-LoaderProvider -ModLoader $loader).InstalledJar }
+            if ($p) {
+                $packages[$loader] = (Get-LoaderProvider -ModLoader $loader).InstalledJar
+                $build = Get-ModJarBuild -Path $p
+                if ($build) { $packageBuilds[$loader] = $build }
+            }
         } catch {
             $packages[$loader] = '(ambiguous, see Install)'
         }
@@ -2004,11 +2071,50 @@ function Get-DetectedState {
         PrismLoader          = $prismLoader
         MsLoaderState        = $msLoaderState
         ModInstalled         = $mods
+        ModInstalledBuilds   = $modBuilds
         ModLoaders           = $modLoaders
         ModPackage           = $packageMod
         ModPackages          = $packages
+        ModPackageBuilds     = $packageBuilds
         PrismLegacyInstalled = $prismLegacyInstalled
     }
+}
+
+function Get-InstalledModBuild {
+    # Fork: what the one mod JAR that Get-InstalledModVersion names in $McDir
+    # says it is, or $null when it names several or the JAR does not say.
+    param([string]$McDir, [string]$JarName)
+    if (-not $JarName -or $JarName.StartsWith('(')) { return $null }
+    return Get-ModJarBuild -Path (Join-Path $McDir "mods\$JarName")
+}
+
+function Test-InstalledModIsPackaged {
+    <#
+      Fork: whether the mod a launcher holds is the build this download
+      carries. The versions the two JARs declare decide (Get-ModJarBuild):
+      the mod version, which names the build, and the Minecraft version it is
+      for. Where either JAR does not say, their file names decide, as they
+      did while the installed name carried the version.
+    #>
+    param([pscustomobject]$State, [string]$Launcher)
+    $loader = if ($State.PSObject.Properties['ModLoaders']) { $State.ModLoaders[$Launcher] } else { $null }
+    $installed = $null
+    $packaged = $null
+    if ($State.PSObject.Properties['ModInstalledBuilds'] -and $State.ModInstalledBuilds) {
+        $installed = $State.ModInstalledBuilds[$Launcher]
+    }
+    if ($loader -and $State.PSObject.Properties['ModPackageBuilds'] -and $State.ModPackageBuilds) {
+        $packaged = $State.ModPackageBuilds[$loader]
+    }
+    if ($installed -and $packaged) {
+        return $installed.Version -eq $packaged.Version -and $installed.Minecraft -eq $packaged.Minecraft
+    }
+    $expected = if ($loader -and $State.PSObject.Properties['ModPackages'] -and $State.ModPackages.ContainsKey($loader)) {
+        $State.ModPackages[$loader]
+    } else {
+        $State.ModPackage
+    }
+    return $State.ModInstalled[$Launcher] -eq $expected
 }
 
 function Get-InstallStatus {
@@ -2016,8 +2122,9 @@ function Get-InstallStatus {
       Coarse one-word status to drive the main menu's default action:
         'install'   : nothing installed anywhere
         'upgrade'   : installed somewhere, version differs from package
-        'repair'    : installed somewhere, version equals package (exact
-                      filename match incl. timestamp + git hash)
+        'repair'    : installed somewhere, version equals package (the
+                      same build for the same Minecraft version; see
+                      Test-InstalledModIsPackaged)
         'no-package': we can't tell because dist/components/ is empty
         'ambiguous-package': dist/components/ holds more than one component JAR
       When the user has BOTH launchers with different versions, 'upgrade'
@@ -2036,7 +2143,7 @@ function Get-InstallStatus {
             $loader = $State.ModLoaders[$launcher]
             if (-not $loader -or $loader -eq 'Ambiguous' -or -not $State.ModPackages.ContainsKey($loader)) {
                 $anyDiff = $true
-            } elseif ($State.ModInstalled[$launcher] -eq $State.ModPackages[$loader]) {
+            } elseif (Test-InstalledModIsPackaged -State $State -Launcher $launcher) {
                 $anyMatch = $true
             } else {
                 $anyDiff = $true
@@ -2137,10 +2244,14 @@ function Write-DetectedStateBlock {
         Write-Host "$(_fmtKey 'Loaders:')(no launcher to install into)"
     }
 
-    # Mod
+    # Mod. Fork: each JAR is shown with the build it says it is, because the
+    # installed name alone is the same for every build.
+    $packageBuilds = if ($State.PSObject.Properties['ModPackageBuilds'] -and $State.ModPackageBuilds) { $State.ModPackageBuilds } else { @{} }
+    $installedBuilds = if ($State.PSObject.Properties['ModInstalledBuilds'] -and $State.ModInstalledBuilds) { $State.ModInstalledBuilds } else { @{} }
     if ($State.PSObject.Properties['ModPackages']) {
         foreach ($loader in Get-LoaderDisplayNames) {
             $pkgShown = if ($State.ModPackages.ContainsKey($loader)) { $State.ModPackages[$loader] } else { "$($script:C_YELLOW)missing$($script:C_RESET)" }
+            if ($packageBuilds[$loader]) { $pkgShown += " ($(Format-ModJarBuild -Build $packageBuilds[$loader]))" }
             Write-Host "$(_fmtKey "$loader package:")$pkgShown"
         }
     } else {
@@ -2154,9 +2265,9 @@ function Write-DetectedStateBlock {
         foreach ($k in $State.ModInstalled.Keys) {
             $label = if ($first) { 'Mod installed:' } else { '' }
             $val = $State.ModInstalled[$k]
+            if ($installedBuilds[$k]) { $val += " ($(Format-ModJarBuild -Build $installedBuilds[$k]))" }
             $loader = if ($State.PSObject.Properties['ModLoaders']) { $State.ModLoaders[$k] } else { $null }
-            $expected = if ($loader -and $State.PSObject.Properties['ModPackages'] -and $State.ModPackages.ContainsKey($loader)) { $State.ModPackages[$loader] } else { $State.ModPackage }
-            $match = ($val -eq $expected)
+            $match = Test-InstalledModIsPackaged -State $State -Launcher $k
             $badge = if ($match) { "$($script:C_GREEN)[match]$($script:C_RESET)" } else { "$($script:C_YELLOW)[differs]$($script:C_RESET)" }
             $loaderLabel = if ($loader) { " [$loader]" } else { '' }
             Write-Host "$(_fmtKey $label)$k$loaderLabel : $val  $badge"
@@ -5366,9 +5477,13 @@ function Show-MainMenu {
         'repair'     { 'Repair' }
         default      { 'Install' }
     }
+    # Fork: the packaged file name is the same for every build, so the hint
+    # names the build the one packaged component says it is.
+    $packagedBuilds = @(if ($state.PSObject.Properties['ModPackageBuilds'] -and $state.ModPackageBuilds) { $state.ModPackageBuilds.Values })
+    $updateTo = if ($packagedBuilds.Count -eq 1) { Format-ModJarBuild -Build $packagedBuilds[0] } else { $state.ModPackage }
     $installHint = switch ($status) {
         'install'    { 'fresh install' }
-        'upgrade'    { "update to $($state.ModPackage)" }
+        'upgrade'    { "update to $updateTo" }
         'repair'     { 'reinstall the matching version' }
         'no-package' { 'no mod component in dist/components/' }
         'ambiguous-package' { 'more than one mod component in components\' }

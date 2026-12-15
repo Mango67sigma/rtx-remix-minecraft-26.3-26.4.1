@@ -209,8 +209,12 @@ Download the new installer bundle,
 `rtx-remix-renderer-mc26.3-<version>-installer.zip`, from
 <https://github.com/Mango67sigma/rtx-remix-minecraft-26.3/releases/latest>,
 extract it, and run `install.bat` again. It
-preselects Upgrade and replaces the mod and its supporting files in the
-launcher that already has them. Launcher, Fabric, and other options are
+preselects Upgrade when the installed mod is another build than the archive's,
+which it reads from inside the two JARs because the installed file keeps one
+name, and replaces the mod and its supporting files in the
+launcher that already has them. When the installed mod is already the
+archive's build, it preselects Repair, which reinstalls the same files.
+Launcher, Fabric, and other options are
 preserved. To install into the other launcher instead, choose Install.
 
 An install made by an earlier release moves to Minecraft 26.3 with it, even

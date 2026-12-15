@@ -126,10 +126,13 @@ The installer bundle's internal component JAR is not directly installable;
 use the installer when downloading that bundle. The instance needs Java 25,
 Fabric Loader 0.20.1 or newer, and Fabric API 0.165.0+26.3 or newer.
 
-1. Copy the mod's universal JAR, `rtx-remix-renderer-<version>-mc26.3-fabric.jar`,
-   from the release into the instance's `mods\` folder. It carries the x64
-   native runtime plus the runtime textures and unpacks them into the game
-   folder on first launch.
+1. Copy the mod's self-contained JAR,
+   `rtx-remix-renderer-<mod-version>-mc26.3-fabric.jar`, from the release into
+   the instance's `mods\` folder. `<mod-version>` is the release's version
+   alone, such as 0.1.4, without a build stamp, and the release lists one such
+   JAR for each Minecraft version it supports, so take the one named for the
+   instance's. It carries the x64 native runtime plus the runtime textures and
+   unpacks them into the game folder on first launch.
 2. Copy RTX Remix Materials, `RTX-Remix-Materials-<version>.zip`, into the
    instance's `resourcepacks\` folder without extracting it, start the game,
    and turn it on in Options, Resource Packs.
@@ -287,7 +290,7 @@ following:
 
 | What to include | Where to find it |
 |---|---|
-| The mod's build | The `RTX Remix Renderer v<version> initializing` line near the top of `latest.log`; the version ends in a build stamp, which identifies the exact build. The installer names the mod `rtx-remix-renderer-fabric.jar`, so the file name alone does not; a JAR installed by hand keeps the release's name, which carries the same stamp. |
+| The mod's build | The `RTX Remix Renderer v<version> initializing` line near the top of `latest.log`; the version ends in a build stamp, which identifies the exact build. The installer names the mod `rtx-remix-renderer-fabric.jar`, so the file name alone does not; a JAR installed by hand keeps the release's name, which gives only the mod version, Minecraft version and loader, so the `latest.log` line is the only way to identify the build. |
 | Which launcher you used | Prism or Microsoft. |
 | Your GPU and driver version | The NVIDIA app, or `nvidia-smi` in a Command Prompt. |
 | Whether a laptop display is driven by the built-in graphics chip | Windows Settings, Display, Graphics. |

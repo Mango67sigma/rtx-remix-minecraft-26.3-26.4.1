@@ -16,8 +16,15 @@ detected-state block identifies installed launchers and dependencies, missing
 profiles, and whether the installed mod matches the archive.
 
 The first item is chosen from what is already on disk. Nothing installed gives
-**Install**; an installed build whose file name differs from the packaged one
-gives **Upgrade**; an exact file-name match gives **Repair**. When the first
+**Install**; an installed mod that is another build than the packaged one
+gives **Upgrade**; the packaged build itself gives **Repair**. The installed
+file is `rtx-remix-renderer-fabric.jar` whatever its version, so the installer
+reads the build from inside each JAR, the installed one and the packaged
+component: the `version` in its `fabric.mod.json`, which holds the release's
+version, the build time, and the commit, and the Minecraft version it depends
+on. Both have to agree for Repair, and the detected-state block shows them
+beside the file names. A JAR that does not say, such as one another loader's
+installer left, is compared by file name instead. When the first
 item is Upgrade or Repair, a plain **Install** is offered below it. With the
 mod in only one launcher, Upgrade and Repair keep that launcher without asking;
 Install asks, so it is how to install into the other launcher. The exception
@@ -56,11 +63,21 @@ win64 and ARM64; this fork's declare and carry win64 alone, so this release
 supports Windows x64 only. On a computer whose architecture the catalog does
 not declare, an ARM64 one for this release, Install, Upgrade, and Repair stop
 before any step with `This release supports Windows x64 only.`, and nothing is
-downloaded, installed, or changed. Before changing the game directory, the
-installer combines the selected loader with the host architecture, validates
-the required runtime entries, and stages the resulting self-contained JAR
-through the same rollback path used by older bundles. Assembling it can take
-about a minute.
+downloaded, installed, or changed.
+
+Before it changes anything, the installer checks that the selected component
+and the host architecture's runtime files are in the archive. It assembles the
+self-contained JAR later, in the mod-files step, after the launcher, the
+loader, and Fabric API are set up: it combines the component with the host's
+runtime in a temporary folder, checks that the result holds the required
+runtime entries, and only then puts it in `mods\` through the same rollback
+path used by older bundles, so a JAR that fails to assemble never replaces the
+installed one. Assembling it can take about a minute. A failure in that step,
+such as a full drive, puts the launcher's `mmc-pack.json` or launcher
+profiles file back as it was before the run. What the earlier steps changed
+besides that stays, such as the instance's Java version, its JVM arguments,
+and a newer Fabric API in `mods\`, and running the installer again completes
+the install.
 
 The available choices come from the `multi-version/v1`
 `project-state.json`, staged beside the installer in a release bundle (or at

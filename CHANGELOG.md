@@ -69,9 +69,9 @@ runtime calls work is still to be checked in a launched game.
   previous frame doubled and upside down: Minecraft's own picture stays on
   screen until RTX Remix draws.
 - A resource reload no longer uploads atlas textures that nothing reads: a
-  second copy of each atlas and one set of textures per sprite are gone, which
-  stops video memory from growing with every reload. The runtime still keeps
-  some memory from destroyed textures; that needs a runtime fix.
+  second copy of the block atlas and one set of textures per block sprite are
+  gone, which stops video memory from growing with every reload. The runtime
+  still keeps some memory from destroyed textures; that needs a runtime fix.
 - An atlas colour texture whose name merely ends like a LabPBR sidecar, such
   as a `single` alias named `panel_n` that points at stone, is kept as a
   texture again. Only a sidecar with its own texture file is kept out of the
