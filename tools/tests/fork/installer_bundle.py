@@ -516,3 +516,83 @@ def names(folder: Path) -> list[str]:
 def resource_packs(*packs: str) -> str:
     """The resourcePacks line of an options.txt."""
     return "resourcePacks:" + json.dumps(list(packs), separators=(",", ":"))
+
+
+def downloads(output: str) -> list[str]:
+    """The addresses a run downloaded from, in order."""
+    return [line.removeprefix("Download: ") for line in output.splitlines() if line.startswith("Download: ")]
+
+
+def fabric_api_url(bundle: Bundle, minecraft: str) -> str:
+    """Where the installer downloads the Fabric API the catalog pins for `minecraft` from."""
+    version = bundle.fabric(minecraft)["api"]["version"]
+    return f"https://maven.fabricmc.net/net/fabricmc/fabric-api/fabric-api/{version}/fabric-api-{version}.jar"
+
+
+def installer_written_pack(minecraft: str, loader: str) -> dict[str, Any]:
+    """mmc-pack.json as the installer writes it, before Prism has loaded the instance: Minecraft and Fabric Loader,
+    and no LWJGL, which Prism adds itself at the version that Minecraft's metadata names."""
+    return {
+        "components": [
+            {"cachedName": "Minecraft", "important": True, "uid": "net.minecraft", "version": minecraft},
+            {"cachedName": "Fabric Loader", "uid": "net.fabricmc.fabric-loader", "version": loader},
+        ],
+        "formatVersion": 1,
+    }
+
+
+def prism_saved_pack(
+    minecraft: str, loader: str, lwjgl: str, extra: list[dict[str, Any]] | None = None
+) -> dict[str, Any]:
+    """mmc-pack.json as Prism writes it back after loading the instance: the components it resolved, with what it
+    cached about each, and the two it adds as dependencies and marks volatile, LWJGL and Intermediary Mappings, whose
+    versions follow Minecraft's. `extra` are components the player added."""
+    return {
+        "components": [
+            {
+                "cachedName": "LWJGL 3",
+                "cachedVersion": lwjgl,
+                "cachedVolatile": True,
+                "dependencyOnly": True,
+                "uid": "org.lwjgl3",
+                "version": lwjgl,
+            },
+            {
+                "cachedName": "Minecraft",
+                "cachedRequires": [{"suggests": lwjgl, "uid": "org.lwjgl3"}],
+                "cachedVersion": minecraft,
+                "important": True,
+                "uid": "net.minecraft",
+                "version": minecraft,
+            },
+            {
+                "cachedName": "Intermediary Mappings",
+                "cachedRequires": [{"equals": minecraft, "uid": "net.minecraft"}],
+                "cachedVersion": minecraft,
+                "cachedVolatile": True,
+                "dependencyOnly": True,
+                "uid": "net.fabricmc.intermediary",
+                "version": minecraft,
+            },
+            *(extra or []),
+            {
+                "cachedConflicts": [{"uid": "net.fabricmc.intermediary"}],
+                "cachedName": "Fabric Loader",
+                "cachedRequires": [{"uid": "net.fabricmc.intermediary"}],
+                "cachedVersion": loader,
+                "uid": "net.fabricmc.fabric-loader",
+                "version": loader,
+            },
+        ],
+        "formatVersion": 1,
+    }
+
+
+def read_pack(computer: Computer) -> dict[str, Any]:
+    """The mmc-pack.json of the RTX Remix Prism instance."""
+    return json.loads((computer.instance / "mmc-pack.json").read_text(encoding="utf-8-sig"))
+
+
+def write_pack(computer: Computer, pack: dict[str, Any]) -> None:
+    computer.instance.mkdir(parents=True, exist_ok=True)
+    (computer.instance / "mmc-pack.json").write_text(json.dumps(pack, indent=4) + "\n", encoding="utf-8")

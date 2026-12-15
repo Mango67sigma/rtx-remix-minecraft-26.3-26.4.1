@@ -71,9 +71,10 @@ if (-not $BuiltInResourcePack) {
     throw "Built-in resource pack '$BuiltInResourcePack' is not declared by project-state.json."
 }
 # builtinResourcePackListed false: the target's options.txt never lists the
-# loader's pack. 26.3 Fabric API keeps mod resources in a hidden pack above
-# vanilla and below the listed packs, and the game drops a listed `fabric`
-# entry with a warning, so the list is vanilla and then the user's packs.
+# loader's pack. Fabric API for Minecraft 26.3 and 26.4 keeps mod resources in
+# a hidden pack above vanilla and below the listed packs, and the game drops a
+# listed `fabric` entry with a warning, so the list is vanilla and then the
+# user's packs.
 $builtInPackListed = -not @($loaderDeclarations | Where-Object {
     [string]$_.Value.builtinResourcePack -ceq $BuiltInResourcePack -and
     $_.Value.PSObject.Properties['builtinResourcePackListed'] -and

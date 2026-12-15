@@ -8,6 +8,9 @@ REM   install.bat                                                          -> in
 REM   install.bat -Mode Install                                             -> forced mode, interactive
 REM   install.bat -Mode Install -Unattended -Launcher Prism -MinecraftVersion 26.3 -ModLoader Fabric
 REM                                                                         -> headless (CI), the mod only
+REM   install.bat -Mode Upgrade -Unattended -Launcher Prism -MinecraftVersion 26.4 -ModLoader Fabric -ArtPack Install
+REM                                                                         -> headless, for the bundle's other Minecraft
+REM                                                                           version: moves an install made for 26.3
 REM   install.bat -Mode Install -Unattended -Launcher Prism -MinecraftVersion 26.3 -ModLoader Fabric -ArtPack Install -World Install
 REM                                                                         -> headless, with the pack and the world
 REM   install.bat -Mode Export -Unattended -MinecraftVersion 26.3 -ModLoader Fabric -OutputPath out.zip

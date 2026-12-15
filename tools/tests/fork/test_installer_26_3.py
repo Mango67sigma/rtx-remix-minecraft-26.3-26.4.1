@@ -4,17 +4,18 @@
 """What packaging/installer.ps1 and packaging/migrate_resource_packs.ps1 do for the fork's Minecraft 26.3 release,
 through the checkout's own project-state.json, run under Windows PowerShell 5.1 as packaging/install.bat runs them.
 
-A 26.3 release bundle stages the whole catalog, which also declares NVIDIA's 1.21.1 targets, beside the thin Fabric
-component components/fabric/rtx-remix-renderer-<version>-mc26.3-fabric-thin.jar and the runtime of each architecture the
-catalog declares, x64 alone, under runtime/; the installer offers 26.3 alone and assembles the component with this
-host's runtime, and on an ARM64 host stops before it changes anything. The target's Java, data version,
-loader pins and installed names all come from the catalog. 26.3 lists no Fabric pack in options.txt (Fabric API keeps
-mod resources in a hidden pack above vanilla), so the catalog marks the pack unlisted, and the Materials pack goes just
-above vanilla. NVIDIA's own installer tests cover the 1.21.1 behaviour of the same code."""
+A bundle that a build of 26.3 alone stages holds the whole catalog, which also declares 26.4 and NVIDIA's 1.21.1
+targets, beside the thin Fabric component components/fabric/rtx-remix-renderer-<version>-mc26.3-fabric-thin.jar and the
+runtime of each architecture the catalog declares, x64 alone, under runtime/; the installer offers 26.3 alone and
+assembles the component with this host's runtime, and on an ARM64 host stops before it changes anything. The target's
+Java, data version, loader pins and installed names all come from the catalog. 26.3 lists no Fabric pack in options.txt
+(Fabric API keeps mod resources in a hidden pack above vanilla), so the catalog marks the pack unlisted, and the
+Materials pack goes just above vanilla. NVIDIA's own installer tests cover the 1.21.1 behaviour of the same code,
+test_installer_26_4.py the 26.4 target, and test_installer_versions.py the release's bundle, which carries both
+versions, and a move between them."""
 
 import json
 import os
-import re
 import shutil
 import subprocess
 import zipfile
@@ -425,33 +426,3 @@ def test_the_migration_lists_the_loader_pack_only_where_the_target_does(
 
     assert result.returncode == 0, result.stdout + result.stderr
     assert (game / "options.txt").read_bytes().decode() == resource_packs(*expected) + "\n"
-
-
-# An unattended command as install.bat's header, installer.ps1's help and INSTALLER_REFERENCE.md write it, after
-# PowerShell's backtick line continuations are joined.
-UNATTENDED_COMMAND = re.compile(r"(?:install\.bat|installer\.ps1)\s+-Mode\s+\w+[^\r\n]*?-Unattended[^\r\n]*")
-
-
-def documented_unattended_commands() -> list[str]:
-    commands = []
-    for document in (PACKAGING / "install.bat", INSTALLER, PACKAGING / "INSTALLER_REFERENCE.md"):
-        text = re.sub(r"`\r?\n\s*", " ", document.read_text(encoding="utf-8"))
-        commands += [match.group(0) for match in UNATTENDED_COMMAND.finditer(text)]
-    return commands
-
-
-def test_every_documented_unattended_command_names_26_3_and_fabric_and_real_flags():
-    commands = documented_unattended_commands()
-    parameters = set(re.findall(r"\[(?:string|switch)\]\$(\w+)", INSTALLER.read_text(encoding="utf-8")[:20000]))
-    parameters.add("Verbose")
-
-    # install.bat's header, installer.ps1's .EXAMPLE help, and INSTALLER_REFERENCE.md's headless section.
-    assert len(commands) >= 4 + 4 + 8, commands
-    for command in commands:
-        flags = re.findall(r"(?<![\w-])-([A-Z]\w*)", command)
-        assert set(flags) <= parameters, command
-        # An unattended run needs both, and this release carries 26.3 with Fabric alone.
-        assert "-MinecraftVersion 26.3" in command, command
-        assert "-ModLoader Fabric" in command, command
-        if "-Mode Uninstall" in command:
-            assert "-AcknowledgeDataLoss" in command, command

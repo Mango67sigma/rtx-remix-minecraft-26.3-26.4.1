@@ -40,8 +40,11 @@
 
 .PARAMETER MinecraftVersion
     A Minecraft version carried by this release. Interactive runs ask when
-    more than one packaged version is available. Required for every
-    -Unattended operation.
+    more than one packaged version is available, starting on the version an
+    install already has, or on the catalog's default version when there is
+    none. Naming another version than the installed one moves the install
+    to it once the mod is installed. Required for every -Unattended
+    operation.
 
 .PARAMETER Unattended
     Headless mode. No prompts; -MinecraftVersion and -ModLoader are required
@@ -123,6 +126,11 @@
     .\installer.ps1 -Mode Install -Unattended -Launcher Prism -MinecraftVersion 26.3 -ModLoader Fabric -ArtPack Install -World Install
     Headless install of the mod, the RTX Remix Materials pack, and the RTX
     Remix Showcase World.
+
+.EXAMPLE
+    .\installer.ps1 -Mode Upgrade -Unattended -Launcher Prism -MinecraftVersion 26.4 -ModLoader Fabric -ArtPack Install
+    Headless upgrade for Minecraft 26.4. An install made for 26.3 moves to
+    26.4, and an installed RTX Remix Materials pack is brought up to date.
 
 .EXAMPLE
     .\installer.ps1 -Mode Export -Unattended -MinecraftVersion 26.3 -ModLoader Fabric -OutputPath D:\artifacts\mc.zip
@@ -377,6 +385,11 @@ $script:PROJECT_STATE_PATH = $null
 $script:PROJECT_CATALOG = $null
 $script:DEFAULT_MINECRAFT_VERSION = $null
 $script:AVAILABLE_MINECRAFT_VERSIONS = @()
+# Fork: the Minecraft versions the catalog builds (its builtVersions; every
+# declared version when it has none, as NVIDIA's). They are the versions an
+# install of this release line can be on, so moving an install from one of
+# them to another keeps one install (Get-OtherBuiltVersions).
+$script:BUILT_MINECRAFT_VERSIONS = @()
 
 function Get-ProjectStatePath {
     # In a release bundle project-state.json is beside installer.ps1.  In a
@@ -562,8 +575,9 @@ function New-LoaderCatalog {
         $entry.InstalledJar = $installedJar
         $entry.BuiltInResourcePack = [string]$declaration.builtinResourcePack
         # Whether options.txt lists the loader's built-in pack at all. Absent
-        # means it does; 26.3 Fabric keeps mod resources in a hidden pack above
-        # vanilla instead, and drops a listed `fabric` entry.
+        # means it does; Fabric on Minecraft 26.3 and 26.4 keeps mod resources
+        # in a hidden pack above vanilla instead, and drops a listed `fabric`
+        # entry.
         $entry.BuiltInResourcePackListed = $true
         if ($declaration.PSObject.Properties['builtinResourcePackListed']) {
             if ($declaration.builtinResourcePackListed -isnot [bool]) {
@@ -607,7 +621,8 @@ function Set-MinecraftVersion {
         throw "Unknown Minecraft version '$VersionId'. Supported versions: $($script:AVAILABLE_MINECRAFT_VERSIONS -join '|')."
     }
     if ($script:AVAILABLE_MINECRAFT_VERSIONS -cnotcontains $VersionId) {
-        throw "Minecraft $VersionId is declared but this release has no staged components subtree for it."
+        # Fork: the message also names the versions the download does carry.
+        throw "Minecraft $VersionId is declared but this release has no staged components subtree for it. This download carries Minecraft $($script:AVAILABLE_MINECRAFT_VERSIONS -join ' and ')."
     }
     $selected = $script:PROJECT_CATALOG[$VersionId]
     $minecraft = $selected.State.minecraft
@@ -617,6 +632,34 @@ function Set-MinecraftVersion {
     $script:MANAGED_JDK_DIR = Join-Path $env:LOCALAPPDATA "RtxRemixMinecraft\jdk-$($minecraft.javaTarget)"
     $script:DEFAULT_LOADER_ID = $selected.DefaultLoaderId
     $script:LOADER_CATALOG = $selected.Loaders
+}
+
+function Get-OtherBuiltVersions {
+    # Fork: the Minecraft versions an install of this release line can be on
+    # apart from the selected one. What the installer put in a shared place
+    # for one of them, a Fabric API in the Microsoft launcher's mods folder or
+    # a launcher profile, gives way when the install moves to the selected
+    # version. A version the catalog only carries, as NVIDIA's 1.21.1, is not
+    # among them: this release cannot put its files back.
+    return @($script:BUILT_MINECRAFT_VERSIONS | Where-Object { $_ -cne $script:MC_VERSION })
+}
+
+function Test-MinecraftVersionNewer {
+    <#
+      Fork: whether Minecraft $Version is a newer game than Minecraft $Than.
+      The data versions the catalog declares decide, because they are what a
+      world's format follows; a version the catalog does not declare is
+      compared by its numbers.
+    #>
+    param([string]$Version, [string]$Than)
+    $declared = @($Version, $Than | ForEach-Object {
+        if ($script:PROJECT_CATALOG.Contains($_)) { [int]$script:PROJECT_CATALOG[$_].State.minecraft.dataVersion }
+    })
+    if ($declared.Count -eq 2) { return $declared[0] -gt $declared[1] }
+    $numbers = @($Version, $Than | ForEach-Object {
+        if ($_ -match '^\d+(?:\.\d+){1,3}') { [version]$Matches[0] }
+    })
+    return $numbers.Count -eq 2 -and $numbers[0] -gt $numbers[1]
 }
 
 function Select-MinecraftVersion {
@@ -637,8 +680,30 @@ function Select-MinecraftVersion {
             Value = $versionId
         }
     })
+    # Fork: an install that is already there says which version to keep. Each
+    # version's hint names its loader and where it is installed, and the
+    # cursor starts on the installed version when the installs agree on one
+    # this download carries. With nothing installed it starts on the catalog's
+    # default version: the release line's primary target, and the choice a
+    # later move leaves open, because an install can go on to a newer
+    # Minecraft but a world the newer one has saved does not come back.
+    $installed = @(Get-InstalledMinecraftVersions)
+    foreach ($item in $items) {
+        $loaders = $script:PROJECT_CATALOG[$item.Value].Loaders
+        if ($loaders.Count -eq 1) { $item.Hint = @($loaders.Values)[0].DisplayName }
+        $holding = @($installed | Where-Object { $_.Version -ceq $item.Value })
+        $withMod = @($holding | Where-Object HasMod | ForEach-Object Place)
+        if ($withMod.Count) {
+            $item.Hint += "; installed in $($withMod -join ' and ')"
+        } elseif ($holding.Count) {
+            $item.Hint += '; the RTX Remix Prism instance runs it'
+        }
+    }
+    $installedVersions = @($installed | ForEach-Object Version | Select-Object -Unique |
+        Where-Object { $script:AVAILABLE_MINECRAFT_VERSIONS -ccontains $_ })
+    $start = if ($installedVersions.Count -eq 1) { $installedVersions[0] } else { $script:DEFAULT_MINECRAFT_VERSION }
     $selected = Invoke-Menu -Title '  Which Minecraft version should this installation use?' `
-        -Items $items -Selected $script:DEFAULT_MINECRAFT_VERSION
+        -Items $items -Selected $start
     if (-not $selected) { throw 'Cancelled by user.' }
     Set-MinecraftVersion -VersionId $selected
     return $selected
@@ -711,6 +776,13 @@ function Initialize-LoaderCatalog {
     $script:PROJECT_CATALOG = $catalog
     $script:DEFAULT_MINECRAFT_VERSION = $defaultVersion
     $script:AVAILABLE_MINECRAFT_VERSIONS = @($available)
+    # Fork: the versions the catalog builds, every declared one without a
+    # builtVersions list.
+    $built = @($versionProperties | ForEach-Object { [string]$_.Name })
+    if ($manifest.PSObject.Properties['builtVersions']) {
+        $built = @($built | Where-Object { @($manifest.builtVersions) -ccontains $_ })
+    }
+    $script:BUILT_MINECRAFT_VERSIONS = $built
     if ($PreferredMinecraftVersion) {
         Set-MinecraftVersion -VersionId $PreferredMinecraftVersion
     } elseif ($available.Count -eq 1) {
@@ -1608,10 +1680,21 @@ function Get-DistModJar {
     # while the manifest drives which directory is selected.
     $candidates = @(Get-ChildItem -LiteralPath $path -Filter 'rtx-remix-renderer-*.jar' |
         Where-Object { $_.Name -notmatch '-(sources|dev|javadoc)\.jar$' })
+    # Fork: a download for several Minecraft versions keeps their components
+    # in this one folder, each named for its version (-mc<version>-). A JAR
+    # named for another version whose components are here is that version's.
+    $sharing = @($script:PROJECT_CATALOG.Values | Where-Object {
+        $_.Id -cne $script:MC_VERSION -and $_.Loaders.Contains($provider.Id) -and
+            $_.Loaders[$provider.Id].ArtifactDirectory -eq $provider.ArtifactDirectory
+    } | ForEach-Object Id)
+    foreach ($versionId in $sharing) {
+        $candidates = @($candidates | Where-Object { $_.Name -notlike "*-mc$versionId-*" })
+    }
     if ($candidates.Count -eq 0) { return $null }
     if ($candidates.Count -gt 1) {
         $names = ($candidates | Select-Object -ExpandProperty Name) -join ', '
-        throw "More than one mod JAR is in ${path}: $names. A download carries exactly one $ModLoader JAR. Extract the download into an empty folder and run the installer again."
+        $carries = if ($sharing.Count) { "one $ModLoader JAR for Minecraft $($script:MC_VERSION)" } else { "exactly one $ModLoader JAR" }
+        throw "More than one mod JAR is in ${path}: $names. A download carries $carries. Extract the download into an empty folder and run the installer again."
     }
     return $candidates[0].FullName
 }
@@ -1665,6 +1748,63 @@ function Format-ModJarBuild {
     param([pscustomobject]$Build)
     if ($Build.Minecraft) { return "$($Build.Version) for Minecraft $($Build.Minecraft)" }
     return $Build.Version
+}
+
+function Get-GameFolderMinecraftVersion {
+    <#
+      Fork: the Minecraft version of the RTX Remix install in the game folder
+      $McDir, or $null when the folder holds none or nothing says. A Prism
+      instance names the Minecraft it starts in the mmc-pack.json beside its
+      game folder, with or without the mod in it. Otherwise the mod JAR in
+      mods\ says which game it is for (Get-ModJarBuild). Neither needs a
+      selected version, so the version question can propose the installed one.
+    #>
+    param([string]$McDir, [ValidateSet('Prism', 'Microsoft')] [string]$Launcher)
+    if ($Launcher -eq 'Prism') {
+        $pack = Join-Path (Split-Path -Parent $McDir) 'mmc-pack.json'
+        if (Test-Path -LiteralPath $pack -PathType Leaf) {
+            try {
+                $json = [IO.File]::ReadAllText($pack, [Text.UTF8Encoding]::new($false)) | ConvertFrom-Json -ErrorAction Stop
+                $version = @($json.components | Where-Object { $_.uid -eq 'net.minecraft' } |
+                    ForEach-Object { [string]$_.version })[0]
+                if ($version) { return $version }
+            } catch {
+                Write-Trace "Could not read the Minecraft version from ${pack}: $($_.Exception.Message)"
+            }
+        }
+    }
+    $versions = @(Get-ChildItem -LiteralPath (Join-Path $McDir 'mods') -File -Filter 'rtx-remix-renderer-*.jar' -ErrorAction SilentlyContinue |
+        ForEach-Object { Get-ModJarBuild -Path $_.FullName } |
+        Where-Object { $_ -and $_.Minecraft } | ForEach-Object Minecraft | Select-Object -Unique)
+    if ($versions.Count -eq 1) { return $versions[0] }
+    return $null
+}
+
+function Get-InstalledMinecraftVersions {
+    <#
+      Fork: where RTX Remix is installed and for which Minecraft version, read
+      before a version is selected: one entry for each launcher whose game
+      folder says (Get-GameFolderMinecraftVersion), with Version, the Place
+      as a sentence names it, and HasMod, whether the mod JAR is there or
+      only the Prism instance.
+    #>
+    $found = @()
+    $state = Get-LauncherState
+    if ($state.HasPrism -and $state.PrismDataDir) {
+        $mcDir = Get-McDirForLauncher -Launcher Prism -PrismDataDir $state.PrismDataDir
+        $version = Get-GameFolderMinecraftVersion -McDir $mcDir -Launcher Prism
+        if ($version) {
+            $hasMod = @(Get-ChildItem -LiteralPath (Join-Path $mcDir 'mods') -File -Filter 'rtx-remix-renderer-*.jar' -ErrorAction SilentlyContinue).Count -gt 0
+            $found += [pscustomobject]@{ Version = $version; Place = 'Prism'; HasMod = $hasMod }
+        }
+    }
+    if ($state.HasMs) {
+        $version = Get-GameFolderMinecraftVersion -McDir (Get-McDirForLauncher -Launcher Microsoft) -Launcher Microsoft
+        if ($version) {
+            $found += [pscustomobject]@{ Version = $version; Place = 'the Microsoft launcher'; HasMod = $true }
+        }
+    }
+    return $found
 }
 
 function Get-PrismLoader {
@@ -2022,7 +2162,19 @@ function Get-DetectedState {
     }
     if ($state.HasMs) {
         $installedProfiles = @()
-        foreach ($loader in @(Get-MicrosoftLoaders | Where-Object { Test-LoaderName $_ })) {
+        $msLoaders = @(Get-MicrosoftLoaders | Where-Object { Test-LoaderName $_ })
+        # Fork: the selected version has no profile yet where the install was
+        # made for another Minecraft version this catalog builds. Its mod is
+        # in the game folder the selected version takes over, so its loader
+        # counts as installed too, and the menu offers to move that install.
+        foreach ($provider in $script:LOADER_CATALOG.Values) {
+            if ($msLoaders -contains $provider.DisplayName) { continue }
+            $dir = Get-McDirForLauncher -Launcher Microsoft -ModLoader $provider.DisplayName
+            if ((Get-OtherBuiltVersions) -ccontains (Get-GameFolderMinecraftVersion -McDir $dir -Launcher Microsoft)) {
+                $msLoaders += $provider.DisplayName
+            }
+        }
+        foreach ($loader in $msLoaders) {
             $dir = Get-McDirForLauncher -Launcher Microsoft -ModLoader $loader
             $v = Get-InstalledModVersion -McDir $dir -ModLoader $loader
             if ($v) {
@@ -2182,6 +2334,13 @@ function Write-DetectedStateBlock {
     # for the key's slot). Used when a multi-value row (e.g. two launchers)
     # wraps onto its own lines.
     $CONT = '  ' + (' ' * $KEY_COL)
+
+    # Fork: the Minecraft version chosen a menu ago, which everything below is
+    # read for, when the download carries more than one.
+    if (@($script:AVAILABLE_MINECRAFT_VERSIONS).Count -gt 1) {
+        $others = @($script:AVAILABLE_MINECRAFT_VERSIONS | Where-Object { $_ -cne $script:MC_VERSION })
+        Write-Host "$(_fmtKey 'Minecraft:')$($script:MC_VERSION) (this download also carries $($others -join ', '))"
+    }
 
     # System
     Write-Host "$(_fmtKey 'System:')$($State.HostArch) (Windows)"
@@ -2573,7 +2732,7 @@ function Select-ModLoader {
             return $installed
         }
     }
-    # A target with one loader, such as 26.3 with Fabric alone, has nothing to ask.
+    # A target with one loader, such as 26.3 or 26.4 with Fabric alone, has nothing to ask.
     if ($script:LOADER_CATALOG.Count -eq 1) { return @($script:LOADER_CATALOG.Values)[0].DisplayName }
     $items = @(foreach ($provider in $script:LOADER_CATALOG.Values) {
         $hint = "$($provider.DisplayName) $($provider.LoaderVersion)"
@@ -3569,6 +3728,7 @@ function Initialize-MicrosoftLauncher {
     if ($provider.MicrosoftKind -eq 'Installer') {
         Initialize-MicrosoftLoaderInstaller -JavaExe $JavaExe -ModLoader $provider.DisplayName
         Ensure-MsLoaderProfile -ModLoader $provider.DisplayName
+        Move-MsProfilesOfOtherVersions -SelectedModLoader $provider.DisplayName
         Remove-OtherManagedMsProfiles -SelectedModLoader $provider.DisplayName
         Write-Info "Configuring Minecraft $($script:MC_VERSION) launcher JVM defaults on the $($provider.DisplayName) profile..."
         Sync-JvmArgs -For Microsoft -ModLoader $provider.DisplayName -Unattended:$Unattended
@@ -3624,6 +3784,7 @@ function Initialize-MicrosoftLauncher {
         }
     }
     Set-MsLauncherProfileName
+    Move-MsProfilesOfOtherVersions -SelectedModLoader $provider.DisplayName
     Remove-OtherManagedMsProfiles -SelectedModLoader $provider.DisplayName
     Write-Info "Configuring Minecraft $($script:MC_VERSION) launcher JVM defaults on the Fabric profile..."
     Sync-JvmArgs -For Microsoft -ModLoader $provider.DisplayName -Unattended:$Unattended
@@ -3749,6 +3910,76 @@ function Remove-OtherManagedMsProfiles {
     if ($removed.Count -eq 0) { return }
     Write-FileAtomic -Path $lp -Content ($json | ConvertTo-Json -Depth 32) -Backup
     Write-Info "Removed the superseded managed Microsoft launcher profile: $($removed -join ', ')"
+}
+
+function Get-MsProfileEntryGameDir {
+    # Fork: the game folder a launcher profile runs from: its gameDir, or the
+    # launcher's own .minecraft.
+    param([pscustomobject]$Entry)
+    if ($Entry -and $Entry.PSObject.Properties['gameDir'] -and -not [string]::IsNullOrWhiteSpace($Entry.gameDir)) {
+        try {
+            return [IO.Path]::GetFullPath([Environment]::ExpandEnvironmentVariables([string]$Entry.gameDir))
+        } catch {
+            Write-Trace "Unreadable gameDir '$($Entry.gameDir)': $($_.Exception.Message)"
+        }
+    }
+    return Join-Path $env:APPDATA '.minecraft'
+}
+
+function Move-MsProfilesOfOtherVersions {
+    <#
+      Fork: a move between two Minecraft versions this catalog builds keeps
+      one Microsoft launcher profile. The loader's installer has registered
+      the selected version's profile beside the one the install had, which
+      would now start the other game over the selected version's mod. That
+      older profile hands the settings the new one lacks over to it, such as
+      its JVM arguments, and is removed. Only a profile the installer manages
+      goes: one under the loader's key or version id of another built
+      version, named as the installer names it, that runs from the same game
+      folder. A profile the player renamed, or one with a game folder of its
+      own, is theirs and stays.
+    #>
+    param([Parameter(Mandatory)] [string]$SelectedModLoader)
+    $selectedProvider = Get-LoaderProvider -ModLoader $SelectedModLoader
+    $others = @(Get-OtherBuiltVersions | ForEach-Object { $script:PROJECT_CATALOG[$_].Loaders[$selectedProvider.Id] } |
+        Where-Object { $_ })
+    if ($others.Count -eq 0) { return }
+    $lp = Get-MsLauncherProfilesPath
+    if (-not (Test-Path -LiteralPath $lp -PathType Leaf)) { return }
+    try {
+        $json = [IO.File]::ReadAllText($lp, [Text.UTF8Encoding]::new($false)) | ConvertFrom-Json -ErrorAction Stop
+    } catch {
+        Write-Warn "Could not parse launcher_profiles.json while moving the launcher profile: $($_.Exception.Message)"
+        return
+    }
+    if (-not $json.PSObject.Properties['profiles'] -or -not $json.profiles) { return }
+    $key = Get-MsProfileKey -ModLoader $selectedProvider.DisplayName -Profiles $json.profiles
+    $current = $json.profiles.PSObject.Properties[$key]
+    if (-not $current) { return }
+    $gameDir = Get-MsProfileEntryGameDir -Entry $current.Value
+    $managedNames = @($selectedProvider.MicrosoftProfileName, 'NVIDIA RTX Remix', 'RTX Remix')
+    $removed = @()
+    foreach ($property in @($json.profiles.PSObject.Properties)) {
+        $entry = $property.Value
+        if ($property.Name -eq $key -or -not $entry) { continue }
+        $name = if ($entry.PSObject.Properties['name']) { [string]$entry.name } else { '' }
+        $launches = if ($entry.PSObject.Properties['lastVersionId']) { [string]$entry.lastVersionId } else { '' }
+        $ofOtherVersion = @($others | Where-Object {
+            $property.Name -eq $_.MicrosoftProfileKey -or $launches -eq $_.VersionId
+        }).Count -gt 0
+        if (-not $ofOtherVersion -or $name -notin $managedNames -or
+            (Get-MsProfileEntryGameDir -Entry $entry) -ne $gameDir) { continue }
+        foreach ($setting in $entry.PSObject.Properties) {
+            if ($setting.Name -in @('lastVersionId', 'created', 'lastUsed') -or
+                $current.Value.PSObject.Properties[$setting.Name]) { continue }
+            $current.Value | Add-Member -NotePropertyName $setting.Name -NotePropertyValue $setting.Value
+        }
+        [void]$json.profiles.PSObject.Properties.Remove($property.Name)
+        $removed += $property.Name
+    }
+    if ($removed.Count -eq 0) { return }
+    Write-FileAtomic -Path $lp -Content ($json | ConvertTo-Json -Depth 32) -Backup
+    Write-Info "Moved the Microsoft launcher profile to Minecraft $($script:MC_VERSION): '$key' takes over from $($removed -join ', ')."
 }
 
 function Set-MsLauncherProfileName {
@@ -4030,6 +4261,15 @@ function Install-ModFiles {
     Write-Info "Installed $($provider.InstalledJar)"
 }
 
+function Get-FabricApiPinsOfOtherVersions {
+    # Fork: the file names of the Fabric API this catalog pins for the other
+    # Minecraft versions it builds, which an install for one of them put in
+    # mods\.
+    return @(Get-OtherBuiltVersions | ForEach-Object { $script:PROJECT_CATALOG[$_].Loaders.Values } |
+        Where-Object { $_.Companion -and $_.Companion.Kind -eq 'FabricApi' } |
+        ForEach-Object { "fabric-api-$($_.Companion.Version).jar" } | Select-Object -Unique)
+}
+
 function Install-FabricApi {
     <#
       For Prism (isolated instance): prune older fabric-api-*.jar whether or
@@ -4038,6 +4278,12 @@ function Install-FabricApi {
       warnings aren't worth ignoring. For Microsoft launcher (shared
       .minecraft/mods): install ours alongside; DO NOT prune others, since
       other Fabric profiles on the same shared dir would break.
+      Fork: the exception there is the Fabric API this catalog pins for its
+      other built Minecraft versions. An install that moved from one of them
+      left it, and it declares that it needs that other Minecraft, so the
+      selected game must not find it beside its own. No other profile loses
+      it: none can use that folder for another Minecraft while this version's
+      mod is in it.
     #>
     param([string]$McDir, [ValidateSet('Prism','Microsoft')] [string]$Launcher)
     $provider = @($script:LOADER_CATALOG.Values | Where-Object { $_.Companion -and $_.Companion.Kind -eq 'FabricApi' })
@@ -4055,6 +4301,12 @@ function Install-FabricApi {
     if ($Launcher -eq 'Prism') {
         $staleJars = @(Get-ChildItem -LiteralPath (Join-Path $McDir 'mods') -Filter 'fabric-api-*.jar' -ErrorAction SilentlyContinue |
             Where-Object { $_.Name -ne $desired })
+    } else {
+        # Fork: in the shared folder, only what the catalog pins for its
+        # other built Minecraft versions.
+        $otherPins = @(Get-FabricApiPinsOfOtherVersions | Where-Object { $_ -ne $desired })
+        $staleJars = @(Get-ChildItem -LiteralPath (Join-Path $McDir 'mods') -Filter 'fabric-api-*.jar' -ErrorAction SilentlyContinue |
+            Where-Object { $_.Name -in $otherPins })
     }
 
     if (Test-Path -LiteralPath $target) {
@@ -4141,6 +4393,53 @@ function Get-InstalledArtPacks {
     param([string]$McDir)
     return @(Get-ChildItem -LiteralPath (Join-Path $McDir 'resourcepacks') -File -ErrorAction SilentlyContinue |
         Where-Object { $_.Name -match $script:ART_PACK_PATTERN })
+}
+
+function Get-ArtPackFormatProblem {
+    <#
+      Fork: why the selected Minecraft would turn the Materials pack at $Path
+      off, as the end of a sentence about it, or $null when it accepts the
+      pack or nothing says. A pack declares the resource pack formats it
+      supports in its pack.mcmeta, and the game drops from options.txt a pack
+      whose formats leave its own out. One Materials zip serves every
+      Minecraft version of a release by declaring their range, min_format to
+      max_format; a zip made for one version alone declares that one. The
+      game's own format is the catalog's minecraft.resourcePackFormat, which
+      a target need not declare.
+    #>
+    param([string]$Path)
+    $minecraft = $script:PROJECT_CATALOG[$script:MC_VERSION].State.minecraft
+    if (-not $minecraft.PSObject.Properties['resourcePackFormat'] -or $minecraft.resourcePackFormat -isnot [int]) { return $null }
+    $format = $minecraft.resourcePackFormat
+    try {
+        Add-Type -AssemblyName System.IO.Compression
+        Add-Type -AssemblyName System.IO.Compression.FileSystem
+        $archive = [IO.Compression.ZipFile]::OpenRead($Path)
+        try {
+            $entry = $archive.GetEntry('pack.mcmeta')
+            if ($null -eq $entry) { return $null }
+            $reader = [IO.StreamReader]::new($entry.Open(), [Text.UTF8Encoding]::new($false))
+            try { $text = $reader.ReadToEnd() } finally { $reader.Dispose() }
+        } finally {
+            $archive.Dispose()
+        }
+        $pack = ($text | ConvertFrom-Json -ErrorAction Stop).pack
+    } catch {
+        Write-Trace "Could not read the formats $Path declares: $($_.Exception.Message)"
+        return $null
+    }
+    if ($pack -isnot [pscustomobject]) { return $null }
+    # A format is a number, or a major and a minor number of which the major
+    # decides here. Before min_format and max_format a pack declared one
+    # pack_format.
+    $bounds = @(foreach ($key in 'min_format', 'max_format') {
+        $declared = if ($pack.PSObject.Properties[$key]) { $pack.$key } elseif ($pack.PSObject.Properties['pack_format']) { $pack.pack_format }
+        $major = @($declared)[0]
+        if ($major -is [int] -or $major -is [long]) { [int]$major }
+    })
+    if ($bounds.Count -ne 2 -or ($format -ge $bounds[0] -and $format -le $bounds[1])) { return $null }
+    $declares = if ($bounds[0] -eq $bounds[1]) { "resource pack format $($bounds[0])" } else { "resource pack formats $($bounds[0]) to $($bounds[1])" }
+    return "declares $declares, and Minecraft $($script:MC_VERSION) has $format"
 }
 
 function Set-ArtPackOption {
@@ -4230,7 +4529,9 @@ function Install-ArtPack {
                    off as it was
         Missing    the download carries no pack
         Failed     the pack could not be copied, or an older one removed,
-                   as while the game holds it
+                   as while the game holds it; or the pack declares formats
+                   that leave the selected Minecraft out
+                   (Get-ArtPackFormatProblem)
     #>
     param([string]$McDir, [string]$BuiltInResourcePack)
     if (-not $BuiltInResourcePack) {
@@ -4242,6 +4543,14 @@ function Install-ArtPack {
         return 'Missing'
     }
     $name = Split-Path $packaged -Leaf
+    # Fork: a pack whose declared formats leave the selected Minecraft out is
+    # one the game drops from options.txt at its next start, so installing it
+    # would only seem to work.
+    $problem = Get-ArtPackFormatProblem -Path $packaged
+    if ($problem) {
+        Write-Warn "$name in this download $problem, so the game would turn it off. It was not installed: this download's pack is not made for Minecraft $($script:MC_VERSION)."
+        return 'Failed'
+    }
     $installed = @(Get-InstalledArtPacks -McDir $McDir)
     $enable = $installed.Count -eq 0
     $dir = Join-Path $McDir 'resourcepacks'
@@ -4292,6 +4601,63 @@ function Get-DistWorld {
     return $null
 }
 
+function Get-WorldDataVersion {
+    <#
+      Fork: the data version of the Minecraft that last saved the world in
+      $WorldDir, or 0 when the folder holds no level.dat or it cannot be
+      read. A newer Minecraft than the one that saved a world upgrades it; an
+      older one cannot safely open it. level.dat is gzip-compressed NBT, and
+      the version is the int tag DataVersion of its Data. A level.dat that
+      Minecraft 1.21 or older wrote holds a second one, the player's, which
+      a later save can carry over as it was, so the highest DataVersion in
+      the file is the level's, and it is found without walking the NBT.
+    #>
+    param([string]$WorldDir)
+    $levelDat = Join-Path $WorldDir 'level.dat'
+    if (-not (Test-Path -LiteralPath $levelDat -PathType Leaf)) { return 0 }
+    try {
+        $file = [IO.File]::Open($levelDat, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::ReadWrite)
+        try {
+            $gzip = [IO.Compression.GZipStream]::new($file, [IO.Compression.CompressionMode]::Decompress)
+            $unpacked = [IO.MemoryStream]::new()
+            $gzip.CopyTo($unpacked)
+            $bytes = $unpacked.ToArray()
+        } finally {
+            $file.Dispose()
+        }
+    } catch {
+        Write-Trace "Could not read ${levelDat}: $($_.Exception.Message)"
+        return 0
+    }
+    # The tag's header is its type, 3 for an int, and its name with a
+    # two-byte length; its four bytes follow, big-endian. Latin-1 maps every
+    # byte to one character, so a string search finds the header.
+    $latin1 = [Text.Encoding]::GetEncoding(28591)
+    $header = [byte[]](@(3, 0, 11) + [Text.Encoding]::ASCII.GetBytes('DataVersion'))
+    $text = $latin1.GetString($bytes)
+    $tag = $latin1.GetString($header)
+    $version = 0
+    for ($at = $text.IndexOf($tag, [StringComparison]::Ordinal); $at -ge 0;
+        $at = $text.IndexOf($tag, $at + 1, [StringComparison]::Ordinal)) {
+        $value = $at + $header.Length
+        if ($value + 4 -gt $bytes.Length) { break }
+        $found = ([int]$bytes[$value] -shl 24) -bor ([int]$bytes[$value + 1] -shl 16) -bor
+            ([int]$bytes[$value + 2] -shl 8) -bor [int]$bytes[$value + 3]
+        if ($found -gt $version) { $version = $found }
+    }
+    return $version
+}
+
+function Get-WorldsFromNewerMinecraft {
+    # Fork: the worlds in the game folder $McDir that a newer Minecraft than
+    # the selected one last saved, which the selected one cannot safely open:
+    # the Name and the DataVersion (Get-WorldDataVersion) of each, by name.
+    param([string]$McDir)
+    return @(Get-ChildItem -LiteralPath (Join-Path $McDir 'saves') -Directory -ErrorAction SilentlyContinue |
+        ForEach-Object { [pscustomobject]@{ Name = $_.Name; DataVersion = Get-WorldDataVersion -WorldDir $_.FullName } } |
+        Where-Object { $_.DataVersion -gt $script:MC_DATA_VERSION } | Sort-Object Name)
+}
+
 function Install-ShowcaseWorld {
     <#
       Unpacks the RTX Remix Showcase World the download carries into saves\.
@@ -4318,6 +4684,12 @@ function Install-ShowcaseWorld {
     $saves = Join-Path $McDir 'saves'
     $target = Join-Path $saves $script:WORLD_FOLDER_NAME
     if (Test-Path -LiteralPath $target) {
+        # Fork: a copy a newer Minecraft has saved is kept like any other,
+        # and the selected one cannot safely open it, so say so.
+        if ((Get-WorldDataVersion -WorldDir $target) -gt $script:MC_DATA_VERSION) {
+            Write-Warn "Kept the $($script:WORLD_FOLDER_NAME) world already in ${saves}, which a newer Minecraft has saved: Minecraft $($script:MC_VERSION) cannot safely open it. For a copy it can open, rename that folder and run the installer again with the world ticked."
+            return 'Kept'
+        }
         Write-Info "Kept the $($script:WORLD_FOLDER_NAME) world already in ${saves}. For a fresh copy, rename or delete that folder and run the installer again."
         return 'Kept'
     }
@@ -4641,6 +5013,68 @@ function Install-DevServer {
     }
 }
 
+function Format-WorldNames {
+    # Fork: world names for a message: the first five, quoted, and how many
+    # more there are.
+    param([string[]]$Names)
+    $shown = @($Names | Select-Object -First 5 | ForEach-Object { "'$_'" }) -join ', '
+    if ($Names.Count -gt 5) { $shown += ", and $($Names.Count - 5) more" }
+    return $shown
+}
+
+function Confirm-MinecraftVersionMove {
+    <#
+      Fork: says what installing the mod for the selected Minecraft version
+      means for the game folder $McDir, before anything in it changes.
+
+      An install already there may be for another Minecraft version
+      (Get-GameFolderMinecraftVersion); this run then moves it. A move to a
+      newer Minecraft says that the game upgrades each world when it first
+      opens it and that the older game cannot safely open it afterwards. A
+      move back to an older Minecraft warns that the worlds a newer one has
+      saved do not open safely in it, names them, and asks first; an
+      unattended run was told the version and goes on. A move back with no
+      such world has nothing to lose and does not ask. A new install into a
+      folder that already holds such worlds, as the Microsoft launcher's own
+      can, only names them. The installer changes no world either way.
+      Throws 'Cancelled by user.' when the player declines.
+    #>
+    param([string]$McDir, [ValidateSet('Prism', 'Microsoft')] [string]$Launcher, [switch]$Unattended)
+    $selected = $script:MC_VERSION
+    $installed = Get-GameFolderMinecraftVersion -McDir $McDir -Launcher $Launcher
+    if ($installed -ceq $selected) { return }
+    if ($installed -and -not (Test-MinecraftVersionNewer -Version $installed -Than $selected)) {
+        Write-Info "Moving this install from Minecraft $installed to Minecraft $selected. Minecraft $selected upgrades each world when it first opens it, and Minecraft $installed cannot safely open a world after that. The installer changes no world."
+        return
+    }
+    $saves = Join-Path $McDir 'saves'
+    $newerWorlds = @(Get-WorldsFromNewerMinecraft -McDir $McDir)
+    $newer = @($newerWorlds | ForEach-Object Name)
+    if (-not $installed) {
+        if ($newer.Count -gt 0) {
+            Write-Warn "Minecraft $selected cannot safely open a world that a newer Minecraft has saved, and $saves holds $($newer.Count): $(Format-WorldNames -Names $newer). They stay as they are, for the Minecraft that saved them."
+            # The oldest Minecraft this download carries that opens them all.
+            $newest = ($newerWorlds | Measure-Object -Property DataVersion -Maximum).Maximum
+            $opens = @($script:AVAILABLE_MINECRAFT_VERSIONS |
+                Where-Object { [int]$script:PROJECT_CATALOG[$_].State.minecraft.dataVersion -ge $newest } |
+                Sort-Object { [int]$script:PROJECT_CATALOG[$_].State.minecraft.dataVersion })
+            if ($opens.Count -gt 0) {
+                Write-Warn "This download also carries Minecraft $($opens[0]), which opens them: to play them with RTX Remix, run the installer again and choose it."
+            }
+        }
+        return
+    }
+    Write-Warn "Moving this install from Minecraft $installed back to Minecraft $selected. Minecraft $selected cannot safely open a world that a newer Minecraft has saved: it warns that the world is from a newer version, and opening it anyway can damage it. The installer changes no world, so such a world opens again once the install is back on the Minecraft that saved it."
+    if ($newer.Count -eq 0) {
+        Write-Info "No world in $saves was saved by a newer Minecraft, so every world there opens in Minecraft $selected."
+        return
+    }
+    Write-Warn "Saved by a newer Minecraft, in ${saves}: $(Format-WorldNames -Names $newer)."
+    if (-not $Unattended -and -not (Confirm-YesNo -Prompt "Move this install back to Minecraft ${selected}?" -DefaultNo)) {
+        throw 'Cancelled by user.'
+    }
+}
+
 function Invoke-InstallItem {
     # Runs a ticked item's step and returns its result. The steps report
     # their own failures; anything one throws instead, such as a download
@@ -4696,6 +5130,16 @@ function Invoke-InstallOrUpgrade {
         $selectedLoader = Select-ModLoader -Preferred $PreferredModLoader -Unattended:$Unattended -Mode $Mode -Launcher $launcher -DetectedState $detected
         Write-Info "Using mod loader: $($script:C_BOLD)$selectedLoader$($script:C_RESET)"
         Test-ModInstallPayload -ModLoader $selectedLoader
+        # Fork: an install already in the game folder may be for another
+        # Minecraft version. Say what moving it means, and ask before moving
+        # it back, while nothing has changed yet.
+        $moveMcDir = if ($launcher -eq 'Prism') {
+            $moveDataDir = if ($state.PrismDataDir) { $state.PrismDataDir } else { $script:PRISM_PORTABLE_DIR }
+            Get-McDirForLauncher -Launcher Prism -PrismDataDir $moveDataDir
+        } else {
+            Get-McDirForLauncher -Launcher Microsoft -ModLoader $selectedLoader
+        }
+        Confirm-MinecraftVersionMove -McDir $moveMcDir -Launcher $launcher -Unattended:$Unattended
         if ($launcher -eq 'Microsoft' -and -not $Unattended) { Wait-MinecraftLauncherClosed }
 
         # Java handling matrix (same as install.bat original):
@@ -4754,6 +5198,17 @@ function Invoke-InstallOrUpgrade {
             Write-Err "Install RTX Remix Renderer first: $launcherName has no RTX Remix game folder yet."
             return 1
         }
+        # Fork: only the mod's steps move an install to another Minecraft
+        # version. Without them the game folder keeps the version it has, so
+        # the pack and the world are installed for that one where this
+        # download carries it.
+        $installedVersion = Get-GameFolderMinecraftVersion -McDir $mcDir -Launcher $launcher
+        if ($installedVersion -and $installedVersion -cne $script:MC_VERSION -and
+            $script:AVAILABLE_MINECRAFT_VERSIONS -ccontains $installedVersion -and
+            $script:PROJECT_CATALOG[$installedVersion].Loaders.Contains($selectedLoader.ToLowerInvariant())) {
+            Write-Info "This game folder holds an install for Minecraft $installedVersion, which only RTX Remix Renderer's steps move, so the pack and the world are installed for Minecraft $installedVersion."
+            Set-MinecraftVersion -VersionId $installedVersion
+        }
     }
 
     # Each ticked item runs whatever the others returned. One that failed
@@ -4774,6 +5229,22 @@ function Invoke-InstallOrUpgrade {
         $worldResult = Invoke-InstallItem -Name 'RTX Remix Showcase World' -Step { Install-ShowcaseWorld -McDir $mcDir }
         if ($worldResult -eq 'Failed') { $failedItems += 'RTX Remix Showcase World' }
     }
+    # Fork: a Materials pack this run leaves in place may have been made for
+    # another Minecraft version alone, and the game turns such a pack off.
+    if ($ticked.Mod -and -not $ticked.ArtPack) {
+        foreach ($pack in (Get-InstalledArtPacks -McDir $mcDir)) {
+            $problem = Get-ArtPackFormatProblem -Path $pack.FullName
+            if ($problem) {
+                $how = if ($Unattended) { 'with -ArtPack Install' } else { 'with RTX Remix Materials ticked' }
+                Write-Warn "The installed $($pack.Name) $problem, so the game turns it off. Run the installer again $how to replace it."
+            }
+        }
+    }
+    # Which Minecraft last saved the Showcase World decides what the closing
+    # steps say about opening it.
+    $worldDataVersion = if ($worldResult -in 'Installed', 'Kept') {
+        Get-WorldDataVersion -WorldDir (Join-Path $mcDir "saves\$($script:WORLD_FOLDER_NAME)")
+    } else { 0 }
 
     # A server entry is added only when -DevServer names a host. An existing
     # populated servers.dat is never merged into.
@@ -4786,7 +5257,7 @@ function Invoke-InstallOrUpgrade {
         }
     }
 
-    Write-FinalInstructions -Launcher $launcher -PrismDataDir $state.PrismDataDir -ModLoader $selectedLoader -Unattended:$Unattended -World:($worldResult -in 'Installed', 'Kept') -Failed $failedItems
+    Write-FinalInstructions -Launcher $launcher -PrismDataDir $state.PrismDataDir -ModLoader $selectedLoader -Unattended:$Unattended -World:($worldResult -in 'Installed', 'Kept') -WorldDataVersion $worldDataVersion -Failed $failedItems
     # A headless run is a script or CI job; it must not open a window.
     if (-not $Unattended) { Start-InstalledLauncher -Launcher $launcher -PrismDataDir $state.PrismDataDir }
     if ($failedItems.Count -gt 0) { return 1 }
@@ -4892,7 +5363,12 @@ function Write-FinalInstructions {
     # the ticked items that were not installed: the box then says so in
     # yellow, and a line below it names each one, since the warning that
     # explains it has usually scrolled away by now.
-    param([string]$Launcher, [string]$PrismDataDir, [string]$ModLoader, [switch]$Unattended, [switch]$World, [string[]]$Failed = @())
+    # Fork: -WorldDataVersion is the data version of the Minecraft that last
+    # saved the world, where its level.dat says (Get-WorldDataVersion). A
+    # world a newer Minecraft has saved is one to leave closed; one this
+    # Minecraft has saved needs no upgrade; one as the Showcase World ships,
+    # or with no version given, is upgraded behind the game's backup question.
+    param([string]$Launcher, [string]$PrismDataDir, [string]$ModLoader, [switch]$Unattended, [switch]$World, [int]$WorldDataVersion = 0, [string[]]$Failed = @())
     if ($Failed.Count -gt 0) {
         $msg   = 'RTX Remix for Minecraft installed with problems'
         $color = $script:C_YELLOW
@@ -4955,9 +5431,16 @@ function Write-FinalInstructions {
         }
         Write-Host "  $($script:ICON_INFO) Select the $($script:C_NVGREEN)'$profileName'$($script:C_RESET) profile and click Play."
     }
-    if ($World) {
+    if ($World -and $WorldDataVersion -gt $script:MC_DATA_VERSION) {
+        Write-Host "  $($script:ICON_WARN) $($script:WORLD_FOLDER_NAME) in Singleplayer was saved by a newer Minecraft: do not open it in Minecraft $($script:MC_VERSION). See the warning above for a copy it can open."
+    } elseif ($World) {
         Write-Host "  $($script:ICON_INFO) Open Singleplayer and choose $($script:WORLD_FOLDER_NAME)."
-        if ($script:MC_VERSION -ne $script:WORLD_MINECRAFT_VERSION) {
+        $shipped = if ($script:PROJECT_CATALOG.Contains($script:WORLD_MINECRAFT_VERSION)) {
+            [int]$script:PROJECT_CATALOG[$script:WORLD_MINECRAFT_VERSION].State.minecraft.dataVersion
+        } else { 0 }
+        if ($WorldDataVersion -gt 0 -and $WorldDataVersion -lt $script:MC_DATA_VERSION -and $WorldDataVersion -ne $shipped) {
+            Write-Host "  $($script:ICON_INFO) The first time, Minecraft $($script:MC_VERSION) upgrades it from the older Minecraft that saved it."
+        } elseif ($WorldDataVersion -ne $script:MC_DATA_VERSION -and $script:MC_VERSION -ne $script:WORLD_MINECRAFT_VERSION) {
             Write-Host "  $($script:ICON_INFO) The first time, Minecraft upgrades it from $($script:WORLD_MINECRAFT_VERSION): answer its backup question, then join."
         }
     }
@@ -5134,8 +5617,12 @@ function Remove-ModArtifacts {
         Get-ChildItem -LiteralPath (Join-Path $McDir 'mods') -Filter 'fabric-api-*.jar' -ErrorAction SilentlyContinue |
             ForEach-Object { Write-Info "Removing $($_.Name)"; Remove-Item -LiteralPath $_.FullName -Force }
     } elseif ($provider.Companion -and $provider.Companion.Kind -eq 'FabricApi') {
-        $fabricJar = Join-Path $McDir "mods\fabric-api-$($provider.Companion.Version).jar"
-        if (Test-Path -LiteralPath $fabricJar) { Write-Info "Removing $(Split-Path $fabricJar -Leaf)"; Remove-Item -LiteralPath $fabricJar -Force }
+        # Fork: the pin of the selected version, and those of the other
+        # versions this catalog builds: the install may be for one of them.
+        foreach ($pin in @("fabric-api-$($provider.Companion.Version).jar") + @(Get-FabricApiPinsOfOtherVersions) | Select-Object -Unique) {
+            $fabricJar = Join-Path $McDir "mods\$pin"
+            if (Test-Path -LiteralPath $fabricJar) { Write-Info "Removing $(Split-Path $fabricJar -Leaf)"; Remove-Item -LiteralPath $fabricJar -Force }
+        }
     }
     $remainingMod = @(Get-ChildItem -LiteralPath (Join-Path $McDir 'mods') -Filter 'rtx-remix-renderer-*.jar' -ErrorAction SilentlyContinue |
         Where-Object { $_.Name -notmatch '-(sources|dev|javadoc)\.jar$' })
@@ -5274,6 +5761,11 @@ function Invoke-Export {
     $mcDir = Join-Path $instanceDir '.minecraft'
     $modVer = Get-InstalledModVersion -McDir $mcDir
     if (-not $modVer) { Write-Warn 'No RTX Remix mod JAR in the instance; exporting anyway.' }
+    # Fork: the instance is exported as it is, whichever Minecraft version it
+    # runs and whichever was selected for this run; its README names the one
+    # it runs.
+    $instanceMinecraft = Get-GameFolderMinecraftVersion -McDir $mcDir -Launcher Prism
+    if (-not $instanceMinecraft) { $instanceMinecraft = '(not stated by the instance)' }
 
     if (-not $OutputPath) {
         if ($Unattended) {
@@ -5312,6 +5804,7 @@ function Invoke-Export {
 RTX Remix for Minecraft: portable export
 Generated (UTC): $((Get-Date).ToUniversalTime().ToString('yyyy-MM-dd HH:mm:ss'))
 Source instance: $modVer
+Minecraft: $instanceMinecraft
 Mod loader: $loader
 
 To install on another machine:
@@ -5453,6 +5946,18 @@ function Show-MainMenu {
         'ambiguous-package' { "$($script:C_YELLOW)More than one component JAR is in $(Join-Path $script:SCRIPT_DIR 'components'). Extract the download into an empty folder and run the installer again.$($script:C_RESET)" }
         default      { '' }
     }
+    # Fork: where every installed mod is for one Minecraft version and another
+    # was chosen a menu ago, the upgrade is a move of that install, and the
+    # headline and the Upgrade item say so.
+    $installedFor = @(if ($state.PSObject.Properties['ModInstalledBuilds'] -and $state.ModInstalledBuilds -and
+        $state.ModInstalledBuilds.Count -eq $state.ModInstalled.Count) {
+        $state.ModInstalledBuilds.Values | ForEach-Object Minecraft | Select-Object -Unique
+    })
+    $moves = $status -eq 'upgrade' -and $installedFor.Count -eq 1 -and $installedFor[0] -and
+        $installedFor[0] -cne $script:MC_VERSION
+    if ($moves) {
+        $headline = "The mod is installed for Minecraft $($installedFor[0]). $($script:C_BOLD)Upgrade$($script:C_RESET) moves that install to Minecraft $($script:MC_VERSION)."
+    }
     # Install, Upgrade and Repair all need exactly one packaged mod JAR.
     $noPackage = $status -in @('no-package', 'ambiguous-package')
     $header = {
@@ -5483,7 +5988,7 @@ function Show-MainMenu {
     $updateTo = if ($packagedBuilds.Count -eq 1) { Format-ModJarBuild -Build $packagedBuilds[0] } else { $state.ModPackage }
     $installHint = switch ($status) {
         'install'    { 'fresh install' }
-        'upgrade'    { "update to $updateTo" }
+        'upgrade'    { if ($moves) { "move the install to Minecraft $($script:MC_VERSION)" } else { "update to $updateTo" } }
         'repair'     { 'reinstall the matching version' }
         'no-package' { 'no mod component in dist/components/' }
         'ambiguous-package' { 'more than one mod component in components\' }
