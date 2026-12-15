@@ -215,7 +215,9 @@ checkboxes, both on by default:
 - **Basic session and system information**, collected each time RTX Remix
   launches: the mod's name, version, and build, the Minecraft version and mod
   loader, the Remix version, your GPU model and driver, the Windows version,
-  the amount of memory, and session configuration flags.
+  the amount of memory, and session configuration flags. The name is this
+  port's, `rtx-remix-minecraft-26.3`, so that NVIDIA can tell its reports
+  from those of its own mod.
 - **Technical crash information**, sent when RTX Remix crashes: the same system
   information plus the crash type and the GPU's diagnostic state. A crash report
   carries a memory snapshot of the crashed process and the runtime's

@@ -49,8 +49,9 @@ runtime calls work is still to be checked in a launched game.
   `user.conf` in the game directory that will not be read is logged.
 - RTX Remix's crash reports and session data name the mod, its version and
   build, the Minecraft version and the loader, where they used to say only
-  `java.exe` or `javaw.exe`. Nothing about the player or the computer is
-  added, and the consent questions are unchanged.
+  `java.exe` or `javaw.exe`. The name they carry is this port's,
+  `rtx-remix-minecraft-26.3`, not that of NVIDIA's mod. Nothing about the
+  player or the computer is added, and the consent questions are unchanged.
 - The release still ships for Windows x64 only. The standalone mod is
   `rtx-remix-renderer-<version>-mc26.3-fabric.jar`, without the build stamp in
   its name. The installer bundle keeps its name but now carries the mod

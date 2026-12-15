@@ -221,9 +221,9 @@ public final class NativeExtractor {
             LOGGER.error(
                     "This JAR contains SDK binaries for {} but the current "
                     + "machine requires {}. This is a single-platform JAR "
-                    + "built for a different architecture. Use a dual-platform "
-                    + "or matching single-platform JAR instead.",
-                    jarArchDirs, archDir);
+                    + "built for a different architecture. Install the matching "
+                    + "{} JAR instead.",
+                    jarArchDirs, archDir, archDir);
             return;  // No marker written; mod init will fail loudly later.
         }
 

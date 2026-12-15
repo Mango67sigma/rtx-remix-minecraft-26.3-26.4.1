@@ -18,7 +18,9 @@ import java.util.regex.Pattern;
 public final class CrashReportTags {
     public static final String OPTION = "rtx.crashReporting.sentryTags";
 
-    private static final String GAME = "rtx-remix-minecraft";
+    // Fork: the name of this unofficial port, whichever Minecraft version a build is for, so
+    // that its reports are not filed under NVIDIA's mod, which reports as rtx-remix-minecraft.
+    private static final String GAME = "rtx-remix-minecraft-26.3";
     /** A build's version: the mod version, the build time, the commit, and whether it had changes. */
     private static final Pattern BUILD_VERSION =
             Pattern.compile("(.+)-\\d{12}-([0-9a-f]{7,40}(?:-dirty)?)");
