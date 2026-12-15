@@ -233,19 +233,30 @@ def worldVersion = releaseContentConfig.world.version
 def artPackDir = 'remix-runtime/art-pack'
 def worldDir = 'remix-runtime/world'
 def materialsDescription = 'LabPBR textures by NVIDIA for RTX Remix'
-// Fork: a target that declares minecraft.resourcePackFormat in project-state.json
-// gets a Materials archive that declares exactly that format. Above format 64
+// Fork: one Materials archive serves every Minecraft version a release
+// carries, so it declares the range of the minecraft.resourcePackFormat that
+// project-state.json gives the built versions (builtVersions, with the
+// selected version): min_format the lowest and max_format the highest. A game
+// drops a pack whose range leaves its own format out. Above format 64
 // Minecraft reads the supported range from min_format and max_format alone and
-// refuses pack_format or supported_formats beside them, so both go; the same
-// major for both keys takes in every minor of it. A target without the field
-// keeps the declaration of the pinned pack.
-def materialsPackFormat = targetState.minecraft.resourcePackFormat
+// refuses pack_format or supported_formats beside them, so both go; a whole
+// major at either end takes in every minor of it. Without any such format the
+// archive keeps the declaration of the pinned pack.
+def materialsPackFormats = (((gradle.ext.projectCatalog.builtVersions ?: []) as List)
+        + [gradle.ext.minecraftVersionId])
+        .unique()
+        .collect { gradle.ext.projectCatalog.versions[it]?.minecraft?.resourcePackFormat }
+        .findAll { it != null }
+        .collect { it as int }
+def materialsPackFormat = materialsPackFormats.isEmpty()
+        ? null
+        : [min_format: materialsPackFormats.min(), max_format: materialsPackFormats.max()]
 def declareMaterialsPackFormat = { meta ->
     if (materialsPackFormat == null) return
     meta.pack.remove('pack_format')
     meta.pack.remove('supported_formats')
-    meta.pack.min_format = materialsPackFormat
-    meta.pack.max_format = materialsPackFormat
+    meta.pack.min_format = materialsPackFormat.min_format
+    meta.pack.max_format = materialsPackFormat.max_format
 }
 
 def fetchReleaseContentTask = tasks.register('fetchReleaseContent') {

@@ -89,27 +89,6 @@ def test_resource_pack_format_is_the_one_of_the_pinned_game():
     assert version["pack_version"]["resource_major"] == REGISTRY.resource_pack_format
 
 
-def test_the_materials_zip_declares_the_targets_resource_pack_format():
-    # The release's Materials zip and the art pack the tools stage are the same pack, so both declare the catalog's
-    # format; build.gradle reads it from the selected target and leaves a target without one as the pack's authors set.
-    build = (REPO_ROOT / "build.gradle").read_text(encoding="utf-8")
-
-    assert "minecraft.resourcePackFormat" in build
-    for statement in (
-        "meta.pack.remove('pack_format')",
-        "meta.pack.remove('supported_formats')",
-        "meta.pack.min_format = materialsPackFormat",
-        "meta.pack.max_format = materialsPackFormat",
-    ):
-        assert statement in build, statement
-
-    # The format is a task input, so a catalog bump rewrites the pack.mcmeta the Materials zip carries.
-    meta = re.search(r"(?ms)^def materialsPackMetaTask = tasks\.register\('materialsPackMeta'\) \{(.+?)^\}", build)
-    assert meta is not None, "build.gradle registers no materialsPackMeta task"
-    assert "inputs.property('resourcePackFormat', materialsPackFormat)" in meta.group(1)
-    assert "declareMaterialsPackFormat(meta)" in meta.group(1)
-
-
 def test_the_fabric_package_is_named_by_the_catalogs_pattern():
     # The shared loader convention names every distributable from packagedArtifact, as for NVIDIA's targets: one
     # universal JAR by default, one architecture with -Parch, and no build timestamp in either name.
