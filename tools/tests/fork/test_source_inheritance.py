@@ -412,10 +412,9 @@ def test_jvm_tests_take_the_targets_source_roots_from_the_build():
 
 
 # What a Java declaration may carry before its type and name.
-JAVA_MODIFIERS = {
-    "public", "protected", "private", "static", "final", "abstract", "synchronized", "native", "default", "strictfp",
-    "sealed", "non-sealed",
-}
+JAVA_MODIFIERS = set(
+    "public protected private static final abstract synchronized native default strictfp sealed non-sealed".split()
+)
 ANNOTATION = re.compile(r"@[\w.]+(?:\s*\([^()]*\))?")
 
 
@@ -562,7 +561,9 @@ def test_signatures_are_read_from_declarations_only():
             public static <K extends Comparable<K>, V> java.util.Map<K, V> map(@Nullable K key, final V value) {
                 return null;
             }
-            static net.minecraft.world.level.block.state.BlockState state(java.util.List<? extends T> list) { return null; }
+            static net.minecraft.world.level.block.state.BlockState state(java.util.List<? extends T> list) {
+                return null;
+            }
             protected abstract void hook();
             @Override
             public String toString() { return TEXT; }
