@@ -4,8 +4,9 @@
 """.github/scripts/validate-project-state.ps1 on the fork's catalog, run under Windows PowerShell 5.1 as the build,
 check and release workflows run it.
 
-The catalog's builtVersions names what this checkout builds, tests and releases: 26.3. NVIDIA's 1.21.1 targets stay
-declared and validated, but the CI matrix and the release target come only from built versions."""
+The catalog's builtVersions names what this checkout builds, tests and releases: 26.3. NVIDIA's 1.21.1 targets and the
+fork's 26.4, whose port is not finished, stay declared and validated, but the CI matrix and the release target come
+only from built versions."""
 
 import copy
 import json
@@ -89,15 +90,18 @@ def test_the_ci_matrix_is_the_26_3_fabric_target_alone(tmp_path: Path):
     assert outputs["defaultMinecraftVersion"] == "26.3"
     assert outputs["javaTarget"] == "25"
     assert outputs["modVersion"] == CATALOG["mod"]["version"]
-    # The carried 1.21.1 targets are still validated.
-    assert outputs["versionMatrix"] == "1.21.1:fabric,forge,neoforge;26.3:fabric"
+    # The carried 1.21.1 targets and the declared 26.4 target are still validated.
+    assert outputs["versionMatrix"] == "1.21.1:fabric,forge,neoforge;26.3:fabric;26.4:fabric"
+    # The summary line says what is built and which version compiles another's sources.
+    assert "Built versions: 26.3. Minecraft 26.4 inherits the sources of Minecraft 26.3." in result.stdout
 
 
-def test_a_carried_version_is_never_a_release_target(tmp_path: Path):
-    result, _ = validate(VALIDATOR, tmp_path, "-MinecraftVersion", "1.21.1")
+@pytest.mark.parametrize("version", ["1.21.1", "26.4"])
+def test_a_version_that_is_not_built_is_never_a_release_target(tmp_path: Path, version: str):
+    result, _ = validate(VALIDATOR, tmp_path, "-MinecraftVersion", version)
 
     assert result.returncode != 0
-    assert "Minecraft 1.21.1 is carried from upstream and not built in this checkout" in result.stderr
+    assert f"Minecraft {version} is declared in project-state.json but not built in this checkout" in result.stderr
 
 
 Checkout = Callable[[dict[str, Any]], Path]
@@ -134,7 +138,13 @@ def test_without_built_versions_every_declared_target_is_in_the_matrix(checkout:
 
     assert result.returncode == 0, result.stdout + result.stderr
     rows = [(row["minecraftVersion"], row["loader"]) for row in json.loads(outputs["matrix"])["include"]]
-    assert rows == [("1.21.1", "fabric"), ("1.21.1", "forge"), ("1.21.1", "neoforge"), ("26.3", "fabric")]
+    assert rows == [
+        ("1.21.1", "fabric"),
+        ("1.21.1", "forge"),
+        ("1.21.1", "neoforge"),
+        ("26.3", "fabric"),
+        ("26.4", "fabric"),
+    ]
     package_rows = [(row["minecraftVersion"], row["loader"]) for row in json.loads(outputs["packageMatrix"])["include"]]
     assert package_rows == rows
 
@@ -169,6 +179,26 @@ def escaping_core(state: dict[str, Any]) -> None:
     state["versions"]["26.3"]["rendererCore"] = "../renderer-core"
 
 
+def base_is_itself(state: dict[str, Any]) -> None:
+    state["versions"]["26.4"]["sourceBase"] = "26.4"
+
+
+def base_is_undeclared(state: dict[str, Any]) -> None:
+    state["versions"]["26.4"]["sourceBase"] = "9.9"
+
+
+def base_is_not_a_string(state: dict[str, Any]) -> None:
+    state["versions"]["26.4"]["sourceBase"] = 26.3
+
+
+def base_inherits_too(state: dict[str, Any]) -> None:
+    state["versions"]["26.3"]["sourceBase"] = "1.21.1"
+
+
+def base_lacks_loaders(state: dict[str, Any]) -> None:
+    state["versions"]["1.21.1"]["sourceBase"] = "26.3"
+
+
 @pytest.mark.parametrize(
     ("change", "message"),
     [
@@ -178,8 +208,25 @@ def escaping_core(state: dict[str, Any]) -> None:
         (not_a_flag, "builtinResourcePackListed must be a boolean"),
         (bad_pack_format, "resourcePackFormat must be a positive integer"),
         (escaping_core, "rendererCore must be a repository-relative path"),
+        (base_is_itself, "versions.26.4.sourceBase must name another declared version"),
+        (base_is_undeclared, "versions.26.4.sourceBase must name another declared version"),
+        (base_is_not_a_string, "versions.26.4.sourceBase must be a non-empty string"),
+        (base_inherits_too, "versions.26.4.sourceBase '26.3' has a sourceBase of its own"),
+        (base_lacks_loaders, "versions.1.21.1.sourceBase '26.3' does not declare the loaders forge, neoforge"),
     ],
-    ids=["default-not-built", "undeclared", "twice", "listed-flag", "pack-format", "renderer-core"],
+    ids=[
+        "default-not-built",
+        "undeclared",
+        "twice",
+        "listed-flag",
+        "pack-format",
+        "renderer-core",
+        "base-itself",
+        "base-undeclared",
+        "base-not-a-string",
+        "base-inherits",
+        "base-lacks-loaders",
+    ],
 )
 def test_the_fork_fields_are_validated(
     checkout: Checkout, tmp_path: Path, change: Callable[[dict[str, Any]], None], message: str
@@ -198,3 +245,33 @@ def test_a_missing_renderer_core_is_refused(checkout: Checkout, tmp_path: Path):
 
     assert result.returncode != 0
     assert "Renderer core 'versions/26.3/renderer-core' of Minecraft 26.3 does not exist" in result.stderr
+
+
+def test_a_version_with_a_source_base_compiles_its_bases_renderer_core(checkout: Checkout, tmp_path: Path):
+    # 26.4 names no rendererCore, so it is its base's, not the shared renderer-core/. Declared first, it is the
+    # version the validator reaches first.
+    state = copy.deepcopy(CATALOG)
+    assert "rendererCore" not in state["versions"]["26.4"]
+    state["versions"] = {version: state["versions"][version] for version in ("26.4", "26.3", "1.21.1")}
+    validator = checkout(state)
+    shutil.rmtree(validator.parents[2] / CATALOG["versions"]["26.3"]["rendererCore"])
+
+    result, _ = validate(validator, tmp_path)
+
+    assert result.returncode != 0
+    assert "Renderer core 'versions/26.3/renderer-core' of Minecraft 26.4 does not exist" in result.stderr
+
+
+def test_a_version_with_a_source_base_may_name_its_own_renderer_core(checkout: Checkout, tmp_path: Path):
+    state = copy.deepcopy(CATALOG)
+    state["versions"]["26.4"]["rendererCore"] = "versions/26.4/renderer-core"
+    validator = checkout(state)
+
+    result, _ = validate(validator, tmp_path)
+    assert result.returncode == 0, result.stdout + result.stderr
+
+    shutil.rmtree(validator.parents[2] / "versions" / "26.4" / "renderer-core")
+    result, _ = validate(validator, tmp_path)
+
+    assert result.returncode != 0
+    assert "Renderer core 'versions/26.4/renderer-core' of Minecraft 26.4 does not exist" in result.stderr

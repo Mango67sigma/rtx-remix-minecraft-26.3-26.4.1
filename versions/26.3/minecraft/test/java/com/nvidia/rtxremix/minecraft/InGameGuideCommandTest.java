@@ -40,12 +40,12 @@ class InGameGuideCommandTest {
 
     private static final Path GUIDE = Path.of("docs", "IN_GAME_GUIDE.md");
 
-    private static final List<Path> COMMAND_SOURCES = List.of(
-            Path.of("versions", "26.3", "fabric", "src", "main", "java", "com",
-                    "nvidia", "rtxremix", "minecraft", "RtxRemixMod.java"),
-            Path.of("versions", "26.3", "minecraft", "main", "java", "com",
-                    "nvidia", "rtxremix", "minecraft", "camera",
-                    "CameraController.java"));
+    // Fork: paths relative to a source root. One checkout builds more than one
+    // Minecraft version and a version may override either file, so
+    // TargetSources finds the one the target under test compiles.
+    private static final List<String> COMMAND_SOURCES = List.of(
+            "com/nvidia/rtxremix/minecraft/RtxRemixMod.java",
+            "com/nvidia/rtxremix/minecraft/camera/CameraController.java");
 
     /** The literal every documented command hangs from. */
     private static final String ROOT = "rtx";
@@ -118,8 +118,8 @@ class InGameGuideCommandTest {
      */
     private static Map<String, Set<String>> registeredCommandTree() {
         Map<String, Set<String>> children = new HashMap<>();
-        for (Path source : COMMAND_SOURCES) {
-            String text = read(source);
+        for (String source : COMMAND_SOURCES) {
+            String text = read(TargetSources.mainJava(source));
             Map<Integer, String> literals = new HashMap<>();
             Matcher matcher = REGISTERED_LITERAL.matcher(text);
             while (matcher.find()) {

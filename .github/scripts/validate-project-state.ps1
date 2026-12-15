@@ -81,9 +81,9 @@ if ($ModLoader -and -not $MinecraftVersion) {
 
 # builtVersions (optional) names the declared versions this checkout builds,
 # tests and releases; absent means every declared version. A declared version
-# left out is carried as source and catalog data only: the CI matrix and the
-# release target come only from built versions, and the default version must
-# be built.
+# left out is catalog data only, with the sources upstream carries for it or
+# before its port is finished: the CI matrix and the release target come only
+# from built versions, and the default version must be built.
 $builtVersionIds = @($versionProperties | ForEach-Object Name)
 if ($state.PSObject.Properties['builtVersions']) {
     $builtVersions = $state.builtVersions
@@ -147,14 +147,40 @@ foreach ($versionProperty in $versionProperties) {
          $minecraft.resourcePackFormat -le 0)) {
         throw "project-state.json $versionPath.minecraft.resourcePackFormat must be a positive integer."
     }
+    # sourceBase (optional): the declared version whose Minecraft module,
+    # loader modules and renderer core this version compiles beneath its own,
+    # which override them file by file (gradle/loader-module.gradle). It is
+    # another version, has no sourceBase itself, and declares every loader id
+    # this version declares.
+    $sourceBase = $null
+    $sourceBaseState = $null
+    if ($version.PSObject.Properties['sourceBase']) {
+        $sourceBase = Require-String $version 'sourceBase' "$versionPath.sourceBase"
+        $sourceBaseProperty = $versions.PSObject.Properties[$sourceBase]
+        if ($sourceBase -ceq $versionId -or $null -eq $sourceBaseProperty -or
+            $sourceBaseProperty.Value -isnot [pscustomobject]) {
+            throw "project-state.json $versionPath.sourceBase must name another declared version."
+        }
+        $sourceBaseState = $sourceBaseProperty.Value
+        if ($sourceBaseState.PSObject.Properties['sourceBase']) {
+            throw "project-state.json $versionPath.sourceBase '$sourceBase' has a sourceBase of its own."
+        }
+    }
     # rendererCore (optional): the repository-relative directory whose src,
-    # main/resources and test the version compiles as its renderer core.
+    # main/resources and test the version compiles as its renderer core. A
+    # version with a sourceBase compiles its base's unless it names one.
     $rendererCore = 'renderer-core'
-    if ($version.PSObject.Properties['rendererCore']) {
-        $rendererCore = Require-String $version 'rendererCore' "$versionPath.rendererCore"
+    $rendererCoreOwner = $version
+    $rendererCorePath = "$versionPath.rendererCore"
+    if (-not $version.PSObject.Properties['rendererCore'] -and $sourceBaseState) {
+        $rendererCoreOwner = $sourceBaseState
+        $rendererCorePath = "versions.$sourceBase.rendererCore"
+    }
+    if ($rendererCoreOwner.PSObject.Properties['rendererCore']) {
+        $rendererCore = Require-String $rendererCoreOwner 'rendererCore' $rendererCorePath
         if ([IO.Path]::IsPathRooted($rendererCore) -or $rendererCore.Contains('\') -or
             ($rendererCore -split '/') -contains '..') {
-            throw "project-state.json $versionPath.rendererCore must be a repository-relative path with forward slashes."
+            throw "project-state.json $rendererCorePath must be a repository-relative path with forward slashes."
         }
     }
     if (-not (Test-Path -LiteralPath (Join-Path $projectRoot $rendererCore) -PathType Container)) {
@@ -275,6 +301,17 @@ foreach ($versionProperty in $versionProperties) {
     if ($normalizedLoaders -cnotcontains $defaultLoader) {
         throw "project-state.json $versionPath.defaultLoader '$defaultLoader' is not present in loaders."
     }
+    if ($sourceBaseState) {
+        $baseLoaderIds = @()
+        if ($sourceBaseState.PSObject.Properties['loaders'] -and $sourceBaseState.loaders -is [pscustomobject]) {
+            $baseLoaderIds = @($sourceBaseState.loaders.PSObject.Properties |
+                Where-Object { $_.MemberType -eq 'NoteProperty' } | ForEach-Object Name)
+        }
+        $loadersMissingFromBase = @($normalizedLoaders | Where-Object { $baseLoaderIds -cnotcontains $_ })
+        if ($loadersMissingFromBase.Count -ne 0) {
+            throw "project-state.json $versionPath.sourceBase '$sourceBase' does not declare the loaders $($loadersMissingFromBase -join ', ')."
+        }
+    }
     $validatedVersions[$versionId] = [pscustomobject]@{
         State = $version
         Minecraft = $minecraft
@@ -282,6 +319,7 @@ foreach ($versionProperty in $versionProperties) {
         DefaultLoader = $defaultLoader
         LoaderIds = $normalizedLoaders
         LoaderProperties = $loaderProperties
+        SourceBase = $sourceBase
     }
 }
 
@@ -290,7 +328,7 @@ if (-not $validatedVersions.Contains($targetVersionId)) {
     throw "Unknown Minecraft version '$targetVersionId'. Declared versions: $($validatedVersions.Keys -join ', ')."
 }
 if ($builtVersionIds -cnotcontains $targetVersionId) {
-    throw "Minecraft $targetVersionId is carried from upstream and not built in this checkout. Built versions: $($builtVersionIds -join ', ')."
+    throw "Minecraft $targetVersionId is declared in project-state.json but not built in this checkout. Built versions: $($builtVersionIds -join ', ')."
 }
 $targetVersion = $validatedVersions[$targetVersionId]
 $selectedLoaderProperties = $targetVersion.LoaderProperties
@@ -384,4 +422,11 @@ if ($ReleaseAssetsDirectory) {
     }
 }
 
-Write-Host "Project state is valid: $versionSummary. Selected Minecraft $targetVersionId; loaders $($selectedLoaderIds -join ', ')."
+# Which declared versions are built here, and which compile another's sources.
+$versionNotes = @("Built versions: $($builtVersionIds -join ', ').")
+foreach ($versionId in $validatedVersions.Keys) {
+    if ($validatedVersions[$versionId].SourceBase) {
+        $versionNotes += "Minecraft $versionId inherits the sources of Minecraft $($validatedVersions[$versionId].SourceBase)."
+    }
+}
+Write-Host "Project state is valid: $versionSummary. $($versionNotes -join ' ') Selected Minecraft $targetVersionId; loaders $($selectedLoaderIds -join ', ')."

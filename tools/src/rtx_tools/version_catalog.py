@@ -23,6 +23,7 @@ def _entry(value: Any, version: str, *, source: str) -> dict[str, Any]:
         "hostGraphicsBackend": registry.host_graphics_backend,
         **({"resourcePackFormat": registry.resource_pack_format} if registry.resource_pack_format is not None else {}),
         **({"rendererCore": registry.renderer_core} if registry.renderer_core != DEFAULT_RENDERER_CORE else {}),
+        **({"sourceBase": registry.source_base} if registry.source_base is not None else {}),
         "defaultLoader": registry.default_id,
         "loaders": [
             {
@@ -78,9 +79,10 @@ def print_report(value: dict[str, Any]) -> None:
         loader_pins = ", ".join(f"{loader['id']} {loader['version']}" for loader in entry["loaders"])
         default = " (default)" if entry["version"] == value["defaultMinecraftVersion"] else ""
         built = entry["version"] in value.get("builtVersions", [entry["version"]])
+        inherits = f"inherits the sources of Minecraft {entry['sourceBase']}; " if entry.get("sourceBase") else ""
         print(
             f"  Minecraft {entry['version']}{default}: {entry['supportTier']}; "
-            f"{'built here' if built else 'carried as source, not built here'}; "
+            f"{'built here' if built else 'declared, not built here'}; {inherits}"
             f"Java {entry['javaTarget']}; {entry['hostGraphicsBackend']}; "
             f"{loader_pins}; default loader {entry['defaultLoader']}"
         )

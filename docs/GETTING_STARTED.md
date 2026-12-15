@@ -314,10 +314,13 @@ dotted `-PmcVersion`: unquoted, PowerShell passes `26` and Gradle answers
 `Unknown Minecraft version '26'`. The catalog also declares NVIDIA's Minecraft
 1.21.1 with Fabric, Forge, and NeoForge, but its `builtVersions` lists only
 26.3, so `-PmcVersion=1.21.1` stops at once with a message that the version is
-carried from upstream and not built in this checkout. `-PbuildUnlistedVersion=true`
+declared but not built in this checkout. `-PbuildUnlistedVersion=true`
 gets past that check, but the 1.21.1 targets need Gradle 8.11.1 and this
 checkout's wrapper is Gradle 9.9.4, which Loom 1.20.2 needs; build 1.21.1 from
-NVIDIA's repository instead.
+NVIDIA's repository instead. Minecraft 26.4 is declared the same way and not
+built yet: it inherits the sources of 26.3, which do not compile against it so
+far. See
+[Source Inheritance](MULTI_LOADER_ARCHITECTURE.md#source-inheritance).
 
 There is no nested loader wrapper. Fabric is the default loader for developer
 commands that do not receive another selection, and the only one 26.3
@@ -615,7 +618,7 @@ removes its stale registration.
 |---|---|
 | `vswhere.exe not found` or `vcvarsall.bat failed` | Visual Studio Build Tools missing, or without the Desktop C++ workload |
 | `JAVA_HOME is not set`, or `jni.h not found` | `JAVA_HOME` unset or pointing at a JRE rather than a JDK 25 |
-| `Minecraft 1.21.1 is carried from upstream and is not built in this checkout` | `-PmcVersion=1.21.1` selected NVIDIA's target, which this checkout carries as source only. Leave `-PmcVersion` out to build 26.3; see [Other Commands](#other-commands) |
+| `Minecraft 1.21.1 is declared in project-state.json but is not built in this checkout` | `-PmcVersion=1.21.1` selected NVIDIA's target, which this checkout carries as source only. Leave `-PmcVersion` out to build 26.3; see [Other Commands](#other-commands) |
 | `Unknown Minecraft version '26'` | PowerShell split an unquoted `-PmcVersion=26.3`. Quote it, `"-PmcVersion=26.3"`, or leave it out |
 | Gradle cannot fetch the SDK | Check network access to the Packman remote, or stage a matching local runtime. See [Get A Runtime](#get-a-runtime) |
 | A launch reports that Prism Launcher is not installed | Install it from [prismlauncher.org](https://prismlauncher.org), or point `prism.executable` in `tools/config.local.json` at its `prismlauncher.exe` |

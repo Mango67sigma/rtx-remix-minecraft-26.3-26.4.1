@@ -337,7 +337,7 @@ the extraction afterwards. Do not leave thousands of class files in the tree.
 executed target. The check reads Loom's development client, which
 `:versions:26.3:fabric:runClient`, Fabric's standard Gradle task, starts from
 `run/` at the repository root. Temporarily add `-Dmixin.debug.export=true` to
-the client `vmArgs` in `versions/26.3/fabric/build.gradle`, launch
+the client `vmArgs` in `gradle/fabric-module.gradle`, launch
 `runClient`, and disassemble the transformed class under
 `run/.mixin.out/class/<package path>/<Class>.class` with `javap -p -c`, for
 example `run/.mixin.out/class/net/minecraft/client/renderer/chunk/ChunkSectionsToRender.class`.

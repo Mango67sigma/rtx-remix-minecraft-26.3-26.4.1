@@ -43,6 +43,11 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class MixinPackageBoundaryTest {
     private static final String MIXIN_PACKAGE = "com.nvidia.rtxremix.minecraft.mixin";
     private static final String MIXIN_CONFIG = "rtx-remix-renderer.mixins.json";
+    /**
+     * Fork: the second config of the reserved package, for the mixins only one Minecraft version
+     * has. A version that inherits another's sources overrides this file, not the main config.
+     */
+    private static final String VERSION_MIXIN_CONFIG = "rtx-remix-renderer.version.mixins.json";
     private static final String MOD_JSON = "fabric.mod.json";
     private static final String MIXIN_ANNOTATION_PACKAGE = "org.spongepowered.asm.mixin";
     private static final String MEMBER_PREFIX = "rtxremix$";
@@ -51,7 +56,7 @@ class MixinPackageBoundaryTest {
     void productionMixinPackageContainsOnlyConfiguredMixins() throws Exception {
         Path mixinDirectory = classesRoot().resolve(MIXIN_PACKAGE.replace('.', '/'));
 
-        Set<String> configured = configuredMixins(MIXIN_CONFIG);
+        Set<String> configured = productionMixins();
 
         Set<String> unconfigured = new HashSet<>();
         try (Stream<Path> classes = Files.list(mixinDirectory)) {
@@ -75,7 +80,7 @@ class MixinPackageBoundaryTest {
     @Test
     void mixinAddedMembersCarryTheModPrefix() throws Exception {
         Set<String> offenders = new TreeSet<>();
-        for (String simpleName : configuredMixins(MIXIN_CONFIG)) {
+        for (String simpleName : productionMixins()) {
             Class<?> mixin = Class.forName(
                     MIXIN_PACKAGE + "." + simpleName, false, getClass().getClassLoader());
             for (Member member : declaredMembers(mixin)) {
@@ -164,11 +169,30 @@ class MixinPackageBoundaryTest {
                 "mixin-added members must be prefixed with " + MEMBER_PREFIX);
     }
 
-    /** Every mixin config but the main one: those of the mods the renderer works alongside. */
+    /**
+     * Every mixin config but the two of the reserved package itself: those of the mods the
+     * renderer works alongside.
+     */
     static List<String> optionalModConfigs() throws Exception {
         List<String> configs = registeredConfigs();
         configs.remove(MIXIN_CONFIG);
+        configs.remove(VERSION_MIXIN_CONFIG);
         return configs;
+    }
+
+    /**
+     * Fork: the mixins of the reserved package itself, which the main config and the version's
+     * own config list between them, no class in both.
+     */
+    private static Set<String> productionMixins() throws Exception {
+        assertEquals(MIXIN_PACKAGE, readConfig(VERSION_MIXIN_CONFIG).get("package").getAsString(),
+                VERSION_MIXIN_CONFIG + " lists mixins of the package " + MIXIN_CONFIG + " does");
+        Set<String> configured = configuredMixins(MIXIN_CONFIG);
+        for (String name : configuredMixins(VERSION_MIXIN_CONFIG)) {
+            assertTrue(configured.add(name),
+                    name + " is listed in both " + MIXIN_CONFIG + " and " + VERSION_MIXIN_CONFIG);
+        }
+        return configured;
     }
 
     /** The mixin configs fabric.mod.json registers, in its order. */

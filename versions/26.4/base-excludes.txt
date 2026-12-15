@@ -1,0 +1,21 @@
+# Inherited files the Minecraft 26.4 target does not compile.
+#
+# 26.4 names 26.3 as its sourceBase in project-state.json, so it compiles the
+# Minecraft module, the Fabric module and the renderer core under versions/26.3/
+# beneath its own modules. A file under versions/26.4/ overrides the inherited
+# file at the same path relative to its source root, and needs no line here.
+# This list is for the inherited files 26.4 must not compile at all: a mixin
+# whose target class 26.4 no longer has, and that mixin's test. Such a mixin is
+# named in the 26.3 copy of rtx-remix-renderer.version.mixins.json, never in
+# rtx-remix-renderer.mixins.json, which both versions load.
+#
+# One path per line, relative to its source root, with forward slashes:
+#
+#   com/nvidia/rtxremix/minecraft/mixin/SomeMixin.java
+#
+# A line excludes the file at that path under every inherited source root, of
+# main java, main resources, test java and test resources alike. Blank lines
+# and lines that start with '#' are ignored. The build fails when a line names
+# no inherited file, and when versions/26.4/ holds a file at the same path,
+# because that file already hides the inherited one. The printSourceRoots task
+# of a 26.4 build lists what is overridden and what is excluded.

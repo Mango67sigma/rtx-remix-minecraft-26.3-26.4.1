@@ -350,7 +350,8 @@ timestamp, the short commit hash, and a dirty marker to it.
 
 A development client and a fresh install share the unconditional tuning
 arguments in `loom.runs.client.vmArgs` in
-[versions/26.3/fabric/build.gradle](../versions/26.3/fabric/build.gradle) and
+[gradle/fabric-module.gradle](../gradle/fabric-module.gradle), the script the
+Fabric module of every Minecraft version the fork declares applies, and
 `RECOMMENDED_JVM_ARGS` in
 [packaging/installer.ps1](../packaging/installer.ps1). The developer tools
 read `RECOMMENDED_JVM_ARGS` for every launch. Keep those unconditional

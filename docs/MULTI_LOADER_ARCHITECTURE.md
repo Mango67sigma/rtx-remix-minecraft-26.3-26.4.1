@@ -146,20 +146,35 @@ checkout, 26.3 needs Gradle 9.9 and Java 25,
 and upstream's 1.21.1 targets need Gradle 8 (ForgeGradle 6, Loom 1.9). The
 catalog records that in `builtVersions`.
 
+The catalog also declares Minecraft 26.4 on Fabric, which is not built yet. It
+inherits the sources of 26.3 and holds only what differs, and those sources
+are still to be ported to it. [Source Inheritance](#source-inheritance)
+describes the mechanism.
+
 ### Layout
 
 ```text
 renderer-core/            NVIDIA's shared core: carried, not built here
+gradle/
+  loader-module.gradle    NVIDIA's shared loader convention, with the fork's source inheritance
+  fabric-module.gradle    the Fabric build the fork's versions share
 versions/
   1.21.1/                 NVIDIA's 1.21.1 integration and loaders: carried, not built here
   26.3/
     minecraft/            the 26.3 integration (main/java, main/resources, test/java)
     fabric/               Fabric entry points, metadata, access widener, Gradle project
     renderer-core/        the port's own copy of the core (src, main/resources, test)
+  26.4/                   declared, not built yet: inherits 26.3 and holds what differs
+    minecraft/            so far its per-version mixin config (main/resources)
+    fabric/               the Gradle project, with its optional mods
+    base-excludes.txt     the 26.3 files 26.4 does not compile: none so far
 ```
 
-`versions/26.3/fabric/` is the Gradle project `:versions:26.3:fabric`. Like
-NVIDIA's loader modules it applies `gradle/loader-module.gradle`, which compiles
+`versions/26.3/fabric/` is the Gradle project `:versions:26.3:fabric`. Its
+`build.gradle` applies the loader plugin, names the optional mods the version
+compiles against, and applies `gradle/fabric-module.gradle`, which holds the
+rest of a Fabric module once for the fork's versions. Like NVIDIA's loader
+modules, that script applies `gradle/loader-module.gradle`, which compiles
 one source set from the minecraft module, the renderer core, and
 `rtxremix-java/src`. For 26.3 the renderer core is
 `versions/26.3/renderer-core/`, named by the catalog's `rendererCore`, so the
@@ -196,14 +211,70 @@ converging the port onto the shared core is the next project. Until then:
 [`versions/26.3/renderer-core/README.md`](../versions/26.3/renderer-core/README.md)
 states the same rule beside the copy.
 
+### Source Inheritance
+
+A second Minecraft version of the fork does not copy the first. It names the
+first as its `sourceBase` in the catalog and holds only the files that differ.
+Minecraft 26.4 names 26.3, and `gradle/loader-module.gradle` composes each of
+its source sets, main Java, main resources, test Java, and test resources,
+from two groups of roots:
+
+| Group | Roots |
+|---|---|
+| Own | `versions/26.4/minecraft/` (`main/java`, `main/resources`, `test/java`, `test/resources`) and the loader module `versions/26.4/fabric/` (`src/main/java`, `src/main/resources`, `src/test/java`, `src/test/resources`) |
+| Inherited | The same directories of `versions/26.3/minecraft/` and `versions/26.3/fabric/`, and the renderer core, `versions/26.3/renderer-core/` (`src`, `main/resources`, `test`) |
+
+`rtxremix-java/src` is shared by every version and is never overridden. Three
+rules decide what a version with a `sourceBase` compiles:
+
+- Override: a file under an own root hides the file at the same path,
+  relative to its source root, under every inherited root of that kind. A
+  renderer-core file is overridden from `versions/26.4/minecraft/main/java/` at
+  the same package path, so there is no `versions/26.4/renderer-core/`.
+- Exclude: `versions/26.4/base-excludes.txt` lists the inherited files 26.4
+  does not compile at all, such as a mixin whose target class 26.4 no longer
+  has, one root-relative path per line with `#` comments. The build fails when
+  a line names no inherited file, and when an own root holds a file at the
+  same path.
+- No duplicates: when two roots of a kind still provide the same path after
+  those two rules, the build fails and names both files.
+
+A version without a `sourceBase`, such as 26.3, is neither filtered nor
+checked: its source sets are its directories as they are.
+`.\gradlew.bat printSourceRoots "-PmcVersion=<version>"` prints the selected
+target's roots by group, the files it overrides, and the files it excludes.
+`gradle/fabric-module.gradle` resolves the access widener through the same
+roots, so 26.4 uses the access widener and the `fabric.mod.json` of 26.3 until
+it has its own.
+
+Mixins follow the same split, so that a mixin class can exist for one version
+only. `rtx-remix-renderer.mixins.json` lists the mixins every version
+compiles, and `rtx-remix-renderer.version.mixins.json`, a second config of the
+same package at the same path in both Minecraft modules, lists the mixins only
+that version has; the 26.4 copy hides the 26.3 one, and both are empty today.
+`fabric.mod.json` registers both. A mixin class only 26.3 has is also listed
+in `versions/26.4/base-excludes.txt`.
+
+JVM tests follow the selected target the same way. A test that reads a source
+file finds it through `TargetSources`, which reads the roots
+`gradle/loader-module.gradle` gives every test task as `rtxremix.target.*`
+system properties, own roots first.
+
+Today 26.4 is a declaration: its catalog entry, its Gradle project, an empty
+exclude list, and an empty per-version mixin config. It configures with
+`"-PmcVersion=26.4" -PbuildUnlistedVersion=true`, and the 26.3 sources it
+inherits do not compile against Minecraft 26.4 yet. It joins `builtVersions`
+once they do and its tests pass.
+
 ### Catalog Fields The Fork Adds
 
 Each field has a default that leaves NVIDIA's 1.21.1 block valid unchanged.
 
 | Field | Meaning | Default when absent | Readers |
 |---|---|---|---|
-| `builtVersions` (root) | The versions this checkout builds, tests, and releases; any other declared version is carried as source and catalog data only. Must list the default version. Here `["26.3"]` | Every declared version | `settings.gradle` refuses an unlisted `-PmcVersion` unless `-PbuildUnlistedVersion=true`; `validate-project-state.ps1` builds the CI matrix and release target from it; `rtx versions` and `target-status` report it |
-| `versions.<v>.rendererCore` | Repository-relative directory whose `src`, `main/resources`, and `test` are the target's renderer core. Here `versions/26.3/renderer-core` | `renderer-core` | `settings.gradle`, `gradle/loader-module.gradle`, the validator, the tools |
+| `builtVersions` (root) | The versions this checkout builds, tests, and releases; any other declared version is catalog data only, with the sources upstream carries for it (1.21.1) or before its port is finished (26.4). Must list the default version. Here `["26.3"]` | Every declared version | `settings.gradle` refuses an unlisted `-PmcVersion` unless `-PbuildUnlistedVersion=true`; `validate-project-state.ps1` builds the CI matrix and release target from it; `rtx versions` and `target-status` report it |
+| `versions.<v>.sourceBase` | The declared version whose Minecraft module, loader module of the same loader id, and renderer core the version compiles beneath its own modules. It is another version, has no `sourceBase` itself, and declares every loader id the version declares. `26.3` for 26.4 | The version inherits nothing | `settings.gradle` validates it; `gradle/loader-module.gradle` composes the source sets; the validator and the tools validate it, and the validator and `rtx versions` report it |
+| `versions.<v>.rendererCore` | Repository-relative directory whose `src`, `main/resources`, and `test` are the target's renderer core. Here `versions/26.3/renderer-core`, for 26.3 and, through its `sourceBase`, 26.4 | The base's for a version with a `sourceBase`, else `renderer-core` | `settings.gradle`, `gradle/loader-module.gradle`, the validator, the tools |
 | `versions.<v>.minecraft.resourcePackFormat` | The resource pack format the target's RTX Remix Materials zip and the tools' staged art pack declare, as `min_format` = `max_format`, with `pack_format` and `supported_formats` removed. Here 97 | The pinned pack's own `pack.mcmeta` | Root `build.gradle` (`materialsPackMeta`), the tools' art-pack staging |
 | `versions.<v>.loaders.<l>.builtinResourcePackListed` | Whether the loader's `builtinResourcePack` is written to `options.txt`. `false` for 26.3 Fabric, which keeps mod resources in a hidden pack above vanilla; a stale `fabric` entry is removed instead | `true` | The tools' `options.txt` writer, `packaging/installer.ps1`, `packaging/migrate_resource_packs.ps1`, the validator |
 
@@ -224,9 +295,9 @@ default target `defaultMinecraftVersion` (26.3).
 
 A bare `.\gradlew.bat build`, `test`, `package`, or `stageReleaseAssets` builds the
 26.3 Fabric target; `-PmcVersion` and `-Ploader` are optional, and a dotted
-`-PmcVersion` must be quoted in PowerShell. `-PmcVersion=1.21.1` stops at
-settings evaluation with a message that the version is carried from upstream
-and not built in this checkout.
+`-PmcVersion` must be quoted in PowerShell. `-PmcVersion=1.21.1` and
+`-PmcVersion=26.4` stop at settings evaluation with a message that the version
+is declared in `project-state.json` but not built in this checkout.
 
 | Artifact | Path |
 |---|---|
@@ -250,8 +321,8 @@ under `versions/26.3/`:
   and its Fabric counterpart (`MixinPackageBoundaryTest`).
 - Nothing outside `lod/dh/` and `mixin/distanthorizons/` names a Distant
   Horizons type, and nothing outside `entity/ec/` an Entity Culling type
-  (`EntityCullingBoundaryTest`); both mods stay compile-only dependencies of
-  `versions/26.3/fabric/build.gradle`, never packaged.
+  (`EntityCullingBoundaryTest`); both mods stay compile-only dependencies,
+  which each version's `fabric/build.gradle` names, never packaged.
 - `rtxremix-java/` imports no Minecraft or loader API
   (`RemixJavaBoundaryTest`).
 

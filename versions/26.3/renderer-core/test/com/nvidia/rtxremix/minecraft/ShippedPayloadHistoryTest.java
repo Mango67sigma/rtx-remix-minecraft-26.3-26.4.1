@@ -41,8 +41,10 @@ class ShippedPayloadHistoryTest {
                 }
             }
         }
-        assertEquals(List.of(), missing, "Append these lines to versions/26.3/renderer-core/main/resources"
-                + ShippedPayloadHistory.RESOURCE);
+        // Fork: the history the target under test packages, which a version that inherits
+        // another's sources takes from that version's renderer core unless it overrides the file.
+        Path bundled = TargetSources.mainResource(ShippedPayloadHistory.RESOURCE.substring(1));
+        assertEquals(List.of(), missing, "Append these lines to " + bundled.toString().replace('\\', '/'));
     }
 
     @Test

@@ -73,10 +73,13 @@ tests exercise them against 1.21.1.
 
 The fork's catalog fields have tooling readers in `loader_registry.py`:
 `builtVersions` (reported, never enforced, so an unbuilt version's registry
-still loads), `rendererCore`, `minecraft.resourcePackFormat` (the art pack's
-staged format), and `builtinResourcePackListed` on a loader (whether its
-built-in pack is written to `options.txt`). Each has a default that leaves
-upstream's 1.21.1 block valid.
+still loads), `sourceBase` (the version whose sources a version inherits,
+validated and reported; Gradle composes the sources), `rendererCore` (the
+base's for a version with a `sourceBase` that names none),
+`minecraft.resourcePackFormat` (the art pack's staged format), and
+`builtinResourcePackListed` on a loader (whether its built-in pack is written
+to `options.txt`). Each has a default that leaves upstream's 1.21.1 block
+valid.
 
 `launch`, benchmark `run`, and development `install` select a Minecraft version
 through an explicit tooling parameter where offered, then
@@ -105,8 +108,9 @@ process double to the declared `subprocess.Popen` type in the test rather than
 widening a production signature to accommodate the double.
 
 Version-catalog reporting is read-only. It validates and reports every
-Minecraft version and loader declared by the current checkout, and whether each
-version is built here or carried as source only. Target status
+Minecraft version and loader declared by the current checkout, whether each
+version is built here or only declared, and which version's sources it
+inherits. Target status
 reports proportionate build, artifact, semantic-fixture, and live evidence for
 one selected version and all of its loaders without rewriting source; for a
 version that is not built here it starts no Gradle build and reports
@@ -265,7 +269,7 @@ benchmark SDK staging, and both target architectures.
 
 `../docs/TUNING.md` documents the unconditional tuning arguments: the initial
 `vmArgs` in the `client` run configuration of
-`versions/26.3/fabric/build.gradle` and
+`gradle/fabric-module.gradle`, which the fork's Fabric modules share, and
 `RECOMMENDED_JVM_ARGS` in `packaging/installer.ps1`. Keep those two copies in sync
 (`tests/fork/test_toolchain_26_3.py`). Upstream's
 `versions/1.21.1/fabric/build.gradle` holds its own copy, which this checkout

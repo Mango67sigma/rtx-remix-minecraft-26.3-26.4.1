@@ -66,9 +66,10 @@ pluginManagement {
 
 // Fork: builtVersions in project-state.json lists the Minecraft versions this
 // checkout builds, tests and releases. A declared version left out of it is
-// carried from upstream as source and catalog data only, because one Gradle
-// wrapper serves the checkout and the versions disagree on which Gradle they
-// need. An absent list builds every declared version.
+// either carried from upstream as source and catalog data only, because one
+// Gradle wrapper serves the checkout and the versions disagree on which Gradle
+// they need, or a version of the fork's own whose port is not finished. An
+// absent list builds every declared version.
 def builtVersions = gradle.ext.projectCatalog.builtVersions
 if (builtVersions != null) {
     def declaredVersions = gradle.ext.projectCatalog.versions.keySet()
@@ -93,9 +94,9 @@ if (builtVersions != null) {
     if (!builtVersions.contains(gradle.ext.minecraftVersionId)
             && settings.startParameter.projectProperties.buildUnlistedVersion != 'true') {
         throw new GradleException(
-                "Minecraft ${gradle.ext.minecraftVersionId} is carried from upstream and is not built in " +
-                "this checkout, which builds ${builtVersions.join(', ')} (builtVersions in " +
-                'project-state.json). Pass -PbuildUnlistedVersion=true to configure it anyway.')
+                "Minecraft ${gradle.ext.minecraftVersionId} is declared in project-state.json but is not " +
+                "built in this checkout, which builds ${builtVersions.join(', ')} (builtVersions). " +
+                'Pass -PbuildUnlistedVersion=true to configure it anyway.')
     }
 }
 
@@ -192,6 +193,54 @@ if (projectPaths.toSet().size() != projectPaths.size()
 }
 
 // Fork: optional catalog fields. An absent one keeps upstream's behaviour.
+//
+// sourceBase names the declared version whose sources this version compiles
+// beneath its own: that version's Minecraft module, its loader module of the
+// same loader id, and its renderer core, unless this version names a
+// rendererCore itself. gradle/loader-module.gradle composes the source sets.
+// Inheritance is one level deep, so a base has no sourceBase of its own.
+def sourceBase = state.sourceBase
+if (sourceBase != null) {
+    def catalogVersions = gradle.ext.projectCatalog.versions
+    if (!(sourceBase instanceof String) || sourceBase == state.versionId
+            || !(catalogVersions[sourceBase] instanceof Map)) {
+        throw new GradleException(
+                "project-state.json versions.${state.versionId}.sourceBase must name another declared " +
+                "version; declared versions: ${catalogVersions.keySet().join(', ')}")
+    }
+    def baseState = catalogVersions[sourceBase]
+    if (baseState.sourceBase != null) {
+        throw new GradleException(
+                "project-state.json versions.${state.versionId}.sourceBase '${sourceBase}' has a " +
+                'sourceBase of its own; a version inherits from a version that inherits nothing')
+    }
+    def baseLoaders = baseState.loaders instanceof Map ? baseState.loaders : [:]
+    def loadersMissingFromBase = allVersionLoaders.keySet().findAll { !baseLoaders.containsKey(it) }
+    if (!loadersMissingFromBase.isEmpty()) {
+        throw new GradleException(
+                "project-state.json versions.${state.versionId}.sourceBase '${sourceBase}' does not " +
+                "declare the loaders ${loadersMissingFromBase.join(', ')}, which Minecraft " +
+                "${state.versionId} declares")
+    }
+    def baseModules = ["versions/${sourceBase}/minecraft".toString()] +
+            state.loaders.keySet().collect { "versions/${sourceBase}/${it}".toString() }
+    def declaredBaseModules = [baseState.minecraft?.module] +
+            state.loaders.keySet().collect { baseLoaders[it].module }
+    if (declaredBaseModules != baseModules) {
+        throw new GradleException(
+                "project-state.json versions.${sourceBase} must declare the modules " +
+                "${baseModules.join(', ')} to be a sourceBase")
+    }
+    def missingBaseModules = baseModules.findAll { !file(it).directory }
+    if (!missingBaseModules.isEmpty()) {
+        throw new GradleException(
+                "Minecraft ${state.versionId} inherits the sources of Minecraft ${sourceBase}, whose " +
+                "modules are missing: ${missingBaseModules.join(', ')}")
+    }
+    if (state.rendererCore == null) {
+        state.rendererCore = baseState.rendererCore
+    }
+}
 def rendererCore = state.rendererCore
 if (rendererCore != null
         && (!(rendererCore instanceof String)

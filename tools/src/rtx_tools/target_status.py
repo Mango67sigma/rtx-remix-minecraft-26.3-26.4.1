@@ -62,7 +62,7 @@ def _not_built(registry: LoaderRegistry, command: list[str]) -> dict[str, Any]:
         "required": False,
         "command": command,
         "detail": (
-            f"Minecraft {registry.minecraft_version} is carried as source and catalog data; project-state.json "
+            f"Minecraft {registry.minecraft_version} is declared but not built here; project-state.json "
             f"builtVersions lists {', '.join(registry.built_versions)}"
         ),
     }
@@ -219,7 +219,7 @@ def report(
 def print_report(value: dict[str, Any]) -> None:
     print(f"Target status: Minecraft {value['target']['minecraftVersion']} ({value['branch']})")
     if value["target"].get("built") is False:
-        print("  built:    no; this checkout carries the version as source and catalog data (builtVersions)")
+        print("  built:    no; project-state.json declares the version and its builtVersions leaves it out")
     print(f"  catalog:  {value['catalog']}")
     print(f"  hygiene:  {value['hygiene']['state']}")
     print(f"  checkout: {'dirty' if value['checkout']['dirty'] else 'clean'}")

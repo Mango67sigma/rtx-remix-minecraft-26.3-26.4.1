@@ -15,12 +15,15 @@ dxvk-remix. A change often spans all three layers.
 
 The checkout follows NVIDIA's multi-version layout. The root
 `project-state.json` catalogs every Minecraft target; it declares NVIDIA's
-Minecraft 1.21.1 with Fabric, Forge, and NeoForge as well as 26.3 with Fabric,
-and its `builtVersions` lists only 26.3. NVIDIA's 1.21.1 sources
+Minecraft 1.21.1 with Fabric, Forge, and NeoForge as well as 26.3 and 26.4 with
+Fabric, and its `builtVersions` lists only 26.3. NVIDIA's 1.21.1 sources
 (`versions/1.21.1/`) and shared core (`renderer-core/`) are carried
 byte-identical to NVIDIA's so that their changes merge cleanly. They are never
 edited here and are not built here: one Gradle wrapper serves the checkout,
 26.3 needs Gradle 9.9 and Java 25, and upstream's 1.21.1 targets need Gradle 8.
+Minecraft 26.4 is declared and not built yet: it inherits the sources of 26.3,
+which are still to be ported to it. See
+[Source Inheritance](#source-inheritance).
 
 The 26.3 port lives in `versions/26.3/`:
 
@@ -47,7 +50,8 @@ Prefer these sources in this order:
 1. the 26.3 sources under `versions/26.3/` (`minecraft/main/java/`,
    `renderer-core/src/`, `fabric/src/main/java/`)
 2. `project-state.json`, root `build.gradle`, `settings.gradle`,
-   `gradle/loader-module.gradle`, and `versions/26.3/fabric/build.gradle`
+   `gradle/loader-module.gradle`, `gradle/fabric-module.gradle`, and
+   `versions/26.3/fabric/build.gradle`
 3. the Architecture section below
 4. `README.md` and the guides under `docs/`
 
@@ -102,15 +106,18 @@ command line only. Omitting `-PmcVersion` selects `defaultMinecraftVersion`,
 version, for 26.3 only Fabric, so a bare `build` configures only
 `:versions:26.3:fabric`. PowerShell callers must quote a dotted value
 (`"-PmcVersion=26.3"`); unquoted, PowerShell passes `26`. A version outside
-`builtVersions` fails at settings evaluation with "Minecraft <v> is carried
-from upstream and is not built in this checkout"; `-PbuildUnlistedVersion=true`
-overrides that check, but 1.21.1 still cannot configure on this wrapper. The
-resulting JAR contains only the selected target; no runtime version switch or
-alternate loader code is packaged. Shared conventions in
+`builtVersions` fails at settings evaluation with "Minecraft <v> is declared in
+project-state.json but is not built in this checkout";
+`-PbuildUnlistedVersion=true` overrides that check. With it 26.4 configures,
+though its sources do not compile yet, while 1.21.1 still cannot configure on
+this wrapper. The resulting JAR contains only the selected target; no runtime
+version switch or alternate loader code is packaged. Shared conventions in
 `gradle/loader-module.gradle` apply common source, test, license,
-runtime-payload, and package contracts; the loader plugin (the non-remapping
-`net.fabricmc.fabric-loom` 1.20.2, no mappings) and everything else specific
-to the 26.3 mod JAR stay in `versions/26.3/fabric/build.gradle`.
+runtime-payload, and package contracts. `gradle/fabric-module.gradle` holds
+everything else about a Fabric mod JAR once for the fork's versions, and
+`versions/<version>/fabric/build.gradle` keeps only the loader plugin (the
+non-remapping `net.fabricmc.fabric-loom` 1.20.2, no mappings), the optional
+mods its version compiles against, and the `apply`.
 
 The root owns native compilation, runtime fetching, and `setupRuntime`. The
 loader module's `classes` depends on `setupRuntime`, which compiles the JNI
@@ -170,7 +177,8 @@ worktree. Build guards should prevent a silently wrong artifact rather than
 police checkout cleanliness.
 
 Keep the unconditional tuning arguments in `loom.runs.client.vmArgs` in
-`versions/26.3/fabric/build.gradle` and `RECOMMENDED_JVM_ARGS` in
+`gradle/fabric-module.gradle`, which the Fabric module of every version the
+fork declares applies, and `RECOMMENDED_JVM_ARGS` in
 `packaging/installer.ps1` identical, and when `RECOMMENDED_JVM_ARGS` changes,
 append its outgoing value to `PREVIOUS_RECOMMENDED_JVM_ARGS`. Opt-in benchmark
 and profiling arguments are excluded. See
@@ -184,7 +192,7 @@ NVIDIA's `main` contains every Minecraft target it maintains under
 `versions/`, marks each `primary`, `active`, `maintenance`, or `archived` in
 `project-state.json`, and expects a port to add a catalog entry, a
 version-specific Minecraft integration, and loader adapters without copying
-`renderer-core/`. This fork adds four catalog fields to that schema, each with
+`renderer-core/`. This fork adds five catalog fields to that schema, each with
 a default that leaves NVIDIA's 1.21.1 block valid unchanged:
 
 - `builtVersions` (root): the versions this checkout builds, tests, and
@@ -192,9 +200,15 @@ a default that leaves NVIDIA's 1.21.1 block valid unchanged:
   `settings.gradle` refuses another `-PmcVersion`,
   `.github/scripts/validate-project-state.ps1` derives the CI matrix and the
   release target from it, and `rtx versions` and `rtx target-status` report it.
+- `versions.<v>.sourceBase`: the declared version whose sources the version
+  compiles beneath its own; absent means it inherits nothing. The base is
+  another version, has no `sourceBase` itself, and declares every loader id the
+  version declares. For 26.4 it is `26.3`. See
+  [Source Inheritance](#source-inheritance).
 - `versions.<v>.rendererCore`: the directory whose `src`, `main/resources`,
   and `test` `gradle/loader-module.gradle` compiles as the core; default
-  `renderer-core`, for 26.3 `versions/26.3/renderer-core`.
+  `renderer-core`, or the base's for a version with a `sourceBase`. For 26.3
+  it is `versions/26.3/renderer-core`, which 26.4 therefore compiles too.
 - `versions.<v>.minecraft.resourcePackFormat`: when present, the Materials zip
   and the tools' staged art pack declare exactly that format (97 for 26.3);
   absent keeps the pack's own `pack.mcmeta`.
@@ -214,6 +228,9 @@ then, these rules hold:
   ledgers sit beside `tools/tests/fork/test_transition_ledgers.py`; a deleted
   file's line is deleted with it. New code and tests go in
   `versions/26.3/minecraft/` (tests in `test/java/`) or `versions/26.3/fabric/`.
+  There is no `versions/26.4/renderer-core/`, and a file under
+  `versions/26.4/minecraft/` imports a loader API only where it overrides a
+  file on that ledger (`tools/tests/fork/test_source_inheritance.py`).
 - To sync, fetch `upstream`, merge `upstream/main` with `--no-ff` (never
   rebase), and resolve shared files by taking upstream's structure and
   re-applying the port's needs through the catalog where upstream made a thing
@@ -224,9 +241,64 @@ then, these rules hold:
   has the procedure.
 - Upstream's Python tests run against 1.21.1 as their ambient reference target
   (`tools/tests/conftest.py`) and stay as close to byte-identical as possible;
-  every assertion about 26.3 goes in a new file under `tools/tests/fork/`.
+  every assertion about the fork's own versions goes in a file under
+  `tools/tests/fork/`: `*_26_3.py` for 26.3, `*_26_4.py` for 26.4, and
+  `test_source_inheritance.py` for the rules that hold for any version with a
+  `sourceBase`.
 
 Do not add source preprocessors or runtime version switches.
+
+## Source Inheritance
+
+A version that names a `sourceBase` in `project-state.json` holds only what
+differs from its base. Minecraft 26.4 names 26.3, and
+`gradle/loader-module.gradle` composes its source sets for main Java, main
+resources, test Java, and test resources from two groups of roots:
+
+- Own roots: `versions/26.4/minecraft/` (`main/java`, `main/resources`,
+  `test/java`, `test/resources`) and the loader module `versions/26.4/fabric/`
+  (`src/main/java`, `src/main/resources`, `src/test/java`,
+  `src/test/resources`).
+- Inherited roots: the same directories of `versions/26.3/minecraft/` and
+  `versions/26.3/fabric/`, and the renderer core, `versions/26.3/renderer-core/`
+  (`src`, `main/resources`, `test`).
+
+`rtxremix-java/src` is shared by every version and never overridden. Three
+rules apply to each kind of root, and a version without a `sourceBase` is
+neither filtered nor checked:
+
+- Override: a file under an own root hides the file at the same path, relative
+  to its source root, under every inherited root of that kind. A renderer-core
+  file is overridden from `versions/26.4/minecraft/main/java/` at the same
+  package path.
+- Exclude: `versions/26.4/base-excludes.txt` lists the inherited files 26.4
+  does not compile at all, one root-relative path per line with `#` comments.
+  The build fails when a line names no inherited file, and when an own root
+  holds a file at the same path.
+- No duplicates: when two roots of a kind still provide the same path after
+  those rules, the build fails and names both files.
+
+`.\gradlew.bat printSourceRoots "-PmcVersion=<version>"` prints the selected
+target's own, inherited, and shared roots, the files it overrides, and the
+files it excludes. Build logic that reads a source file, the access widener
+path in `gradle/fabric-module.gradle`, resolves it through the same roots, so
+26.4 uses the access widener and `fabric.mod.json` of 26.3 until it has its
+own.
+
+Mixins follow the same split. `rtx-remix-renderer.mixins.json` lists the
+mixins every version compiles. A mixin only one version has is listed in that
+version's `rtx-remix-renderer.version.mixins.json`, a second config of the
+same package, at the same path in both Minecraft modules, so the 26.4 copy
+hides the 26.3 one; both are empty today. `fabric.mod.json` registers both
+configs. A mixin class only 26.3 has goes on `versions/26.4/base-excludes.txt`.
+
+Minecraft 26.4 is declared and not in `builtVersions`. Its catalog entry,
+`versions/26.4/fabric/build.gradle`, its exclude list, and its copy of the
+per-version mixin config exist, and it configures with
+`"-PmcVersion=26.4" -PbuildUnlistedVersion=true`. The sources it inherits do
+not compile against Minecraft 26.4 yet, so it has no JAR, no tests of its own,
+and no release, and the tools, the installer bundle, and CI still cover 26.3
+alone.
 
 ## Runtime And Install Model
 
@@ -709,6 +781,14 @@ diluting the sampler's candidate pool.
   Nothing is added to `versions/26.3/renderer-core/`, and no new loader import
   appears in `versions/26.3/minecraft/`
   (`tools/tests/fork/test_transition_ledgers.py`).
+- A version with a `sourceBase` differs from its base by files, never at
+  runtime: an own file hides the inherited file at its root-relative path, an
+  inherited file the version cannot compile is on its `base-excludes.txt`, and
+  no preprocessor, version check, or reflection bridges the two. No two roots
+  provide the same file, every exclude names an inherited file the version
+  does not also hold, and the mixins a version's configs list are exactly the
+  mixin sources it compiles (`gradle/loader-module.gradle`,
+  `tools/tests/fork/test_source_inheritance.py`).
 - Nothing outside `lod/dh/` and `mixin/distanthorizons/` names a Distant
   Horizons type, and `DistantHorizonsSupport` gates the hooks and the capture
   together, so without the supported version installed, or with
@@ -1017,7 +1097,15 @@ directory. To run a subset, filter the module task,
 root `test` task accepts no `--tests`. A test tagged `@Tag("fabric")` runs
 instead in `fabricTest` under Fabric Loader's JUnit runner; none is tagged
 today. NVIDIA's tests under `renderer-core/` and `versions/1.21.1/` are carried
-and do not run here.
+and do not run here. A test that reads a source file names it by its path
+relative to a source root and finds it through `TargetSources`, never under a
+`versions/<version>/` directory of its own choosing:
+`gradle/loader-module.gradle` gives every test task the selected target's
+roots, own before inherited, as `rtxremix.target.*` system properties, so the
+same test reads 26.3's file for 26.3 and an override for a version that
+inherits it. Tests that inspect compiled classes or packaged resources
+(`MixinPackageBoundaryTest`, `EntityCullingBoundaryTest`) read the target's
+build output and need no such help.
 `TerrainStateTest` is the entry point for the JVM-side chunk-pipeline tests.
 The suite does not cross the JNI boundary or render, so a rendering change is
 verified by launching with `tools\rtx.bat launch` and looking. It also never
@@ -1033,7 +1121,8 @@ input in Distant Horizons' vertex format and need no Distant Horizons at all.
 
 Python tooling uses `tools\rtx.bat check --tests` for its test suite.
 Upstream's tests there run against 1.21.1 as the ambient reference target; the
-fork's 26.3 tests, including the transition ledgers, live in `tools/tests/fork/`.
+fork's tests of its own versions, including the transition ledgers and the
+source-inheritance rules, live in `tools/tests/fork/`.
 Its shared defaults pin the demo world and art pack without selecting a
 graphics preset; machine-local choices belong in ignored
 `tools/config.local.json`. See `tools/AGENTS.md` for the configuration and

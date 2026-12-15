@@ -96,10 +96,12 @@ class LoaderRegistry:
     resource_pack_format: int | None = None
     # The versions this checkout builds, tests and releases (root builtVersions; absent means every declared one).
     built_versions: tuple[str, ...] = ()
+    # The declared version whose sources this version compiles beneath its own (versions.<v>.sourceBase), or None.
+    source_base: str | None = None
 
     @property
     def built(self) -> bool:
-        """Whether this checkout builds the selected version, rather than carrying it as source and catalog data."""
+        """Whether this checkout builds the selected version, rather than only declaring it."""
         return self.minecraft_version in self.built_versions
 
     @property
@@ -332,11 +334,17 @@ def _version_registry(
         raise ManifestError(
             f"project-state.json field '{field}.minecraft.hostGraphicsBackend' must be a lowercase slug"
         )
+    source_base = _source_base(root, version_id, version, tuple(raw_loaders), source=source)
+    # A version with a sourceBase compiles its base's renderer core unless it names one.
+    renderer_core_field = f"{field}.rendererCore"
     renderer_core_value = version.get("rendererCore")
+    if renderer_core_value is None and source_base is not None:
+        renderer_core_field = f"versions.{source_base}.rendererCore"
+        renderer_core_value = root["versions"][source_base].get("rendererCore")
     renderer_core = (
         DEFAULT_RENDERER_CORE
         if renderer_core_value is None
-        else _relative(renderer_core_value, f"{field}.rendererCore").rstrip("/")
+        else _relative(renderer_core_value, renderer_core_field).rstrip("/")
     )
     pack_format_value = minecraft.get("resourcePackFormat")
     resource_pack_format = (
@@ -366,6 +374,7 @@ def _version_registry(
         renderer_core=renderer_core,
         resource_pack_format=resource_pack_format,
         built_versions=built_versions or available_versions,
+        source_base=source_base,
     )
     if default_id not in registry.ids:
         raise ManifestError(f"{source} {field}.defaultLoader {default_id!r} is not present in loaders")
@@ -377,6 +386,35 @@ def _version_registry(
     if len(set(installed_jars)) != len(installed_jars):
         raise ManifestError(f"{source} {field} loader installedJar values must be unique")
     return registry
+
+
+def _source_base(
+    root: dict[str, Any], version_id: str, version: dict[str, Any], loader_ids: tuple[str, ...], *, source: str
+) -> str | None:
+    """versions.<v>.sourceBase: another declared version, itself without a sourceBase, that declares every loader id
+    this version declares. Gradle compiles that version's Minecraft module, its loader modules and its renderer core
+    beneath this version's own modules, which override them file by file (gradle/loader-module.gradle)."""
+    value = version.get("sourceBase")
+    if value is None:
+        return None
+    field = f"versions.{version_id}.sourceBase"
+    base_id = _string(value, field)
+    base = root["versions"].get(base_id)
+    if base_id == version_id or not isinstance(base, dict):
+        raise ManifestError(f"{source} field '{field}' must name another declared version, got {base_id!r}")
+    if base.get("sourceBase") is not None:
+        raise ManifestError(
+            f"{source} field '{field}' names {base_id!r}, which has a sourceBase of its own; a version inherits "
+            "from a version that inherits nothing"
+        )
+    base_loaders = base.get("loaders")
+    declared_by_base = base_loaders if isinstance(base_loaders, dict) else {}
+    missing = [loader_id for loader_id in loader_ids if loader_id not in declared_by_base]
+    if missing:
+        raise ManifestError(
+            f"{source} field '{field}' names {base_id!r}, which does not declare the loaders {', '.join(missing)}"
+        )
+    return base_id
 
 
 def _built_versions(

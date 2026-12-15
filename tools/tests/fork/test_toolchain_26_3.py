@@ -17,6 +17,8 @@ REGISTRY = fork_registry()
 FABRIC = REGISTRY.get("fabric")
 MINECRAFT_RESOURCES = REPO_ROOT / REGISTRY.minecraft_module / "main" / "resources"
 FABRIC_METADATA = REPO_ROOT / FABRIC.module / "src" / "main" / "resources" / FABRIC.metadata_file
+# The Fabric build every Minecraft version of the fork shares; versions/26.3/fabric/build.gradle applies it.
+FABRIC_MODULE_SCRIPT = REPO_ROOT / "gradle" / "fabric-module.gradle"
 
 
 def test_the_catalog_targets_java_25():
@@ -43,6 +45,7 @@ def test_every_mixin_config_has_the_targets_compatibility_level():
         "rtx-remix-renderer.distanthorizons.mixins.json",
         "rtx-remix-renderer.entityculling.mixins.json",
         "rtx-remix-renderer.mixins.json",
+        "rtx-remix-renderer.version.mixins.json",
     ]
     for path in configs:
         level = json.loads(path.read_text(encoding="utf-8"))["compatibilityLevel"]
@@ -124,14 +127,17 @@ def test_the_fabric_package_is_named_by_the_catalogs_pattern():
 
 
 def test_the_fabric_build_reports_its_package_architectures_as_nvidias_does():
-    # versions/26.3/fabric/build.gradle is the counterpart of NVIDIA's 1.21.1 Fabric build; the architecture
-    # report follows the universal and single-architecture package names.
-    ours = (REPO_ROOT / FABRIC.module / "build.gradle").read_text(encoding="utf-8")
+    # gradle/fabric-module.gradle, which versions/26.3/fabric/build.gradle applies, is the counterpart of NVIDIA's
+    # 1.21.1 Fabric build; the architecture report follows the universal and single-architecture package names.
+    assert "apply from: rootProject.file('gradle/fabric-module.gradle')" in (
+        REPO_ROOT / FABRIC.module / "build.gradle"
+    ).read_text(encoding="utf-8")
+    ours = FABRIC_MODULE_SCRIPT.read_text(encoding="utf-8")
     nvidias = (REPO_ROOT / "versions" / "1.21.1" / "fabric" / "build.gradle").read_text(encoding="utf-8")
     report = re.compile(r"(?ms)^def isNarrowedArchBuild = .+?\)\)$")
 
     ours_report = report.search(ours)
-    assert ours_report is not None, "versions/26.3/fabric/build.gradle does not report its package architectures"
+    assert ours_report is not None, "gradle/fabric-module.gradle does not report its package architectures"
     nvidias_report = report.search(nvidias)
     if nvidias_report is not None:
         assert ours_report.group(0).splitlines() == nvidias_report.group(0).splitlines()
@@ -139,9 +145,12 @@ def test_the_fabric_build_reports_its_package_architectures_as_nvidias_does():
 
 
 def test_the_dev_client_runs_with_the_installers_recommended_jvm_arguments():
-    # AGENTS.md: the unconditional vmArgs of the 26.3 Fabric run and RECOMMENDED_JVM_ARGS stay identical.
-    build = (REPO_ROOT / FABRIC.module / "build.gradle").read_text(encoding="utf-8")
+    # AGENTS.md: the unconditional vmArgs of the Fabric run, in the script the fork's Fabric modules share, and
+    # RECOMMENDED_JVM_ARGS stay identical.
+    build = FABRIC_MODULE_SCRIPT.read_text(encoding="utf-8")
     statement = re.search(r'^\s*vmArgs\s+((?:"[^"]*"\s*,\s*)*"[^"]*")', build, re.MULTILINE)
-    assert statement is not None, "versions/26.3/fabric/build.gradle has no vmArgs statement"
+    assert statement is not None, "gradle/fabric-module.gradle has no vmArgs statement"
 
     assert re.findall(r'"([^"]*)"', statement.group(1)) == prism.recommended_jvm_args()
+    # The arguments live once: the module's own build.gradle sets none.
+    assert "vmArgs" not in (REPO_ROOT / FABRIC.module / "build.gradle").read_text(encoding="utf-8")

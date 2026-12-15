@@ -22,8 +22,18 @@ if (!minecraftModule || !rootProject.file(minecraftModule).directory) {
             "Minecraft ${state.minecraft.version} module '${minecraftModule}' is missing")
 }
 // Fork: a version may name its own copy of the renderer core (rendererCore in
-// project-state.json), laid out like the shared one.
+// project-state.json), laid out like the shared one. settings.gradle gives a
+// version with a sourceBase its base's renderer core unless it names one.
 def rendererCore = state.rendererCore ?: 'renderer-core'
+// Fork: the modules a sourceBase contributes: that version's Minecraft module
+// and its loader module of this loader id. A version without one has none.
+def sourceBase = state.sourceBase
+def baseMinecraftModule = sourceBase == null ? null : "versions/${sourceBase}/minecraft".toString()
+def baseLoaderModule = sourceBase == null ? null : "versions/${sourceBase}/${loaderEntry.key}".toString()
+def inheritedSourceDirs = { String minecraftPath, String loaderPath ->
+    sourceBase == null ? [] : [rootProject.file("${baseMinecraftModule}/${minecraftPath}"),
+                               rootProject.file("${baseLoaderModule}/${loaderPath}")]
+}
 
 ext.loaderState = loader
 ext.minecraftVersion = state.minecraft.version
@@ -55,22 +65,201 @@ sourceSets {
     main {
         java {
             srcDir rootProject.file("${minecraftModule}/main/java")
+            srcDirs inheritedSourceDirs('main/java', 'src/main/java') // Fork
             srcDir rootProject.file("${rendererCore}/src")
             srcDir rootProject.file('rtxremix-java/src')
         }
         resources {
             srcDir rootProject.file("${minecraftModule}/main/resources")
+            srcDirs inheritedSourceDirs('main/resources', 'src/main/resources') // Fork
             srcDir rootProject.file("${rendererCore}/main/resources")
         }
     }
     test {
         java {
             srcDir rootProject.file("${minecraftModule}/test/java")
+            srcDirs inheritedSourceDirs('test/java', 'src/test/java') // Fork
             srcDir rootProject.file("${rendererCore}/test")
         }
         resources {
             srcDir rootProject.file("${minecraftModule}/test/resources")
+            srcDirs inheritedSourceDirs('test/resources', 'src/test/resources') // Fork
         }
+    }
+}
+
+// Fork: source inheritance. A version that names a sourceBase in
+// project-state.json compiles that version's Minecraft module, its loader
+// module of this loader id and the renderer core beneath its own Minecraft and
+// loader modules, with three rules over each kind of source root (main java,
+// main resources, test java, test resources):
+//
+// - Override: a file under an own root hides the file at the same path,
+//   relative to its source root, under every inherited root of that kind, so
+//   a renderer-core file is overridden from the version's own Minecraft module
+//   at the same package path.
+// - Exclude: versions/<version>/base-excludes.txt lists the inherited files the
+//   version does not compile at all, one root-relative path per line, '#'
+//   comments. A line that names no inherited file, or a file an own root also
+//   holds, fails the build.
+// - No duplicates: whatever two roots of a kind still both provide after those
+//   two rules fails the build, naming both files. rtxremix-java/src is shared
+//   by every version and is never overridden.
+//
+// A version without a sourceBase inherits nothing: its source sets are the
+// directories above, unfiltered and unchecked, as before. printSourceRoots
+// reports the outcome for the selected target.
+def repositoryPath = { File file -> rootProject.relativePath(file).replace('\\', '/') }
+def sourceKinds = [
+        mainJava: [title: 'main java', set: sourceSets.main.java],
+        mainResources: [title: 'main resources', set: sourceSets.main.resources],
+        testJava: [title: 'test java', set: sourceSets.test.java],
+        testResources: [title: 'test resources', set: sourceSets.test.resources],
+]
+def inheritedModules = sourceBase == null ? [] : [baseMinecraftModule, baseLoaderModule, rendererCore]
+def ownModules = [modulePath, minecraftModule] + (sourceBase == null ? [rendererCore] : [])
+def sourceRoots = sourceKinds.collectEntries { kind, details ->
+    [(kind): details.set.srcDirs.collect { File dir ->
+        def path = repositoryPath(dir)
+        def within = { String module -> path == module || path.startsWith("${module}/") }
+        [dir: dir, path: path, files: [:],
+         origin: ownModules.any(within) ? 'own' : inheritedModules.any(within) ? 'inherited' : 'shared']
+    }]
+}
+def excludesFile = rootProject.file("versions/${state.versionId}/base-excludes.txt")
+def excludedPaths = []
+def excludedFiles = []
+def overriddenFiles = []
+def hiddenFiles = [] as Set
+if (sourceBase != null) {
+    def targetName = "Minecraft ${state.versionId}"
+    sourceRoots.values().flatten().each { root ->
+        if (root.dir.directory) {
+            def base = root.dir.toPath()
+            root.dir.eachFileRecurse(groovy.io.FileType.FILES) { File file ->
+                root.files[base.relativize(file.toPath()).toString().replace('\\', '/')] = file
+            }
+        }
+    }
+    def rootsOf = { String origin -> sourceRoots.values().flatten().findAll { it.origin == origin } }
+
+    if (excludesFile.file) {
+        excludesFile.readLines('UTF-8').eachWithIndex { String line, int index ->
+            // A byte order mark an editor left on the first line is not part of the path.
+            def entry = (index == 0 && line && line.codePointAt(0) == 0xFEFF ? line.substring(1) : line).trim()
+            if (entry.isEmpty() || entry.startsWith('#')) {
+                return
+            }
+            def where = "${repositoryPath(excludesFile)} line ${index + 1}"
+            if (entry.contains('\\') || entry.contains(':')
+                    || entry.split('/', -1).any { it.isEmpty() || it == '.' || it == '..' }) {
+                throw new GradleException(
+                        "${where}: '${entry}' must be a file path relative to a source root, written " +
+                        "with forward slashes, such as com/nvidia/rtxremix/minecraft/mixin/SomeMixin.java")
+            }
+            if (excludedPaths.contains(entry)) {
+                throw new GradleException("${where}: '${entry}' is listed twice")
+            }
+            def inherited = rootsOf('inherited').findAll { it.files.containsKey(entry) }
+            if (inherited.isEmpty()) {
+                throw new GradleException(
+                        "${where}: '${entry}' names no file that ${targetName} inherits from Minecraft " +
+                        "${sourceBase}. Inherited source roots: ${rootsOf('inherited')*.path.join(', ')}")
+            }
+            def own = rootsOf('own').find { it.files.containsKey(entry) }
+            if (own != null) {
+                throw new GradleException(
+                        "${where}: '${entry}' is excluded, and ${targetName} also has it as " +
+                        "${repositoryPath(own.files[entry])}, which already hides the inherited file. " +
+                        'Remove the line or the file.')
+            }
+            excludedPaths << entry
+            inherited.each { excludedFiles << it.files[entry] }
+        }
+    }
+    hiddenFiles.addAll(excludedFiles)
+
+    sourceRoots.each { kind, roots ->
+        roots.findAll { it.origin == 'own' }.each { own ->
+            own.files.each { String path, File file ->
+                roots.findAll { it.origin == 'inherited' && it.files.containsKey(path) }.each {
+                    overriddenFiles << [own: file, inherited: it.files[path]]
+                    hiddenFiles << it.files[path]
+                }
+            }
+        }
+    }
+
+    def duplicates = []
+    sourceRoots.each { kind, roots ->
+        def providers = [:]
+        roots.each { root ->
+            root.files.each { String path, File file ->
+                if (hiddenFiles.contains(file)) {
+                    return
+                }
+                def other = providers.putIfAbsent(path, file)
+                if (other != null) {
+                    duplicates << "${path} (${sourceKinds[kind].title}): ${repositoryPath(other)} and " +
+                            repositoryPath(file)
+                }
+            }
+        }
+    }
+    if (!duplicates.isEmpty()) {
+        throw new GradleException(
+                "Two source roots of ${targetName} provide the same file:\n  ${duplicates.join('\n  ')}\n" +
+                "Keep one of the two files, or hide both inherited ones: override the path from " +
+                "${minecraftModule} or ${modulePath}, or list it in ${repositoryPath(excludesFile)}.")
+    }
+
+    if (!hiddenFiles.isEmpty()) {
+        sourceKinds.values().each { details ->
+            details.set.exclude { element -> hiddenFiles.contains(element.file) }
+        }
+    }
+}
+
+// Fork: the one file the target's source roots of a kind (mainJava,
+// mainResources, testJava, testResources) provide at a root-relative path, for
+// build logic that reads a source file: an own file before an inherited one.
+ext.effectiveSourceFile = { String kind, String relativePath ->
+    def candidates = sourceRoots[kind].collect { new File(it.dir, relativePath) }
+            .findAll { it.file && !hiddenFiles.contains(it) }
+    if (candidates.size() != 1) {
+        throw new GradleException(
+                "Minecraft ${state.versionId} needs exactly one ${relativePath} in its " +
+                "${sourceKinds[kind].title} roots (${sourceRoots[kind]*.path.join(', ')}); found " +
+                (candidates.isEmpty() ? 'none' : candidates.collect(repositoryPath).join(' and ')))
+    }
+    candidates[0]
+}
+
+def sourceRootsReport = {
+    def lines = ["Source roots of Minecraft ${state.versionId} (${loaderEntry.key}), " +
+            (sourceBase == null ? 'which inherits no other version' : "which inherits Minecraft ${sourceBase}")]
+    sourceKinds.each { kind, details ->
+        lines << '' << "${details.title}:"
+        sourceRoots[kind].each { root ->
+            lines << "  ${root.origin.padRight(9)} ${root.path}${root.dir.directory ? '' : ' (absent)'}"
+        }
+    }
+    if (sourceBase != null) {
+        lines << '' << "Overridden files: ${overriddenFiles.size()}"
+        overriddenFiles.each {
+            lines << "  ${repositoryPath(it.own)}" << "    hides ${repositoryPath(it.inherited)}"
+        }
+        lines << '' << "Excluded files (${repositoryPath(excludesFile)}" +
+                "${excludesFile.file ? '' : ', absent'}): ${excludedFiles.size()}"
+        excludedFiles.each { lines << "  ${repositoryPath(it)}" }
+    }
+    lines.join('\n')
+}()
+tasks.register('printSourceRoots') {
+    description = 'Prints the source roots of the selected Minecraft target, with the files it overrides and excludes'
+    group = 'help'
+    doLast {
+        println sourceRootsReport
     }
 }
 
@@ -89,6 +278,14 @@ tasks.withType(Test).configureEach {
     workingDir = repoRoot
     // Keep terrain publication tests independent of the runner's CPU count.
     systemProperty 'rtxremix.chunk.maxInstalledColumnsPerFrame', '8'
+    // Fork: a test that reads a source file takes the selected target's roots
+    // from here, own roots before inherited ones, as repository-relative paths
+    // (TargetSources in the Minecraft module's tests).
+    systemProperty 'rtxremix.target.minecraftVersion', minecraftVersion
+    sourceRoots.each { kind, roots ->
+        systemProperty "rtxremix.target.sourceRoots.${kind}", roots*.path.join(File.pathSeparator)
+    }
+    systemProperty 'rtxremix.target.excludedSources', excludedPaths.join(File.pathSeparator)
 }
 
 // Compiling a runnable target must also leave the native bridge and pinned

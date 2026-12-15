@@ -159,7 +159,7 @@ def test_versions_reports_which_versions_this_checkout_builds(capsys):
     version_catalog.print_report(report)
     lines = capsys.readouterr().out.splitlines()
     assert any(line.startswith("  Minecraft 26.3 (default): primary; built here;") for line in lines), lines
-    assert any(line.startswith("  Minecraft 1.21.1: primary; carried as source, not built here;") for line in lines), (
+    assert any(line.startswith("  Minecraft 1.21.1: primary; declared, not built here; Java 21;") for line in lines), (
         lines
     )
 

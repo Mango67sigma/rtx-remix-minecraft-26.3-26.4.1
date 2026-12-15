@@ -125,8 +125,9 @@ the second benchmarks a save you imported and recorded a camera for.
 - The same CLI exposes SDK sources, worlds, resource packs, launches, benchmarks,
   result comparison, and tooling checks as scriptable subcommands.
 - `rtx.bat versions` lists the catalog's Minecraft targets and says whether
-  each is built here or carried as source only (`builtVersions` in
-  `project-state.json`). `rtx.bat target-status` reports the evidence for one
+  each is built here or only declared (`builtVersions` in
+  `project-state.json`), and which version's sources it inherits
+  (`sourceBase`). `rtx.bat target-status` reports the evidence for one
   target; for a version that is not built here it starts no Gradle build and
   reports its build and live checks as `not-built-here`.
 - `rtx.bat prism signin` opens the selected Prism profile to sign in to a

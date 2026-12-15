@@ -223,6 +223,71 @@
           "packageSourceTask": "jar"
         }
       }
+    },
+    "26.4": {
+      "supportTier": "active",
+      "defaultLoader": "fabric",
+      "sourceBase": "26.3",
+      "minecraft": {
+        "version": "26.4",
+        "module": "versions/26.4/minecraft",
+        "versionRange": "[26.4,26.4.1)",
+        "javaTarget": 25,
+        "dataVersion": 5136,
+        "hostGraphicsBackend": "opengl",
+        "resourcePackFormat": 104
+      },
+      "loaders": {
+        "fabric": {
+          "displayName": "Fabric",
+          "module": "versions/26.4/fabric",
+          "provider": "fabric",
+          "projectPath": ":versions:26.4:fabric",
+          "supportTier": "active",
+          "developmentArtifact": {
+            "directory": "versions/26.4/fabric/build/libs",
+            "pattern": "rtx-remix-renderer-*.jar"
+          },
+          "packagedArtifact": {
+            "directory": "versions/26.4/fabric/build/distributions",
+            "pattern": "rtx-remix-renderer-{modVersion}-mc{minecraftVersion}-fabric-{architecture}.jar"
+          },
+          "installedJar": "rtx-remix-renderer-fabric.jar",
+          "builtinResourcePack": "fabric",
+          "builtinResourcePackListed": false,
+          "gradle": {
+            "build": ":versions:26.4:fabric:build",
+            "test": ":versions:26.4:fabric:test",
+            "package": ":versions:26.4:fabric:package",
+            "prepare": [
+              ":versions:26.4:fabric:stageFabricApi"
+            ]
+          },
+          "prism": {
+            "uid": "net.fabricmc.fabric-loader",
+            "name": "Fabric Loader",
+            "version": "0.20.1"
+          },
+          "gradlePlugin": {
+            "id": "net.fabricmc.fabric-loom",
+            "version": "1.20.2",
+            "repository": "https://maven.fabricmc.net/"
+          },
+          "loader": {
+            "coordinate": "net.fabricmc:fabric-loader",
+            "version": "0.20.1",
+            "versionRange": ">=0.20.1"
+          },
+          "api": {
+            "coordinate": "net.fabricmc.fabric-api:fabric-api",
+            "version": "0.169.4+26.4",
+            "versionRange": ">=0.169.4+26.4"
+          },
+          "metadataFile": "fabric.mod.json",
+          "archiveBaseName": "rtx-remix-renderer",
+          "packageSourceTask": "jar"
+        }
+      }
     }
   }
 }
