@@ -34,6 +34,10 @@ ext.sharedBuildArches = buildArches
 ext.sharedArchProperty = archProperty
 ext.sharedBuildVersion = resolvedBuildVersion
 
+// Fork: a release carries every Minecraft version project-state.json builds,
+// and this script builds and checks the other versions' pieces of it.
+apply from: 'gradle/release-versions.gradle'
+
 def runtimeFetchServices = objects.newInstance(RuntimeFetchServices)
 def runtimeManifest = file('packman/remix-sdk.packman.xml')
 def packmanDirectory = file('packman')
@@ -396,6 +400,11 @@ def stageReleaseArchiveTask = tasks.register('stageReleaseArchive', Sync) {
     description = 'Stages loader components, shared runtimes, release content, and installer'
     group = 'build'
     dependsOn declaredLoaders.collect { "${it.projectPath}:verifyInstallerThinJar" }
+    // Fork: every built version's components and JARs have to be there, built
+    // from this commit and tree, before any of them is staged.
+    dependsOn 'verifyReleaseComponents'
+    inputs.files(otherReleaseComponents.collect { [it.packagedJar, it.stamp] })
+            .withPropertyName('otherReleaseComponents')
     // Fork: fetch and compile only the architectures the catalog declares, so a
     // win64-only catalog builds its release without an ARM64 toolset.
     dependsOn supportedRuntimeArches.collect { fetchRuntimeSdkTasks[it] },
@@ -412,6 +421,12 @@ def stageReleaseArchiveTask = tasks.register('stageReleaseArchive', Sync) {
     declaredLoaders.each { loader ->
         from(installerThinArchives[loader.id]) {
             into "components/${loader.id}"
+        }
+    }
+    // Fork: the components of the other built versions, from their own builds.
+    otherReleaseComponents.each { component ->
+        from(component.thinJar) {
+            into "components/${component.loaderId}"
         }
     }
     into('runtime') {
@@ -438,6 +453,9 @@ def stageReleaseArchiveTask = tasks.register('stageReleaseArchive', Sync) {
                 layout.buildDirectory.dir('release/runtime').get().asFile,
                 projectDir,
                 supportedRuntimeArches)
+        // Fork: the one runtime the bundle carries has to be every built
+        // version's, so it is compared with each self-contained JAR's payload.
+        checkReleaseComponents(layout.buildDirectory.dir('release/runtime').get().asFile)
     }
 }
 
@@ -446,7 +464,8 @@ def releaseArchiveTask = tasks.register('releaseArchive', Zip) {
     group = 'build'
     dependsOn stageReleaseArchiveTask
     from(stageReleaseArchiveTask)
-    archiveBaseName.set("rtx-remix-renderer-mc${minecraftVersion}")
+    // Fork: the name states every Minecraft version the bundle carries.
+    archiveBaseName.set("rtx-remix-renderer-${releaseMinecraftVersions.collect { "mc${it}" }.join('-')}")
     archiveVersion.set(resolvedBuildVersion)
     archiveClassifier.set('installer')
     destinationDirectory.set(layout.buildDirectory.dir('distributions'))
@@ -467,6 +486,11 @@ def stageReleaseAssetsTask = tasks.register('stageReleaseAssets', Sync) {
         packageVariants.each { variant ->
             from(loaderArchives[loader.id][variant])
         }
+    }
+    // Fork: the self-contained JARs of the other built versions, which
+    // stageReleaseArchive's verifyReleaseComponents found current.
+    otherReleaseComponents.each { component ->
+        from(component.packagedJar)
     }
     from(materialsArchiveTask)
     from(worldArchiveTask)

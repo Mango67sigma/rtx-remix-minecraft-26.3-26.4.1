@@ -6,8 +6,9 @@
 The build workflow takes its matrix from builtVersions through validate-project-state.ps1, so a catalog that builds
 26.3 and 26.4 gets a build-and-test job and a package job for each, and each job passes its own version to Gradle as
 one quoted argument. Nothing in the workflows is keyed to a single version: they name none, keep no state between jobs,
-and upload nothing from a matrix job. The release workflow stages one version's files, so with more than one built
-version it refuses to draft them as the release."""
+and upload nothing from a matrix job. The release workflow builds one release of every built version: each built
+version other than the default one in a Gradle invocation of its own, then the default one, which assembles the
+release (test_release_assembly.py)."""
 
 import json
 import os
@@ -16,6 +17,8 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+
+from rtx_tools import release
 
 from . import ci
 from .target import FORK_TARGET, catalog_building, registry_for
@@ -220,74 +223,88 @@ def built_versions_from(validator: Path, tmp_path: Path, name: str) -> str:
     return ci.written_values(environment)["PROJECT_BUILT_VERSIONS"]
 
 
-GUARD = "Refuse to draft one built version as the release"
+OTHERS = "Build the other built versions"
+STAGE = "Stage the release files"
 
 
-def test_the_release_workflow_drafts_nothing_from_one_of_several_built_versions(both_built: Path, tmp_path: Path):
-    guard = ci.step(RELEASE, "build", GUARD)
-    workspace = tmp_path / "release"
-    workspace.mkdir()
-    built = built_versions_from(both_built, tmp_path, "both")
-    assert built == "26.3,26.4"
-
-    for selected in BOTH:
-        refused = ci.run_step(
-            guard,
-            workspace,
-            {"PROJECT_BUILT_VERSIONS": built, "PROJECT_MINECRAFT_VERSION": selected, "CREATE_DRAFT": "true"},
-        )
-
-        assert refused.returncode == 1
-        assert "::error::project-state.json builds Minecraft 26.3 and 26.4" in refused.stdout
-        assert f"stages those of Minecraft {selected} alone, so it drafts no release" in refused.stdout
-
-    files_only = ci.run_step(
-        guard,
-        workspace,
-        {"PROJECT_BUILT_VERSIONS": built, "PROJECT_MINECRAFT_VERSION": FORK_TARGET, "CREATE_DRAFT": "false"},
-    )
-    assert files_only.returncode == 0, files_only.stdout + files_only.stderr
+def release_values(validator: Path, tmp_path: Path, name: str) -> dict[str, str]:
+    """What the release job's validation step gives the later steps: it selects no version, so the default one."""
+    validate_step = ci.step(RELEASE, "build", "Validate the selected project target")
+    assert not any("-MinecraftVersion" in line for line in validate_step)
+    assert "        env:" not in validate_step
+    environment = tmp_path / f"{name}-env.txt"
+    result, _ = ci.validate(validator, tmp_path, "-GitHubEnvironment", str(environment))
+    assert result.returncode == 0, result.stdout + result.stderr
+    return ci.written_values(environment)
 
 
-def test_the_release_workflow_still_drafts_the_release_of_a_single_built_version(tmp_path: Path):
-    guard = ci.step(RELEASE, "build", GUARD)
-    workspace = tmp_path / "release"
-    workspace.mkdir()
-    validator = ci.scratch_checkout(tmp_path / "checkout", catalog_building(FORK_TARGET))
-    built = built_versions_from(validator, tmp_path, "one")
-    assert built == FORK_TARGET
-
-    for create_draft in ("true", "false"):
-        result = ci.run_step(
-            guard,
-            workspace,
-            {"PROJECT_BUILT_VERSIONS": built, "PROJECT_MINECRAFT_VERSION": FORK_TARGET, "CREATE_DRAFT": create_draft},
-        )
-
+def run_release_build(values: dict[str, str], workspace: Path) -> list[list[str]]:
+    """The release job's Gradle invocations, from its two build steps run in order against a stub gradlew.bat."""
+    ci.stub_gradle(workspace)
+    for name in (OTHERS, STAGE):
+        result = ci.run_step(ci.step(RELEASE, "build", name), workspace, values)
         assert result.returncode == 0, result.stdout + result.stderr
-        assert result.stdout.strip() == ""
+    return ci.gradle_calls(workspace)
 
 
-def test_the_release_guard_stands_before_the_build_and_on_every_path_to_a_draft():
+def test_the_release_job_builds_every_other_version_and_then_assembles_in_the_default_one(
+    both_built: Path, tmp_path: Path
+):
+    values = release_values(both_built, tmp_path, "both")
+    assert (values["PROJECT_BUILT_VERSIONS"], values["PROJECT_MINECRAFT_VERSION"]) == ("26.3,26.4", FORK_TARGET)
+
+    calls = run_release_build(values, tmp_path / "release")
+
+    # Each version passed whole, as one quoted argument, and the same invocations the release command runs.
+    assert calls == [["releaseComponents", "-PmcVersion=26.4"], ["stageReleaseAssets", f"-PmcVersion={FORK_TARGET}"]]
+    state = catalog_building(*BOTH)
+    root = tmp_path / "catalog"
+    root.mkdir()
+    (root / "project-state.json").write_text(json.dumps(state), encoding="utf-8")
+    assert calls == release.gradle_invocations(root)
+
+
+def test_the_release_job_of_a_single_built_version_builds_it_alone(tmp_path: Path):
+    validator = ci.scratch_checkout(tmp_path / "checkout", catalog_building(FORK_TARGET))
+    values = release_values(validator, tmp_path, "one")
+
+    assert run_release_build(values, tmp_path / "release") == [["stageReleaseAssets", f"-PmcVersion={FORK_TARGET}"]]
+
+
+def test_a_failing_build_of_another_version_stops_the_release_job(both_built: Path, tmp_path: Path):
+    values = release_values(both_built, tmp_path, "failing")
+    workspace = tmp_path / "failing"
+    workspace.mkdir()
+    (workspace / "gradlew.bat").write_text("@echo off\r\nexit /b 7\r\n", encoding="ascii")
+
+    result = ci.run_step(ci.step(RELEASE, "build", OTHERS), workspace, values)
+
+    assert result.returncode == 7
+
+
+def test_the_release_job_selects_no_version_and_checks_every_built_one():
     build_job = "\n".join(ci.job(RELEASE, "build"))
-    guard = ci.step(RELEASE, "build", GUARD)
+    release_text = RELEASE.read_text(encoding="utf-8")
 
-    # After the validator has named the built versions, before Java is set up and anything is built.
-    assert build_job.index("-GitHubEnvironment $env:GITHUB_ENV") < build_job.index(f"- name: {GUARD}")
-    assert build_job.index(f"- name: {GUARD}") < build_job.index("actions/setup-java@")
-    assert build_job.index(f"- name: {GUARD}") < build_job.index("stageReleaseAssets")
-    assert ci.step_environment(guard, {"inputs.create_draft": "true"}) == {"CREATE_DRAFT": "true"}
-    # The draft job runs only with create_draft and only after the build job, so the guard covers every draft.
+    # A release is every built version's, so the workflow has no input that picks one, and nothing refuses a draft.
+    assert "minecraft_version" not in release_text
+    assert "Refuse to draft" not in release_text
+    # The other versions are built after Java is set up and before the default version assembles the release, and the
+    # staged files are checked against every built version.
+    assert build_job.index("actions/setup-java@") < build_job.index(f"- name: {OTHERS}")
+    assert build_job.index(f"- name: {OTHERS}") < build_job.index(f"- name: {STAGE}")
+    verify = ci.step(RELEASE, "build", "Verify every built version is staged")
+    assert any("-ReleaseAssetsDirectory" in line for line in verify)
+    # The draft job still runs only with create_draft, after the build job, and from main.
     draft = ci.job(RELEASE, "draft")
     assert "    needs: build" in draft
     assert "inputs.create_draft" in next(line for line in draft if line.startswith("    if:"))
-    # One build job, no matrix: a run stages one version, and its artifacts cannot be mixed with another run's.
-    release = RELEASE.read_text(encoding="utf-8")
-    assert "matrix" not in release and "strategy" not in release
+    # One build job, no matrix: a run builds every version itself, so no artifacts of two runs are mixed.
+    assert "matrix" not in release_text and "strategy" not in release_text
 
 
 def test_the_release_build_passes_the_selected_version_as_one_quoted_argument(tmp_path: Path):
-    stage = ci.step(RELEASE, "build", "Stage the release files")
+    stage = ci.step(RELEASE, "build", STAGE)
     for selected in BOTH:
         workspace = ci.stub_gradle(tmp_path / f"release-{selected}")
 

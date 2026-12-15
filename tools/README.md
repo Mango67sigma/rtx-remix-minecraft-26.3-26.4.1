@@ -130,6 +130,7 @@ tools\rtx.bat run --runs 1
 tools\rtx.bat run --world MyWorld --camera benchmark --resource-pack none
 tools\rtx.bat open
 tools\rtx.bat check
+tools\rtx.bat release --dry-run
 ```
 
 The first `run` benchmarks the shipped demo world with its `benchmark` camera;
@@ -145,6 +146,13 @@ the second benchmarks a save you imported and recorded a camera for.
   (`sourceBase`). `rtx.bat target-status` reports the evidence for one
   target; for a version that is not built here it starts no Gradle build and
   reports its build and live checks as `not-built-here`.
+- `rtx.bat release` builds one release of every version in `builtVersions`:
+  Gradle's `releaseComponents` for each built version other than the default
+  one, then `stageReleaseAssets` for the default one, which checks that every
+  version's pieces come from the current commit and tree and stages the files
+  in `build/release-assets/`. `--dry-run` prints the Gradle invocations.
+  [Getting Started](../docs/GETTING_STARTED.md#one-release-for-every-built-version)
+  describes the release.
 - `rtx.bat prism signin` opens the selected Prism profile to sign in to a
   Microsoft account that owns Minecraft: Java Edition.
 - `rtx.bat doctor [--loader <loader-id>]` is a read-only **benchmark**
@@ -463,6 +471,7 @@ when `PUBLIC_COMMIT_RANGE` is set; standard sign-off and review trailers are exe
 | `config.local.json` | Ignored local choices and mutable pin/SDK state |
 | `docs/` | Benchmark, fixture, profiler, and developer-launcher documentation |
 | `src/rtx_tools/diagnostics.py`, `src/rtx_tools/_diag_win32.py` | Hang capture and Win32 focus cycling |
+| `src/rtx_tools/release.py` | `rtx.bat release`: the Gradle invocations of a release of every built version |
 | `results/` | Benchmark manifests, captures, and generated dashboard. Outputs are git-ignored |
 | `tracy-tools/` | Downloaded Tracy capture and export binaries. Git-ignored |
 | `assets/` | Locally imported or fetched worlds and resource packs in ignored subdirectories; authored screenshot sets under `shots/` |

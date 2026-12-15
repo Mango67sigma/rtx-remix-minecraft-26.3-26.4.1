@@ -1,9 +1,16 @@
 # SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 # SPDX-License-Identifier: Apache-2.0
 
-# Builds the selected target's release files and drafts a release. Nothing here publishes:
+# Builds the release files and drafts a release. Nothing here publishes:
 # a person writes the notes, smoke-tests the draft, and publishes it, and
 # GitHub creates the tag at that moment.
+#
+# Fork: one release carries every Minecraft version project-state.json builds
+# (builtVersions): the self-contained JAR of each, one installer bundle with
+# each one's component, and the Materials and Showcase World zips. Gradle
+# builds one version per invocation, so the job builds the pieces of every
+# other built version first and then assembles the release in a build of the
+# default version, which checks that every piece comes from this commit.
 
 name: release
 
@@ -14,10 +21,6 @@ on:
         description: Draft a release from main. Turn off to build files only.
         type: boolean
         default: true
-      minecraft_version:
-        description: Minecraft version from project-state.json to release. Empty releases its defaultMinecraftVersion.
-        type: string
-        default: ""
 
 # Each job asks for what it needs; the build only reads.
 permissions: {}
@@ -39,30 +42,10 @@ jobs:
           persist-credentials: false
       - name: Validate the selected project target
         id: project_state
-        env:
-          RELEASE_MINECRAFT_VERSION: ${{ inputs.minecraft_version }}
         run: >
           & "$env:GITHUB_WORKSPACE\.github\scripts\validate-project-state.ps1"
-          -MinecraftVersion $env:RELEASE_MINECRAFT_VERSION
           -GitHubEnvironment $env:GITHUB_ENV
           -GitHubOutput $env:GITHUB_OUTPUT
-      # Fork: one release carries the files of every Minecraft version that
-      # project-state.json builds, and this job stages the files of one. With
-      # more than one built version a draft would pass a part of the release
-      # off as the whole, so the job stops here, before it builds anything.
-      # With create_draft off it builds the selected version's files alone.
-      - name: Refuse to draft one built version as the release
-        env:
-          CREATE_DRAFT: ${{ inputs.create_draft }}
-        run: |
-          $built = @($env:PROJECT_BUILT_VERSIONS -split ',' | Where-Object { $_ })
-          if ($env:CREATE_DRAFT -eq 'true' -and $built.Count -gt 1) {
-            Write-Host ("::error::project-state.json builds Minecraft $($built -join ' and '), and one release carries " +
-              "the files of every built version. This workflow stages those of Minecraft " +
-              "$env:PROJECT_MINECRAFT_VERSION alone, so it drafts no release. Make the release by hand, or run " +
-              "the workflow with create_draft off to build these files only.")
-            exit 1
-          }
       - uses: actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad # v6.1.0
         with:
           distribution: temurin
@@ -82,10 +65,20 @@ jobs:
             "title=$title"
             "support_tier=$env:PROJECT_SUPPORT_TIER"
           ) | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+      # Fork: each built version other than the selected one, the default,
+      # builds and records its self-contained JAR and component in a Gradle
+      # invocation of its own.
       # The pinned runtime comes from public Packman; no credentials are used.
+      - name: Build the other built versions
+        run: |
+          $others = @($env:PROJECT_BUILT_VERSIONS -split ',' | Where-Object { $_ -and $_ -ne $env:PROJECT_MINECRAFT_VERSION })
+          foreach ($version in $others) {
+            & "$env:GITHUB_WORKSPACE\gradlew.bat" releaseComponents "-PmcVersion=$version"
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
       - name: Stage the release files
         run: '& "$env:GITHUB_WORKSPACE\gradlew.bat" stageReleaseAssets "-PmcVersion=$env:PROJECT_MINECRAFT_VERSION"'
-      - name: Verify every declared loader is staged
+      - name: Verify every built version is staged
         run: >
           & "$env:GITHUB_WORKSPACE\.github\scripts\validate-project-state.ps1"
           -MinecraftVersion $env:PROJECT_MINECRAFT_VERSION

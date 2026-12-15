@@ -390,38 +390,146 @@ if ($GitHubOutput) {
 }
 
 if ($ReleaseAssetsDirectory) {
+    # Fork: a release carries every built version (the selected version alone
+    # for a catalog without builtVersions, as NVIDIA's): the self-contained JAR
+    # of each of its loaders, one installer bundle named for those versions
+    # that holds each one's thin component and the runtime once, and one
+    # Materials zip whose pack declares the range of their resource pack
+    # formats, beside the Showcase World. Nothing else is staged.
+    $releaseVersionIds = if ($state.PSObject.Properties['builtVersions']) {
+        @($validatedVersions.Keys | Where-Object { $builtVersionIds -ccontains $_ })
+    } else {
+        @($targetVersionId)
+    }
     $assetDirectory = (Resolve-Path -LiteralPath $ReleaseAssetsDirectory).Path
-    $releaseJars = @(Get-ChildItem -LiteralPath $assetDirectory -File -Filter '*.jar')
-    $expectedJarCount = $targetVersion.LoaderIds.Count
-    if ($releaseJars.Count -ne $expectedJarCount) {
-        throw "Expected one staged universal release JAR per loader for Minecraft $targetVersionId ($expectedJarCount); found $($releaseJars.Count)."
+    $expectedJars = @()
+    $expectedComponents = @()
+    $packFormats = @()
+    foreach ($releaseVersionId in $releaseVersionIds) {
+        $releaseVersion = $validatedVersions[$releaseVersionId]
+        $releaseMinecraft = [string]$releaseVersion.Minecraft.version
+        if ($releaseVersion.Minecraft.PSObject.Properties['resourcePackFormat']) {
+            $packFormats += [int]$releaseVersion.Minecraft.resourcePackFormat
+        }
+        foreach ($loaderProperty in $releaseVersion.LoaderProperties) {
+            $loaderId = $loaderProperty.Name
+            $loader = $loaderProperty.Value
+            $moduleBuild = Join-Path $projectRoot "$($loader.module)\build"
+            $name = "$modId-$modVersion-mc$releaseMinecraft-$loaderId.jar"
+            $moduleJar = Join-Path $moduleBuild "distributions\$name"
+            $releaseJar = Join-Path $assetDirectory $name
+            if (-not (Test-Path -LiteralPath $moduleJar -PathType Leaf)) {
+                throw "No universal packaged JAR exists for target '$releaseVersionId/$loaderId'."
+            }
+            if (-not (Test-Path -LiteralPath $releaseJar -PathType Leaf)) {
+                throw "The staged release assets do not contain '$name'."
+            }
+            if ((Get-FileHash -LiteralPath $moduleJar -Algorithm SHA256).Hash -ne
+                (Get-FileHash -LiteralPath $releaseJar -Algorithm SHA256).Hash) {
+                throw "The staged '$name' does not match its packaged module artifact."
+            }
+            $expectedJars += $name
+            $component = "$modId-$modVersion-mc$releaseMinecraft-$loaderId-thin.jar"
+            $expectedComponents += [pscustomobject]@{
+                Entry = "components/$loaderId/$component"
+                Module = Join-Path $moduleBuild "installer-components\$component"
+            }
+        }
     }
-    foreach ($loaderProperty in $targetVersion.LoaderProperties) {
-        $loaderId = $loaderProperty.Name
-        $loader = $loaderProperty.Value
-        $distributionDirectory = Join-Path $projectRoot "$($loader.module)\build\distributions"
-        $name = "$modId-$modVersion-mc$targetVersionId-$loaderId.jar"
-        $moduleJar = Join-Path $distributionDirectory $name
-        $releaseJar = Join-Path $assetDirectory $name
-        if (-not (Test-Path -LiteralPath $moduleJar -PathType Leaf)) {
-            throw "No universal packaged JAR exists for target '$targetVersionId/$loaderId'."
-        }
-        if (-not (Test-Path -LiteralPath $releaseJar -PathType Leaf)) {
-            throw "The staged release assets do not contain '$name'."
-        }
-        if ((Get-FileHash -LiteralPath $moduleJar -Algorithm SHA256).Hash -ne
-            (Get-FileHash -LiteralPath $releaseJar -Algorithm SHA256).Hash) {
-            throw "The staged '$name' does not match its packaged module artifact."
-        }
+    $releaseJars = @(Get-ChildItem -LiteralPath $assetDirectory -File -Filter '*.jar' | ForEach-Object Name | Sort-Object)
+    $unexpectedJars = @($releaseJars | Where-Object { $expectedJars -cnotcontains $_ })
+    if ($releaseJars.Count -ne $expectedJars.Count -or $unexpectedJars.Count -ne 0) {
+        throw "Expected the universal release JARs $($expectedJars -join ', ') for Minecraft $($releaseVersionIds -join ', '); found $($releaseJars -join ', ')."
     }
+    $bundleName = "$modId-$(($releaseVersionIds | ForEach-Object { "mc$($validatedVersions[$_].Minecraft.version)" }) -join '-')-*-installer.zip"
+    $staged = [ordered]@{}
     @(
-        @{ Pattern = 'RTX-Remix-Materials-*.zip'; Name = 'materials archive' }
-        @{ Pattern = 'RTX-Remix-Showcase-World-*.zip'; Name = 'showcase world archive' }
-        @{ Pattern = '*-installer.zip'; Name = 'installer archive' }
+        @{ Key = 'materials'; Pattern = 'RTX-Remix-Materials-*.zip'; Name = 'materials archive' }
+        @{ Key = 'world'; Pattern = 'RTX-Remix-Showcase-World-*.zip'; Name = 'showcase world archive' }
+        @{ Key = 'bundle'; Pattern = $bundleName; Name = "installer archive named $bundleName" }
     ) | ForEach-Object {
         $matches = @(Get-ChildItem -LiteralPath $assetDirectory -File -Filter $_.Pattern)
         if ($matches.Count -ne 1) {
             throw "Expected one staged $($_.Name); found $($matches.Count)."
+        }
+        $staged[$_.Key] = $matches[0]
+    }
+    $otherFiles = @(Get-ChildItem -LiteralPath $assetDirectory -Force | Where-Object {
+        $expectedJars -cnotcontains $_.Name -and @($staged.Values | ForEach-Object Name) -cnotcontains $_.Name
+    } | ForEach-Object Name)
+    if ($otherFiles.Count -ne 0) {
+        throw "The staged release assets also hold $($otherFiles -join ', ')."
+    }
+
+    Add-Type -AssemblyName System.IO.Compression
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    $bundle = [IO.Compression.ZipFile]::OpenRead($staged['bundle'].FullName)
+    try {
+        $entries = @($bundle.Entries | ForEach-Object FullName)
+        foreach ($component in $expectedComponents) {
+            $entry = $bundle.GetEntry($component.Entry)
+            if ($null -eq $entry) {
+                throw "The installer archive does not contain $($component.Entry)."
+            }
+            if (-not (Test-Path -LiteralPath $component.Module -PathType Leaf)) {
+                throw "No installer component exists at $($component.Module)."
+            }
+            $sha = [Security.Cryptography.SHA256]::Create()
+            $stream = $entry.Open()
+            try {
+                $entryHash = [BitConverter]::ToString($sha.ComputeHash($stream)).Replace('-', '')
+            } finally {
+                $stream.Dispose()
+                $sha.Dispose()
+            }
+            if ($entryHash -ne (Get-FileHash -LiteralPath $component.Module -Algorithm SHA256).Hash) {
+                throw "The installer archive's $($component.Entry) does not match its module's installer component."
+            }
+        }
+        $componentJars = @($entries | Where-Object { $_ -like 'components/*.jar' })
+        $unexpectedComponents = @($componentJars | Where-Object { @($expectedComponents.Entry) -cnotcontains $_ })
+        if ($unexpectedComponents.Count -ne 0) {
+            throw "The installer archive also carries the components $($unexpectedComponents -join ', ')."
+        }
+        foreach ($architecture in $architectures) {
+            if ($entries -cnotcontains "runtime/native/remix-sdk-$architecture/d3d9.dll") {
+                throw "The installer archive carries no runtime for $architecture."
+            }
+        }
+        $runtimeFolders = @($entries | Where-Object { $_ -like 'runtime/native/remix-sdk-*/d3d9.dll' })
+        if ($runtimeFolders.Count -ne $architectures.Count) {
+            throw "The installer archive carries the runtimes $($runtimeFolders -join ', '), not one for each of $($architectures -join ', ')."
+        }
+        foreach ($required in @('project-state.json', 'installer.ps1', 'install.bat',
+                "resourcepacks/$($staged['materials'].Name)", "saves/$($staged['world'].Name)")) {
+            if ($entries -cnotcontains $required) {
+                throw "The installer archive does not contain $required."
+            }
+        }
+    } finally {
+        $bundle.Dispose()
+    }
+
+    if ($packFormats.Count -ne 0) {
+        $materials = [IO.Compression.ZipFile]::OpenRead($staged['materials'].FullName)
+        try {
+            $metaEntry = $materials.GetEntry('pack.mcmeta')
+            if ($null -eq $metaEntry) {
+                throw "The materials archive has no pack.mcmeta."
+            }
+            $reader = [IO.StreamReader]::new($metaEntry.Open())
+            try {
+                $pack = ($reader.ReadToEnd() | ConvertFrom-Json).pack
+            } finally {
+                $reader.Dispose()
+            }
+        } finally {
+            $materials.Dispose()
+        }
+        $lowest = ($packFormats | Measure-Object -Minimum).Minimum
+        $highest = ($packFormats | Measure-Object -Maximum).Maximum
+        if ($pack.min_format -ne $lowest -or $pack.max_format -ne $highest) {
+            throw "The materials archive declares resource pack formats $($pack.min_format) to $($pack.max_format); Minecraft $($releaseVersionIds -join ', ') need $lowest to $highest."
         }
     }
 }

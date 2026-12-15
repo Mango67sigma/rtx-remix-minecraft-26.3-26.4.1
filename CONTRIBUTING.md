@@ -435,28 +435,41 @@ Use the actual target branch instead of `main` if the change targets another
 branch. Keep machine-local choices in ignored `tools/config.local.json`; the
 shipped defaults pin the demo world and art pack and select no graphics preset.
 
-To build an installable release, run `.\gradlew.bat releaseArchive`. It
-verifies the 26.3 Fabric component, stages it under
+To build an installable release, run `.\tools\rtx.bat release`. A release
+carries every Minecraft version in `builtVersions`, 26.3 and 26.4, and Gradle
+configures one version per invocation, so the command runs
+`.\gradlew.bat releaseComponents "-PmcVersion=26.4"`, which builds, tests and
+packages 26.4's pieces and records the commit and tree they come from, and then
+`.\gradlew.bat stageReleaseAssets "-PmcVersion=26.3"`. Run alone,
+`releaseArchive` or `stageReleaseAssets` fails, naming the invocation to run,
+unless every other built version's pieces are there and were built from the
+current commit and tree. The bundle verifies each version's Fabric component,
+stages them all under
 `build/release/components/fabric/`, stages the runtime of every architecture
 the catalog declares, x64 alone in this fork, once under
 `build/release/runtime/`, and adds the RTX Remix Materials and RTX Remix
 Showcase World zips, the installer, its documentation, `project-state.json`,
 and the license notices, and writes a ZIP with the same layout,
-`build/distributions/rtx-remix-renderer-mc26.3-<buildVersion>-installer.zip`.
-The installer assembles the component and the host architecture's runtime
-into a self-contained JAR. The release is always universal, covering every
-declared architecture, so `releaseArchive` refuses `-Parch`. Standalone
+`build/distributions/rtx-remix-renderer-mc26.3-mc26.4-<buildVersion>-installer.zip`.
+It checks that the runtime it carries once is the runtime payload of every
+version's self-contained JAR. The installer asks which Minecraft version to
+install and assembles that version's component and the host architecture's
+runtime into a self-contained JAR. The release is always universal, covering
+every declared architecture, so the release tasks refuse `-Parch`. Standalone
 `package` artifacts remain self-contained: one universal JAR, or with `-Parch`
 one JAR for that declared architecture. The baseline resource pack is built
 into every JAR.
 
 The pack and world come from the `resourcePack` and `world` pins in
 `tools/config.json` that development launches use, so moving a pin changes the
-next release too. `.\gradlew.bat stageReleaseAssets` collects the four files a
-release carries in `build/release-assets/`:
-`rtx-remix-renderer-<mod-version>-mc26.3-fabric.jar`, the Materials zip, the
+next release too. `stageReleaseAssets` collects the five files a release
+carries in `build/release-assets/`:
+`rtx-remix-renderer-<mod-version>-mc26.3-fabric.jar`,
+`rtx-remix-renderer-<mod-version>-mc26.4-fabric.jar`, the Materials zip, whose
+pack declares the resource pack formats of 26.3 and 26.4 as one range, the
 Showcase World zip, and the installer bundle. Only these release tasks download
-the pack and world; `build`, `test`, and `package` never do.
+the pack and world; `build`, `test`, `package`, and `releaseComponents` never
+do.
 
 ### Visual Comparisons
 
@@ -603,7 +616,7 @@ gate. On a pull request it also scans the added commit messages.
 The workflow uses read-only repository permissions and no secrets, including
 for fork pull requests. The builds fetch the pinned runtime from public
 Packman, so they need no credentials. Never add private ones to a workflow.
-Run `releaseArchive` locally when validating release packaging. A maintainer starts the separate
+Run `.\tools\rtx.bat release` locally when validating release packaging. A maintainer starts the separate
 [`release`](.github/workflows/release.yml) workflow described under
 [Releases](#releases).
 Benchmarks are a developer tool, not a public pull request or post-merge gate:
@@ -623,36 +636,37 @@ A maintainer releases by raising `mod.version` in `project-state.json`, which
 the build, the installer, and the release workflow all read, and closing the
 `## Unreleased` section of [CHANGELOG.md](CHANGELOG.md) under that version and
 the date in the same commit, merging that, and running the
-[`release`](.github/workflows/release.yml) workflow from the Actions tab. It
-builds the selected Minecraft target's manifest-derived release assets with
-`stageReleaseAssets` on a GitHub-hosted runner. The same job verifies and
+[`release`](.github/workflows/release.yml) workflow from the Actions tab. On a
+GitHub-hosted runner it builds the release of every version in
+`builtVersions`, as `tools\rtx.bat release` does: `releaseComponents` for each
+built version other than the default one, then `stageReleaseAssets` for the
+default one, and checks the staged files with
+`validate-project-state.ps1 -ReleaseAssetsDirectory`, which expects exactly each
+built version's JAR, one bundle named for the built versions that carries each
+one's component and the runtime once, a Materials zip whose range covers them,
+and the Showcase World zip. The same job verifies and
 uploads the `remixbridge.dll` and `remixbridge.pdb` pair of every declared
 architecture, x64 here, as
-the `minecraft-bridge-release` Actions artifact. The default target uses
-`v<mod-version>`; another target uses
-`mc/<minecraft-version>/v<mod-version>` so versions can ship independently.
-Tags are immutable, and existing published tag names are never rewritten.
+the `minecraft-bridge-release` Actions artifact. The release uses the tag
+`v<mod-version>`. Tags are immutable, and existing published tag names are
+never rewritten.
 
 A draft has no tag yet. A person writes the release notes from that changelog
 section and pastes them into the draft, installs the draft's bundle on an RTX
 machine to smoke-test it, then publishes it; GitHub creates the tag at that
 moment, so do not push the tag beforehand.
 
-This fork's releases so far were made by hand instead: build the four files on
-the release commit with `.\gradlew.bat stageReleaseAssets`, install the bundle
+This fork's releases so far were made by hand instead: build the files on
+the release commit with `.\tools\rtx.bat release`, install the bundle
 on an RTX machine to smoke-test it, push the commit with an annotated tag
 `v<mod-version>`, and attach the files to a release made from that tag. Up to
 0.1.4 they were built with `-Parch=win64`. The installer release is now always
 universal and refuses `-Parch`, and universal means every architecture the
 catalog declares: this fork's `architectures` is `["win64"]`, so on an x64
-computer with the x64 C++ tools `.\gradlew.bat stageReleaseAssets`, without
+computer with the x64 C++ tools `.\tools\rtx.bat release`, without
 `-Parch`, builds the x64 release and needs no ARM64 toolset or runtime. The
 workflow refuses a version whose release or tag exists, so a version takes one
-path or the other. The workflow stages the files of one Minecraft version, and
-a release of this fork carries those of every version in `builtVersions`, so
-once the catalog builds more than one version the workflow refuses to draft,
-before it builds anything; with `create_draft` off it still builds the
-selected version's files alone.
+path or the other.
 
 ## Developer Certificate of Origin
 

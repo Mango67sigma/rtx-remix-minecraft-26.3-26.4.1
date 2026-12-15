@@ -12,7 +12,18 @@ import shutil
 import sys
 from pathlib import Path
 
-from . import client, diagnostics, install, launcher, loader_registry, prism, sdk, target_status, version_catalog
+from . import (
+    client,
+    diagnostics,
+    install,
+    launcher,
+    loader_registry,
+    prism,
+    release,
+    sdk,
+    target_status,
+    version_catalog,
+)
 from . import config as tools_config
 from .benchmark import catalog, runner, screenshots, tracy, util
 
@@ -578,6 +589,10 @@ def cmd_check(args) -> int:
     if args.tests:
         util.run([sys.executable, "-m", "pytest", "-q"], cwd=cwd)
     return 0
+
+
+def cmd_release(args) -> int:
+    return release.build_release(dry_run=args.dry_run)
 
 
 def cmd_version_catalog(args) -> int:
@@ -1436,6 +1451,21 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--no-types", action="store_true", help="skip ty type checking")
     p.add_argument("--tests", action="store_true", help="also run benchmark, JFR-profiler, and launcher tests")
     p.set_defaults(func=cmd_check)
+
+    p = sub.add_parser(
+        "release",
+        help="build the release of every Minecraft version this checkout builds",
+        description=(
+            "Builds one release for every version in builtVersions of project-state.json: runs Gradle's "
+            "releaseComponents for each built version other than the default one, then stageReleaseAssets "
+            "for the default one, which checks that every version's pieces come from this commit and tree "
+            "and stages the installer bundle, each version's self-contained JAR, and the Materials and "
+            "Showcase World zips in build/release-assets."
+        ),
+        formatter_class=HelpFormatter,
+    )
+    p.add_argument("--dry-run", action="store_true", help="print the Gradle invocations without running them")
+    p.set_defaults(func=cmd_release)
 
     p = sub.add_parser(
         "versions",

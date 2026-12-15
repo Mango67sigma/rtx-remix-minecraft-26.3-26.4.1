@@ -292,7 +292,7 @@ interactive readiness from the settled image.
 .\gradlew.bat test                          # JUnit suite
 .\gradlew.bat package                       # self-contained universal (x64) JAR
 .\gradlew.bat releaseArchive                # universal (x64) installer ZIP
-.\gradlew.bat stageReleaseAssets            # release files
+.\tools\rtx.bat release                     # release files of every built version
 ```
 
 The root is a neutral Gradle project that applies no loader plugin. It reads
@@ -385,23 +385,53 @@ permitted. The task also requires every `packaging/licenses/` file in the JAR.
 | `package -Parch=arm64` | Refused here: the catalog declares no arm64. On NVIDIA's dual-architecture catalog, arm64 only, for device testing |
 
 `releaseArchive` verifies each thin loader component, stages it under
-`build/release/components/<loader-id>/`, stages each declared runtime architecture once under
+`build/release/components/<loader-id>/` beside the components of the other
+built versions, stages each declared runtime architecture once under
 `build/release/runtime/`, RTX Remix Materials under
 `build/release/resourcepacks/`, RTX Remix Showcase World under
 `build/release/saves/`, and the installer scripts, documentation, and license
 notices beside them, together with `project-state.json`. It writes that layout
-as `rtx-remix-renderer-mc<minecraft-version>-<buildVersion>-installer.zip` in
-`build/distributions/`, here `rtx-remix-renderer-mc26.3-<buildVersion>-installer.zip`.
-The installer release is always universal: `releaseArchive` and
-`stageReleaseAssets` refuse `-Parch`, so every declared architecture's bridge
-and runtime is needed, here x64's alone, and an x64 computer builds the release
-with `.\gradlew.bat stageReleaseAssets`. The installed JAR carries only the host
+as `rtx-remix-renderer-mc<minecraft-version>[-mc<minecraft-version>...]-<buildVersion>-installer.zip`
+in `build/distributions/`, one `mc<version>` for each built version in the
+catalog's order, here `rtx-remix-renderer-mc26.3-mc26.4-<buildVersion>-installer.zip`.
+The installer release is always universal: `releaseArchive`,
+`stageReleaseAssets`, and `releaseComponents` refuse `-Parch`, so every declared
+architecture's bridge and runtime is needed, here x64's alone. The installed JAR carries only the host
 architecture; on an ARM64 computer the installer stops before changing
 anything and says the release supports x64 only.
 The standalone artifacts use
 `rtx-remix-renderer-<mod-version>-mc<minecraft-version>-<loader>.jar`;
 local `-Parch` builds append the selected architecture after the loader.
 The baseline resource pack is built into every standalone and assembled JAR.
+
+### One Release For Every Built Version
+
+A release carries every Minecraft version in `builtVersions`, here 26.3 and
+26.4, and Gradle configures one version per invocation, so an x64 computer
+builds the release with one command that runs the invocations in order:
+
+```powershell
+.\tools\rtx.bat release             # add --dry-run to print the invocations
+```
+
+It runs `.\gradlew.bat releaseComponents "-PmcVersion=26.4"` and then
+`.\gradlew.bat stageReleaseAssets "-PmcVersion=26.3"`, the default version.
+`releaseComponents` builds and tests the selected version, packages its
+self-contained JAR and thin installer component, and records beside them, in
+`versions/<version>/fabric/build/release-components.json`, the commit and
+tracked-file state they were built from and the SHA-256 of each.
+`stageReleaseAssets`, `releaseArchive`, and `stageReleaseArchive` run it for
+their own version and then `verifyReleaseComponents`
+(`packaging/verify-release-components.ps1`), which fails, naming each piece
+and the `releaseComponents` invocation that rebuilds it, unless every built
+version's record is there, comes from the checkout's current commit and
+tracked-file state, and matches the files beside it. A piece rebuilt later by
+a plain `package` no longer matches its record and is refused too. Once the
+bundle's runtime is staged, the same script compares it with the runtime
+payload (`native/` and `packaging/licenses/`) of every version's
+self-contained JAR, because the bundle carries the runtime once for every
+version, and fails on any difference. Untracked files do not count as tree
+state, as they do not for the build version's `-dirty`.
 
 `fetchReleaseContent` pulls the pack and world through Packman into
 `remix-runtime/art-pack/` and `remix-runtime/world/` from the pins in
@@ -412,22 +442,26 @@ content. Because the installer finds the zips by name, `fetchReleaseContent`
 refuses a pack version that does not read `1.2.3` or a world version that does
 not read `v1.2.3`, its `v` optional. `materialsArchive` and `worldArchive` zip
 the two with the files in `packaging/content/`, and `stageReleaseAssets`
-collects one universal JAR per declared loader plus the Materials zip,
-Showcase World zip, and installer bundle in
+collects one universal JAR per declared loader of every built version plus the
+Materials zip, Showcase World zip, and installer bundle in
 `build/release-assets/`: for this checkout
 `rtx-remix-renderer-<mod-version>-mc26.3-fabric.jar`,
+`rtx-remix-renderer-<mod-version>-mc26.4-fabric.jar`,
 `RTX-Remix-Materials-<version>.zip`, `RTX-Remix-Showcase-World-<version>.zip`,
-and `rtx-remix-renderer-mc26.3-<buildVersion>-installer.zip`. Only these release tasks fetch the pack and world;
-`build`, `test`, and `package` never do.
+and `rtx-remix-renderer-mc26.3-mc26.4-<buildVersion>-installer.zip`. Only these release tasks fetch the pack and world;
+`build`, `test`, `package`, and `releaseComponents` never do.
 
 The pinned pack and world were made for Minecraft 1.21.1. 26.3 drops a pack
 from `options.txt` unless its `pack.mcmeta` declares the game's resource pack
 format, so the `pack.mcmeta` that `materialsPackMeta` writes for the zip
-declares 26.3's through `min_format` and `max_format`, as the developer tools
-do for the copy they stage. The format is `minecraft.resourcePackFormat` of the
-selected version in `project-state.json` (97 for 26.3); a version without that
-field keeps the pinned pack's own `pack.mcmeta`. The world
-needs no change: 26.3 upgrades it the first time a player opens it.
+declares a range every built version accepts: `min_format` is the lowest and
+`max_format` the highest `minecraft.resourcePackFormat` in `project-state.json`
+among the built versions and the selected one, 97 (26.3) and 104 (26.4). 26.4
+drops a pack that declares 97 alone. The developer tools declare the selected
+version's own format, `min_format` and `max_format` alike, in the copy they
+stage for each version's instance. Without any such format the zip keeps the
+pinned pack's own `pack.mcmeta`. The world needs no change: each version
+upgrades it the first time a player opens it.
 
 ## Tooling And CI
 
@@ -479,7 +513,8 @@ prerequisite described in [Get A Runtime](#get-a-runtime).
 | Goal | Use | Minecraft directory |
 |---|---|---|
 | Iterate on this repository | `tools\rtx.bat launch`, or `tools\rtx.bat` for the developer dashboard, through this checkout's Prism instance | Installed Prism's profile, or `run-prism\instances\rtx-remix-dev\.minecraft` for portable Prism |
-| Produce the 26.3 artifacts | `gradlew build`, or the corresponding `package` or `releaseArchive` | None |
+| Produce the 26.3 artifacts | `gradlew build`, or the corresponding `package` | None |
+| Produce the release of every built version | `tools\rtx.bat release` | None |
 | Produce one loader artifact of a built target | `gradlew build -PmcVersion=<version> -Ploader=<loader-id>` or the corresponding `package` | None |
 | Test inside an existing launcher install | `tools\rtx.bat install` after `gradlew build` | `%APPDATA%\.minecraft`, or `--game-dir DIR` |
 

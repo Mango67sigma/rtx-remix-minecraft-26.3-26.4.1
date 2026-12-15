@@ -1,0 +1,188 @@
+/*
+ * SPDX-FileCopyrightText: Copyright (c) 2026 the rtx-remix-minecraft-26.3 contributors.
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+// One release for every Minecraft version project-state.json builds.
+//
+// A release carries each built version's self-contained JAR and one installer
+// bundle that holds each built version's thin component beside one runtime.
+// Gradle configures one Minecraft version per invocation, so each version's
+// pieces are built by an invocation of that version: releaseComponents
+// builds and verifies them and records beside them, in the loader module's
+// build/release-components.json, the commit and the tracked-file state they
+// were built from and the SHA-256 of each piece. The invocation that assembles
+// the release, through the release tasks of the root build.gradle, runs
+// releaseComponents for its own version and takes every other version's
+// pieces from that version's build directory once verifyReleaseComponents has
+// found them all there, built from the current commit and tree state and
+// unchanged since (packaging/verify-release-components.ps1). The bundle's
+// runtime is then checked against the payload of every version's
+// self-contained JAR, so the one runtime the bundle carries is each version's.
+// tools\rtx.bat release runs the invocations in order.
+//
+// A catalog without builtVersions, as NVIDIA's, releases the selected version
+// alone, as NVIDIA's release tasks do.
+
+import groovy.json.JsonOutput
+import java.security.MessageDigest
+import javax.inject.Inject
+import org.gradle.process.ExecOperations
+
+interface ReleaseVersionsServices {
+    @Inject
+    ExecOperations getExecOperations()
+}
+
+def releaseServices = objects.newInstance(ReleaseVersionsServices)
+def catalog = gradle.ext.projectCatalog
+def selectedVersionId = gradle.ext.minecraftVersionId
+def selectedLoaderIds = gradle.ext.targetState.loaders.keySet()
+def modState = gradle.ext.targetState.mod
+def builtVersionIds = catalog.builtVersions as List
+def releaseVersionIds = builtVersionIds == null
+        ? [selectedVersionId]
+        : catalog.versions.keySet().findAll { builtVersionIds.contains(it) } as List
+
+// The pieces one version contributes to the release, one for each loader it
+// declares, where that version's build writes them.
+def releaseComponentsOf = { String versionId ->
+    def versionState = catalog.versions[versionId]
+    def minecraft = versionState.minecraft.version
+    versionState.loaders.collect { loaderId, loader ->
+        [
+            versionId: versionId,
+            minecraftVersion: minecraft,
+            loaderId: loaderId,
+            projectPath: loader.projectPath,
+            thinJar: file("${loader.module}/build/installer-components/" +
+                    "${modState.id}-${modState.version}-mc${minecraft}-${loaderId}-thin.jar"),
+            packagedJar: file("${loader.module}/build/distributions/" +
+                    runtimeArtifactFileName(loader.packagedArtifact.pattern, modState.version, minecraft, 'universal')),
+            stamp: file("${loader.module}/build/release-components.json"),
+        ]
+    }
+}
+
+ext.releaseMinecraftVersions = releaseVersionIds.collect { catalog.versions[it].minecraft.version }.asImmutable()
+// What the release tasks take from the builds of the other versions.
+ext.otherReleaseComponents = releaseVersionIds.findAll { it != selectedVersionId }
+        .collectMany { releaseComponentsOf(it) }
+        .asImmutable()
+
+def selectedReleaseComponents = releaseComponentsOf(selectedVersionId).findAll {
+    selectedLoaderIds.contains(it.loaderId)
+}
+
+def fileSha256 = { File source ->
+    def digest = MessageDigest.getInstance('SHA-256')
+    source.withInputStream { stream ->
+        byte[] buffer = new byte[1 << 20]
+        int read
+        while ((read = stream.read(buffer)) > 0) {
+            digest.update(buffer, 0, read)
+        }
+    }
+    digest.digest().encodeHex().toString()
+}
+
+def git = { List<String> arguments ->
+    def process = new ProcessBuilder(['git'] + arguments)
+            .directory(rootDir)
+            .redirectError(ProcessBuilder.Redirect.DISCARD)
+            .start()
+    def output = process.inputStream.bytes
+    if (process.waitFor() != 0) {
+        throw new GradleException("git ${arguments.join(' ')} failed in ${rootDir}")
+    }
+    output
+}
+
+// The commit the checkout is on and the state of its tracked files: clean, or
+// the SHA-256 of their binary diff against that commit. Untracked files are
+// left out, as the build version's -dirty leaves them out.
+def releaseSourceState = {
+    def commit = new String(git(['rev-parse', 'HEAD']), 'UTF-8').trim()
+    def diff = git(['diff', '--binary', '--no-ext-diff', '--no-color', 'HEAD'])
+    [commit: commit,
+     tree: diff.length == 0 ? 'clean' : MessageDigest.getInstance('SHA-256').digest(diff).encodeHex().toString()]
+}
+
+// Runs packaging/verify-release-components.ps1 and fails with what it found.
+// With a runtime directory it also compares that runtime with the payload of
+// every version's self-contained JAR.
+ext.checkReleaseComponents = { File runtimeDirectory ->
+    def source = releaseSourceState()
+    def arguments = [
+            '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass',
+            '-File', file('packaging/verify-release-components.ps1').absolutePath,
+            '-ProjectRoot', rootDir.absolutePath,
+            '-MinecraftVersion', selectedVersionId,
+            '-Commit', source.commit,
+            '-TreeState', source.tree,
+    ]
+    if (runtimeDirectory != null) {
+        arguments += ['-RuntimeDirectory', runtimeDirectory.absolutePath]
+    }
+    def output = new ByteArrayOutputStream()
+    def result = releaseServices.execOperations.exec {
+        commandLine(['powershell'] + arguments)
+        standardOutput = output
+        errorOutput = output
+        ignoreExitValue = true
+    }
+    def text = output.toString('UTF-8').trim()
+    if (result.exitValue != 0) {
+        throw new GradleException(text ?: "packaging/verify-release-components.ps1 failed (${result.exitValue})")
+    }
+    if (text) {
+        logger.lifecycle(text)
+    }
+}
+
+def releaseComponentsTask = tasks.register('releaseComponents') {
+    description = "Builds and records Minecraft ${selectedVersionId}'s self-contained JARs and installer components for a release"
+    group = 'build'
+    // package runs each loader's tests and verifies its universal JAR, as it
+    // does for the version that assembles the release.
+    dependsOn {
+        sharedArchProperty == null ? selectedReleaseComponents.collect { "${it.projectPath}:package" } : []
+    }
+    dependsOn selectedReleaseComponents.collect { "${it.projectPath}:verifyInstallerThinJar" }
+    outputs.upToDateWhen { false }
+    doLast {
+        def source = releaseSourceState()
+        selectedReleaseComponents.each { component ->
+            def stamp = [
+                    minecraftVersion: component.minecraftVersion,
+                    loader: component.loaderId,
+                    modVersion: modState.version,
+                    buildVersion: sharedBuildVersion,
+                    commit: source.commit,
+                    tree: source.tree,
+                    thinJar: [name: component.thinJar.name, sha256: fileSha256(component.thinJar)],
+                    packagedJar: [name: component.packagedJar.name, sha256: fileSha256(component.packagedJar)],
+            ]
+            component.stamp.parentFile.mkdirs()
+            component.stamp.setText(JsonOutput.prettyPrint(JsonOutput.toJson(stamp)) + '\n', 'UTF-8')
+        }
+    }
+}
+
+tasks.register('verifyReleaseComponents') {
+    description = 'Checks that every built Minecraft version has its release pieces, built from this commit and tree'
+    group = 'verification'
+    dependsOn releaseComponentsTask
+    outputs.upToDateWhen { false }
+    doLast {
+        checkReleaseComponents(null)
+    }
+}
+
+gradle.taskGraph.whenReady { graph ->
+    if (sharedArchProperty && graph.allTasks.any { it.project == rootProject && it.name == 'releaseComponents' }) {
+        throw new GradleException(
+                "A release carries the universal JARs and cannot be built with -Parch=${sharedArchProperty}. " +
+                'Omit -Parch for releaseComponents.')
+    }
+}
