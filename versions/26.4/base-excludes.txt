@@ -27,3 +27,8 @@ com/nvidia/rtxremix/minecraft/mixin/CloudRendererOitMixin.java
 # 26.4 has no DynamicTexture: an image is uploaded to a texture through
 # NativeImage.writeToGpuTexture, which 26.4's NativeImageTextureWriteMixin hooks.
 com/nvidia/rtxremix/minecraft/mixin/NativeImageBackedTextureMixin.java
+
+# The compile task's cancel hook for 26.3, where the task declares cancel
+# itself. 26.4 declares it in the task base class, and SectionTaskCancelMixin
+# hooks it there.
+com/nvidia/rtxremix/minecraft/mixin/CompileTaskCancelMixin.java

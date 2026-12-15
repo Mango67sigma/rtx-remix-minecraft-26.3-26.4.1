@@ -9,8 +9,9 @@ package com.nvidia.rtxremix.minecraft;
  * per-frame tallies the frame profiler annotates its phases with.
  *
  * <p>While Remix renders the world, Remix owns the terrain geometry, so vanilla's
- * section draws ({@code ChunkSectionsToRender.renderGroup} and the OIT variant) are
- * cancelled at their head by {@code ChunkSectionsToRenderMixin}. Everything around
+ * section draws, {@code ChunkSectionsToRender}'s opaque and translucent groups in
+ * either transparency mode, are cancelled at their head by the Minecraft version's
+ * {@code ChunkSectionsToRenderMixin}, which names the methods. Everything around
  * them (visibility walk, section compiles, uploads) keeps running, exactly as the
  * 1.21.1 {@code renderSectionLayer} cancellation left it. Render thread only; the
  * counters are reset at the start of every {@code LevelRenderer.render}.

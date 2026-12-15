@@ -23,6 +23,10 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  * cancelled at its head, which leaves the render pass exactly as it was, so the
  * visibility walk, section compiles and uploads around them keep running. The
  * main traversal itself is never cancelled.
+ *
+ * <p>This is the Minecraft 26.3 mixin. Minecraft 26.4 has no {@code renderOit}
+ * and draws every group through {@code renderLayers}, so its Minecraft module
+ * overrides this file with a mixin of the same name that hooks that method.
  */
 @Mixin(ChunkSectionsToRender.class)
 public abstract class ChunkSectionsToRenderMixin {

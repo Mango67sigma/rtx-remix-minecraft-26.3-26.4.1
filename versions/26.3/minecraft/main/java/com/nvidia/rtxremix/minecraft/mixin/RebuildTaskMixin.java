@@ -5,6 +5,7 @@
 package com.nvidia.rtxremix.minecraft.mixin;
 
 import com.nvidia.rtxremix.minecraft.terrain.capture.CompileRegion;
+import com.nvidia.rtxremix.minecraft.terrain.capture.CompileTaskCancelRelease;
 import com.nvidia.rtxremix.minecraft.terrain.capture.CompileTaskRegionOwner;
 import com.nvidia.rtxremix.minecraft.terrain.capture.RegionSnapshotRelease;
 import org.spongepowered.asm.mixin.Final;
@@ -28,11 +29,18 @@ import net.minecraft.client.renderer.chunk.SectionRenderDispatcher;
  * {@code RebuildTask}) owns its {@code RenderSectionRegion} from construction, which claims it
  * ({@link CompileRegion}), and runs {@code doTask} synchronously on the worker that acquired
  * the buffers (or on the render thread for {@code compileSync}). Most tasks that never run are
- * cancelled ones: {@code createCompileTask} cancels the section's previous task on every
- * recompile, {@code SectionRenderDispatcher.clearCompileQueue} cancels everything queued, and
- * the queue drops cancelled tasks when it polls ({@code SectionTaskDynamicQueue.poll}) while
- * {@code runTask} skips one cancelled after the poll. Each of those paths runs {@code cancel},
- * so releasing there covers them all.
+ * cancelled ones: {@code RenderSection.cancelTasks} cancels the task a section still has on
+ * every reset and recompile, {@code SectionRenderDispatcher.clearCompileQueue} cancels
+ * everything queued, and the queue drops cancelled tasks when it polls
+ * ({@code SectionTaskDynamicQueue.poll}) while {@code runTask} skips one cancelled after the
+ * poll. Each of those paths runs {@code cancel}, so releasing there covers them all.
+ *
+ * <p>{@code cancel} is hooked by a mixin of its own per Minecraft version, which calls
+ * {@link #rtxremix$releaseCancelledRegion()}: 26.3 declares the method in the compile task
+ * ({@code CompileTaskCancelMixin}), 26.4 in the base class of every section task
+ * ({@code SectionTaskCancelMixin}). 26.3 also cancels a task that already ran, on its
+ * section's next reset or recompile, where 26.4 lets go of a task once it completes; that
+ * late cancel finds the region claimed by the run and releases nothing.
  *
  * <p>The worker and {@code cancel} race for the region through {@link CompileTaskRegionOwner}:
  * whichever claims it first owns the release. A {@code doTask} that loses has run
@@ -43,7 +51,7 @@ import net.minecraft.client.renderer.chunk.SectionRenderDispatcher;
  * leaves its region to the collector, which only forgoes the reuse.
  */
 @Mixin(targets = "net.minecraft.client.renderer.chunk.SectionRenderDispatcher$RenderSection$CompileTask")
-public abstract class RebuildTaskMixin {
+public abstract class RebuildTaskMixin implements CompileTaskCancelRelease {
 
     @Shadow
     @Final
@@ -78,9 +86,12 @@ public abstract class RebuildTaskMixin {
         }
     }
 
-    /** RETURN, so {@code isCancelled} is already set when the region is taken. */
-    @Inject(method = "cancel", at = @At("RETURN"))
-    private void rtxremix$releaseCancelledRegion(CallbackInfo ci) {
+    /**
+     * The version's {@code cancel} hook calls this at RETURN, so {@code isCancelled} is already
+     * set when the region is taken.
+     */
+    @Override
+    public void rtxremix$releaseCancelledRegion() {
         if (rtxremix$regionOwner.claimForCancel()) {
             ((RegionSnapshotRelease) region).rtxremix$release();
         }

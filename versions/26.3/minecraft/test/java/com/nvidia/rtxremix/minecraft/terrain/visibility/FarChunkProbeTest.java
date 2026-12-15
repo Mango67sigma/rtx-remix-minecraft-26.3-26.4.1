@@ -27,9 +27,10 @@ class FarChunkProbeTest {
     private static final int WORLD_TOP = 319;
 
     /**
-     * Vanilla 26.3's probe ({@code SectionOcclusionGraph.runUpdates}), transcribed with its
-     * JOML Vector3d chain intact. The port must probe the same block positions in the same
-     * order and reach the same verdict. {@code origin} is the section being left.
+     * Vanilla's probe ({@code SectionOcclusionGraph.runUpdates}, the same bytecode in Minecraft
+     * 26.3 and 26.4), transcribed with its JOML Vector3d chain intact. The port must probe the
+     * same block positions in the same order and reach the same verdict. {@code origin} is the
+     * section being left.
      */
     private enum Verdict { REACHED, BLOCKED, LEFT_WORLD }
 
@@ -113,7 +114,7 @@ class FarChunkProbeTest {
             BlockPos cameraSectionCenter = cameraSectionOrigin.offset(8, 8, 8);
             BlockPos origin = new BlockPos(
                     (random.nextInt(80) - 40) * 16,
-                    Mth.clamp((random.nextInt(30) - 5) * 16, worldBottom, worldTop + 1 - 16),
+                    Math.clamp((random.nextInt(30) - 5) * 16, worldBottom, worldTop + 1 - 16),
                     (random.nextInt(80) - 40) * 16);
             Direction direction = Direction.values()[random.nextInt(6)];
             long salt = random.nextLong();

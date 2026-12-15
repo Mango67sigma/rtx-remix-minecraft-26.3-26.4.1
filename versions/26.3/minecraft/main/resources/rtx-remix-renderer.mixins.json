@@ -75,6 +75,7 @@
         "RenderedChunkMixin",
         "RotatingSectionStorageAccessor",
         "SectionBuilderMixin",
+        "SectionOcclusionGraphPropagationQueueMixin",
         "SkyRendererMixin",
         "SpriteAnimatedTextureAccessor",
         "SpriteAnimationStateMixin",

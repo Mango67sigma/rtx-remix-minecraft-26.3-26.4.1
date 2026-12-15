@@ -331,6 +331,14 @@ the extraction afterwards. Do not leave thousands of class files in the tree.
 
 ### Verifying A Mixin Injection
 
+Whether a mixin's injectors, shadows, and accessors still find their targets
+is checked without a launch: `MixinApplicationTest`, which `.\gradlew.bat test`
+runs in `fabricTest`, loads the target class of every mixin in the main mixin
+package under Fabric Loader and fails with the mixin's name when one does not
+apply. The mixins for Distant Horizons and Entity Culling are not covered;
+they need the mod installed. Where a hook landed and whether it fires are
+checked in a running client, as follows.
+
 `Mixing X from ... into net.minecraft...` (or `com.mojang...` for the
 `renderpearl` GPU classes such as `FrontendGpuSurface` and `GlBackend`) in
 `run/logs/debug.log` proves registration, not an applied injection or an

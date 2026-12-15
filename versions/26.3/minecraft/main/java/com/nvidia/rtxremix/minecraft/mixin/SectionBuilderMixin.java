@@ -21,6 +21,7 @@ import net.minecraft.core.SectionPos;
 import net.minecraft.world.level.block.RenderShape;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.material.FluidState;
+import com.nvidia.rtxremix.minecraft.terrain.capture.BlockCrashDetails;
 import com.nvidia.rtxremix.minecraft.terrain.capture.CompileRegion;
 import com.nvidia.rtxremix.minecraft.terrain.capture.SectionBlockData;
 import com.nvidia.rtxremix.minecraft.terrain.capture.BlockQuadEmitter;
@@ -144,7 +145,7 @@ public class SectionBuilderMixin {
     /**
      * getBlockState: capture opacity / face masks / lights / quads for every position.
      *
-     * <p>Vanilla reads the state at {@code SectionCompiler.java:78}, before the per-block try
+     * <p>Vanilla reads the state at the top of its block loop, before the per-block try
      * that turns a tesselation failure into a crash report, so a failure in the capture would
      * escape that wrapper. {@code SectionRenderDispatcher.runTask} then requeues the task
      * silently on a {@code NullPointerException} without returning its buffer pack, and a few
@@ -178,7 +179,7 @@ public class SectionBuilderMixin {
             rtxremix$endBuild();
             CrashReport report = CrashReport.forThrowable(t, "Capturing block for RTX Remix");
             CrashReportCategory category = report.addCategory("Block being captured");
-            CrashReportCategory.populateBlockDetails(category, region, pos, state);
+            BlockCrashDetails.populate(category, region, pos, state);
             throw new ReportedException(report);
         }
         return state;

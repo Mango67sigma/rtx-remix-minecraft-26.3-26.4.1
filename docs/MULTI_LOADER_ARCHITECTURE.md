@@ -251,9 +251,11 @@ Mixins follow the same split, so that a mixin class can exist for one version
 only. `rtx-remix-renderer.mixins.json` lists the mixins every version
 compiles, and `rtx-remix-renderer.version.mixins.json`, a second config of the
 same package at the same path in both Minecraft modules, lists the mixins only
-that version has; the 26.4 copy hides the 26.3 one, and both are empty today.
-`fabric.mod.json` registers both. A mixin class only 26.3 has is also listed
-in `versions/26.4/base-excludes.txt`.
+that version has; the 26.4 copy hides the 26.3 one. `fabric.mod.json`
+registers both. A mixin class only 26.3 has is also listed in
+`versions/26.4/base-excludes.txt`, while a mixin both versions have under one
+name, with a body that differs, is overridden like any other file and stays in
+the shared config.
 
 JVM tests follow the selected target the same way. A test that reads a source
 file finds it through `TargetSources`, which reads the roots

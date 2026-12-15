@@ -289,8 +289,10 @@ Mixins follow the same split. `rtx-remix-renderer.mixins.json` lists the
 mixins every version compiles. A mixin only one version has is listed in that
 version's `rtx-remix-renderer.version.mixins.json`, a second config of the
 same package, at the same path in both Minecraft modules, so the 26.4 copy
-hides the 26.3 one; both are empty today. `fabric.mod.json` registers both
-configs. A mixin class only 26.3 has goes on `versions/26.4/base-excludes.txt`.
+hides the 26.3 one. `fabric.mod.json` registers both configs. A mixin class
+only 26.3 has goes on `versions/26.4/base-excludes.txt`. A mixin both versions
+have under one name, with a body that differs, is overridden like any other
+file and stays in the shared config.
 
 Minecraft 26.4 is declared and not in `builtVersions`. Its catalog entry,
 `versions/26.4/fabric/build.gradle`, its exclude list, and its copy of the
@@ -473,8 +475,10 @@ chunk-column assets split into byte-capped pages per category, and the render
 thread publishes them under a frame budget and retires replaced pages through a
 bounded queue. Concurrent vanilla section builds are capped.
 With capture on, `ChunkSectionsToRenderMixin` cancels vanilla's terrain draws
-(`ChunkSectionsToRender.renderGroup` and `renderOit`) while the visibility walk,
-section compiles, and uploads around them keep running. Vanilla's terrain
+(`ChunkSectionsToRender.renderGroup` and `renderOit` on 26.3; on 26.4, whose
+variant of the mixin overrides it, `renderLayers`, which every group is drawn
+through) while the visibility walk, section compiles, and uploads around them
+keep running. Vanilla's terrain
 dirty state lives in `LevelExtractor` and its `SectionUpdateTracker` in 26.3,
 so the scheduling hooks sit there (`LevelExtractorTerrainMixin`) and on
 `LevelRenderer` (`LevelRendererTerrainMixin`). While capture is on, integrated-server chunk delivery and
@@ -546,8 +550,10 @@ objects; their block-state storage comes from pooled heap arrays
 (`RenderRegionStoragePool`, `RenderedChunkMixin`). A copy is referenced by its
 creator, by each `RenderSectionRegion` built from it, and by the frame's
 `RenderRegionCache` until `LevelExtractor.extract` returns; a compile task
-releases its region when it finishes, and the last release returns the arrays
-(`ChunkRendererRegionMixin`, `RebuildTaskMixin`, `LevelExtractorTerrainMixin`).
+releases its region when it finishes, or when it is cancelled before it runs,
+and the last release returns the arrays (`ChunkRendererRegionMixin`,
+`RebuildTaskMixin` with the version's hook on `cancel`, `CompileTaskCancelMixin`
+on 26.3 and `SectionTaskCancelMixin` on 26.4, `LevelExtractorTerrainMixin`).
 
 **LOD terrain.** With Distant Horizons 3.3.4 installed (Fabric id
 `distanthorizons`; a compile-only dependency, never packaged), the far terrain it
@@ -1095,7 +1101,10 @@ ahead of it.
 directory. To run a subset, filter the module task,
 `.\gradlew.bat :versions:26.3:fabric:test --tests "<pattern>"`, because the
 root `test` task accepts no `--tests`. A test tagged `@Tag("fabric")` runs
-instead in `fabricTest` under Fabric Loader's JUnit runner; none is tagged
+instead in `fabricTest`, which `test` depends on: a second JVM under Fabric
+Loader's JUnit runner, where the game's classes load through Knot with the
+access widener and every mixin in effect and the game's registries can be
+bootstrapped. `MixinApplicationTest` and `FluidIdentityTest` are the two
 today. NVIDIA's tests under `renderer-core/` and `versions/1.21.1/` are carried
 and do not run here. A test that reads a source file names it by its path
 relative to a source root and finds it through `TargetSources`, never under a
@@ -1108,12 +1117,16 @@ inherits it. Tests that inspect compiled classes or packaged resources
 build output and need no such help.
 `TerrainStateTest` is the entry point for the JVM-side chunk-pipeline tests.
 The suite does not cross the JNI boundary or render, so a rendering change is
-verified by launching with `tools\rtx.bat launch` and looking. It also never
-applies the mixins: only a launch proves an anchor. The mixin config sets
-`defaultRequire` to 1, so an anchor that no longer matches fails the launch
-with the mixin's name instead of silently capturing nothing. The exceptions
-are the profiling-phase injectors marked `require = 0` in
-`MinecraftClientMixin`, `ParticleManagerMixin`, and `ParticleGroupMixin`; see
+verified by launching with `tools\rtx.bat launch` and looking. The plain tests
+never apply the mixins. `MixinApplicationTest` does, in `fabricTest`: it loads
+the target class of every mixin the reserved package's two configs list, and
+because the configs set `defaultRequire` to 1, an anchor that no longer
+matches, like a shadow or an accessor whose member is gone, fails that load
+with the mixin's name, as it fails a launch, instead of silently capturing
+nothing. That proves a hook binds, not that it sits in the right place or
+fires, which only a launch shows. The exceptions are the profiling-phase
+injectors marked `require = 0` in `MinecraftClientMixin`,
+`ParticleManagerMixin`, and `ParticleGroupMixin`, which may match nothing; see
 [Verifying A Mixin Injection](CONTRIBUTING.md#verifying-a-mixin-injection).
 The Distant Horizons mixins apply only with the supported version installed, so
 their anchors are proven only by a launch with it; the LOD tests build their

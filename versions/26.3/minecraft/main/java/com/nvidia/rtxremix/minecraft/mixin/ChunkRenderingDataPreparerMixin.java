@@ -7,11 +7,11 @@ package com.nvidia.rtxremix.minecraft.mixin;
 import com.nvidia.rtxremix.minecraft.terrain.visibility.VisibilityGraphBuffers;
 import com.nvidia.rtxremix.minecraft.terrain.visibility.TimeSlicedWorkQueue;
 import com.nvidia.rtxremix.minecraft.terrain.visibility.RenderableChunksBuffers;
+import com.nvidia.rtxremix.minecraft.terrain.visibility.PropagationQueueAccess;
 import com.nvidia.rtxremix.minecraft.terrain.visibility.FarChunkProbe;
 import com.nvidia.rtxremix.minecraft.terrain.visibility.ChunkInfoPool;
 import com.nvidia.rtxremix.minecraft.profiling.ProfileScope;
 import com.nvidia.rtxremix.minecraft.RtxRemixMod;
-import com.google.common.collect.Queues;
 import it.unimi.dsi.fastutil.longs.Long2ObjectMap;
 import it.unimi.dsi.fastutil.longs.LongArrayList;
 import it.unimi.dsi.fastutil.longs.LongList;
@@ -62,7 +62,7 @@ import net.minecraft.world.phys.Vec3;
  *
  * <p>It also labels each phase for the profiler.
  *
- * <p>Minecraft 26.3 notes. Since 1.21.2 the graph keeps the reached sections in an
+ * <p>Minecraft 26.3 and 26.4 notes. Since 1.21.2 the graph keeps the reached sections in an
  * {@code Octree} whose {@code visitNodes} already culls whole octants against the frustum, so
  * {@code addSectionsInFrustum} is left to vanilla: the coarse {@code BuiltChunkFrustumIndex}
  * that the 1.21.1 port built over vanilla's flat reached-section list has no work left to do.
@@ -70,7 +70,7 @@ import net.minecraft.world.phys.Vec3;
  * {@code method_52820}), submitted through {@code CompletableFuture.runAsync}.
  */
 @Mixin(SectionOcclusionGraph.class)
-public abstract class ChunkRenderingDataPreparerMixin {
+public abstract class ChunkRenderingDataPreparerMixin implements PropagationQueueAccess {
     /** Vanilla's neighbour order; the walk must visit directions in this order. */
     @Shadow
     @Final
@@ -255,17 +255,14 @@ public abstract class ChunkRenderingDataPreparerMixin {
 
     // Vanilla drains the seeds into a fresh deque and walks it to completion. Handing it the
     // persistent sliced queue instead bounds the walk to this frame's budget and resumes it
-    // from the same entries next frame.
-    @Redirect(
-            method = "runPartialUpdate",
-            at = @At(
-                    value = "INVOKE",
-                    target = "Lcom/google/common/collect/Queues;newArrayDeque()Ljava/util/ArrayDeque;"
-            ))
-    private ArrayDeque<Object> rtxremix$propagationWorkQueue() {
+    // from the same entries next frame. The redirect that puts this deque where vanilla
+    // creates its own is the version's SectionOcclusionGraphPropagationQueueMixin, because
+    // the instruction it replaces differs between Minecraft 26.3 and 26.4.
+    @Override
+    public ArrayDeque<Object> rtxremix$propagationWorkQueue() {
         if (!RtxRemixMod.isRtxEnabled()) {
             rtxremix$propagationQueue.clear();
-            return Queues.newArrayDeque();
+            return new ArrayDeque<>();
         }
         rtxremix$propagationQueue.beginSlice();
         return rtxremix$propagationQueue;
@@ -369,7 +366,7 @@ public abstract class ChunkRenderingDataPreparerMixin {
         }
     }
 
-    /** {@code SectionOcclusionGraph.runUpdates}, 26.3. */
+    /** {@code SectionOcclusionGraph.runUpdates}, whose bytecode is the same in 26.3 and 26.4. */
     private void rtxremix$walk(
             GraphStorage storage,
             Vec3 cameraPos,
