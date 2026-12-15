@@ -115,6 +115,17 @@ configurations {
     fabricTestRuntime {
         extendsFrom testRuntimeClasspath
     }
+    // The Fabric runtime plus the very Distant Horizons jar the version compiles
+    // against, so its capture mixins can be applied to it. Test-only: nothing
+    // packaged resolves this configuration.
+    distantHorizonsTestRuntime {
+        extendsFrom fabricTestRuntime
+        withDependencies { added ->
+            configurations.compileOnly.dependencies
+                    .matching { it.group == 'maven.modrinth' && it.name == 'distanthorizons' }
+                    .each { added.add(it.copy()) }
+        }
+    }
 }
 
 dependencies {
@@ -148,10 +159,31 @@ def fabricTest = tasks.register('fabricTest', Test) {
     workingDir = repoRoot
 }
 
-test {
-    dependsOn fabricTest
+// The Distant Horizons capture mixins, applied under Fabric Loader to the
+// Distant Horizons jar the version compiles against. Distant Horizons loads
+// as a mod there, so it runs apart from fabricTest, in a game directory of
+// its own under build/.
+def fabricDistantHorizonsTestDir = layout.buildDirectory.dir('fabricDistantHorizonsTest')
+def fabricDistantHorizonsTest = tasks.register('fabricDistantHorizonsTest', Test) {
+    group = 'verification'
+    description = 'Applies the Distant Horizons capture mixins to the Distant Horizons jar under Fabric Loader.'
+    testClassesDirs = sourceSets.test.output.classesDirs
+    classpath = sourceSets.test.runtimeClasspath - configurations.testRuntimeClasspath +
+            configurations.distantHorizonsTestRuntime
     useJUnitPlatform {
-        excludeTags 'fabric'
+        includeTags 'distanthorizons'
+    }
+    systemProperty 'fabric.side', 'client'
+    workingDir = fabricDistantHorizonsTestDir.get().asFile
+    doFirst {
+        fabricDistantHorizonsTestDir.get().asFile.mkdirs()
+    }
+}
+
+test {
+    dependsOn fabricTest, fabricDistantHorizonsTest
+    useJUnitPlatform {
+        excludeTags 'fabric', 'distanthorizons'
     }
 }
 

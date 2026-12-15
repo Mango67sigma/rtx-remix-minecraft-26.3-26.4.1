@@ -14,6 +14,7 @@ from .target import FORK_TARGET, REPO_ROOT, cached_client_version_json
 
 TARGET = "26.4"
 REGISTRY = loader_registry.load_registry(REPO_ROOT, minecraft_version=TARGET)
+SUPPORT_SOURCE = "com/nvidia/rtxremix/minecraft/lod/dh/DistantHorizonsSupport.java"
 
 
 def optional_mods(version: str) -> dict[str, str]:
@@ -46,7 +47,18 @@ def test_26_4_compiles_against_entity_cullings_build_for_it():
 
 
 def test_26_4_compiles_against_the_distant_horizons_the_mod_supports():
-    # The mod supports exactly Distant Horizons 3.3.4, which has no build for 26.4, so 26.4 compiles the inherited
-    # LOD capture against the 26.3 jar. That is a compile-only pin: nothing here makes the capture run on 26.4.
+    # 26.3 supports exactly Distant Horizons 3.3.4, which has no build for 26.4; 26.4 supports exactly 3.4.1 and
+    # compiles its own capture hooks against 3.4.1's build for 26.4 (Modrinth version id 6z84fgxm).
     assert optional_mods(FORK_TARGET)["distanthorizons"] == "3.3.4-26.3"
-    assert optional_mods(TARGET)["distanthorizons"] == "3.3.4-26.3"
+    assert optional_mods(TARGET)["distanthorizons"] == "3.4.1-26.4"
+
+
+def test_each_version_supports_the_distant_horizons_it_compiles_against():
+    # The gate admits the one version whose internals the hooks follow, and each version holds its own gate; the pin
+    # is the supported version's build for that Minecraft version.
+    for version in (FORK_TARGET, TARGET):
+        module = loader_registry.load_registry(REPO_ROOT, minecraft_version=version).minecraft_module
+        support = (REPO_ROOT / module / "main" / "java" / SUPPORT_SOURCE).read_text(encoding="utf-8")
+        supported = re.search(r'SUPPORTED_VERSION = "([^"]+)"', support)
+        assert supported is not None, version
+        assert optional_mods(version)["distanthorizons"] == f"{supported.group(1)}-{version}"

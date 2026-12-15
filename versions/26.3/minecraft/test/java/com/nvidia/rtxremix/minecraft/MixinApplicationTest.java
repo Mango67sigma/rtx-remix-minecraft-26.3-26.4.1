@@ -44,12 +44,13 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
  * <p>It proves that the hooks bind, not that they sit in the right place or do the right
  * thing: an ordinal or a captured local that binds to another instruction of the same shape
  * passes, and so does an injector that is allowed to match nothing ({@code require = 0}). The
- * mixins for other mods, Distant Horizons' and Entity Culling's, are not covered, because
- * those mods are not on the test classpath and their plugins leave the mixins out.
+ * mixins for other mods are not covered here, because those mods are not on this test's
+ * classpath and their plugins leave the mixins out: Distant Horizons' are applied the same
+ * way by {@code DistantHorizonsMixinApplicationTest}, in a run of their own with the Distant
+ * Horizons jar installed, and Entity Culling's are not covered.
  */
 @Tag("fabric")
 class MixinApplicationTest {
-    private static final String MIXIN_PACKAGE = "com.nvidia.rtxremix.minecraft.mixin";
     /** The two configs of the reserved package: the mixins every version has, and this version's own. */
     private static final List<String> MIXIN_CONFIGS =
             List.of("rtx-remix-renderer.mixins.json", "rtx-remix-renderer.version.mixins.json");
@@ -58,6 +59,14 @@ class MixinApplicationTest {
     @ParameterizedTest(name = "{0} applies to {1}")
     @MethodSource("mixinsAndTargets")
     void theMixinAppliesToItsTarget(String mixin, String target) throws Exception {
+        assertApplied(mixin, target);
+    }
+
+    /**
+     * Loads the target through Knot, which has Mixin apply every mixin registered for it, and
+     * asserts that Mixin applied this one. {@code mixin} is the mixin's fully qualified name.
+     */
+    static void assertApplied(String mixin, String target) throws Exception {
         // The loader that defined this class is Knot's; the thread's context loader is not.
         Class<?> transformed = Class.forName(target, false, MixinApplicationTest.class.getClassLoader());
         // Listing the methods links the class, so the JVM verifies the bytecode Mixin merged.
@@ -65,23 +74,32 @@ class MixinApplicationTest {
 
         // Mixin records a finished application on the mixin's own class info. That says the
         // mixin was applied, not to which of its targets: the load above answers for this one.
-        ClassInfo info = ClassInfo.fromCache(MIXIN_PACKAGE + "." + mixin);
+        ClassInfo info = ClassInfo.fromCache(mixin);
         assertNotNull(info, "Mixin never read " + mixin + ": is its config registered?");
         assertFalse(info.getAppliedMixins().isEmpty(), target + " loaded, and Mixin never applied " + mixin);
     }
 
     /** Every mixin the two configs list for this side, once per class it targets. */
     static List<Arguments> mixinsAndTargets() throws Exception {
+        return mixinsAndTargets(MIXIN_CONFIGS);
+    }
+
+    /**
+     * Every mixin the named configs list for the client side, by fully qualified name, once
+     * per class it targets.
+     */
+    static List<Arguments> mixinsAndTargets(List<String> configNames) throws Exception {
         List<Arguments> cases = new ArrayList<>();
-        for (String configName : MIXIN_CONFIGS) {
+        for (String configName : configNames) {
             JsonObject config = readConfig(configName);
+            String mixinPackage = config.get("package").getAsString();
             for (String key : List.of("mixins", "client")) {
                 JsonArray names = config.getAsJsonArray(key);
                 if (names == null) {
                     continue;
                 }
                 for (JsonElement name : names) {
-                    String mixin = name.getAsString();
+                    String mixin = mixinPackage + "." + name.getAsString();
                     List<String> targets = targetsOf(mixin);
                     assertFalse(targets.isEmpty(), mixin + " names no target class");
                     for (String target : targets) {
@@ -98,7 +116,7 @@ class MixinApplicationTest {
      * Read from the class file: Mixin forbids loading a mixin class in a transformed runtime.
      */
     private static List<String> targetsOf(String mixin) throws Exception {
-        String resource = (MIXIN_PACKAGE + "." + mixin).replace('.', '/') + ".class";
+        String resource = mixin.replace('.', '/') + ".class";
         ClassNode node = new ClassNode();
         try (InputStream stream = MixinApplicationTest.class.getClassLoader().getResourceAsStream(resource)) {
             assertNotNull(stream, "a mixin config lists " + mixin + ", and no such class is compiled");

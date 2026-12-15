@@ -14,11 +14,10 @@ plugins {
 apply from: rootProject.file('gradle/fabric-module.gradle')
 
 dependencies {
-    // Optional at runtime and never packaged. No Distant Horizons build that the mod supports
-    // exists for Minecraft 26.4 yet: the mod supports exactly 3.3.4, which has no build for
-    // 26.4, where only 3.4.1 exists. Until one is supported, the inherited LOD capture and its
-    // mixins compile against the 26.3 jar of 3.3.4 as they are.
-    compileOnly "maven.modrinth:distanthorizons:3.3.4-26.3"
+    // Optional at runtime and never packaged: the LOD capture compiles against Distant
+    // Horizons' API and the classes its mixins target, and applies only when it is installed.
+    // Minecraft 26.4 has Distant Horizons 3.4.1, whose own capture hooks this version holds.
+    compileOnly "maven.modrinth:distanthorizons:3.4.1-26.4"
     // Optional at runtime and never packaged: the entity capture reads Entity Culling's
     // culling flags through its Cullable interface, and only when it is installed. Named by
     // Modrinth version id, since its build for Minecraft 26.3 has the same version number, 1.12.3.
