@@ -5,7 +5,10 @@
 
 from __future__ import annotations
 
+import datetime as dt
+import json
 import os
+import re
 import shutil
 import zipfile
 from pathlib import Path
@@ -29,7 +32,12 @@ def development_mod_jar(project_dir: Path, mod_loader: str) -> Path | None:
 
 
 def packaged_mod_jar(project_dir: Path, mod_loader: str, arch: str) -> Path | None:
-    """A local single-architecture JAR, falling back to the universal release."""
+    """The newest packaged JAR that carries the runtime for `arch`: the local single-architecture one or the
+    universal release.
+
+    Fork: the two names hold no build stamp, so an earlier package of one kind can sit beside a later package of the
+    other, and only their modification times tell which the checkout built last. The single-architecture JAR wins a
+    tie."""
     registry_dir = project_dir if (project_dir / loader_registry.MANIFEST_NAME).is_file() else None
     registry = loader_registry.load_registry(registry_dir)
     loader = registry.get(mod_loader)
@@ -37,6 +45,7 @@ def packaged_mod_jar(project_dir: Path, mod_loader: str, arch: str) -> Path | No
     if normalized_arch not in registry.architectures:
         return None
     directory = loader.project_path(project_dir, loader.packaged_jar_dir)
+    candidates = []
     for variant in (normalized_arch, "universal"):
         pattern = loader.packaged_jar_pattern
         if variant == "universal":
@@ -48,8 +57,34 @@ def packaged_mod_jar(project_dir: Path, mod_loader: str, arch: str) -> Path | No
         )
         candidate = directory / name
         if candidate.is_file():
-            return candidate
-    return None
+            candidates.append(candidate)
+    return max(candidates, key=lambda jar: jar.stat().st_mtime_ns, default=None)
+
+
+def mod_jar_version(mod_jar: Path, metadata_file: str) -> str | None:
+    """Fork: the mod version a JAR's loader metadata declares, or None when the JAR does not say.
+
+    The build writes its own version there: mod.version, the build time, and the commit, with -dirty for an
+    uncommitted tree. It tells one package of a release from another, which the packaged file names do not."""
+    try:
+        with zipfile.ZipFile(mod_jar) as archive:
+            text = archive.read(metadata_file).decode("utf-8-sig")
+    except OSError, KeyError, UnicodeError, zipfile.BadZipFile:
+        return None
+    if metadata_file.lower().endswith(".json"):
+        try:
+            document = json.loads(text)
+        except ValueError:
+            return None
+        version = document.get("version") if isinstance(document, dict) else None
+    else:
+        # mods.toml and neoforge.mods.toml: the first version key is the mod's own.
+        match = re.search(r'(?m)^\s*version\s*=\s*"([^"]*)"', text)
+        version = match.group(1) if match else None
+    if not isinstance(version, str) or not version.strip():
+        return None
+    # A placeholder the loader fills in when the game starts, as Forge's ${file.jarVersion}, names no version.
+    return None if "${" in version else version.strip()
 
 
 def _install_mod_jar(mod_jar: Path, game_dir: Path, installed_name: str) -> Path:
@@ -139,11 +174,15 @@ def install_packaged_build(
     if required_runtime not in names or "native/rtx.conf" not in names:
         print(f'ERROR: packaged JAR "{mod_jar}" is not self-contained for {arch}.')
         return 1
+    # Fork: the JAR may be one an earlier package task left behind, so the output names the build it holds.
+    version = mod_jar_version(mod_jar, loader.metadata_file) or "not declared"
+    packaged = dt.datetime.fromtimestamp(mod_jar.stat().st_mtime).astimezone().isoformat(timespec="seconds")
     _install_mod_jar(mod_jar, game_dir, loader.installed_jar)
     if not _migrate_resource_packs(project_dir, game_dir, loader, registry.minecraft_version):
         return 1
     (game_dir / ".rtx-remix-version").unlink(missing_ok=True)
     print(f"Packaged mod jar: {mod_jar}")
+    print(f"  mod version {version}, packaged {packaged}")
     print(f"Installed to {game_dir}")
     return 0
 

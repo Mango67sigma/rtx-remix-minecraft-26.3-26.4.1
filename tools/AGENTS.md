@@ -109,6 +109,10 @@ Keep its runtime/bridge architecture selection, unchanged-SDK marker, copies of
 `rtx.conf`, the conf payload and the runtime textures, and author-created file
 preservation in `src/rtx_tools/install.py`.
 It must not build, launch Minecraft, or install loader dependencies.
+A packaged install, which release-runtime benchmark runs use, takes whichever
+of the single-architecture and universal JARs was packaged last
+(`install.packaged_mod_jar`) and prints the build it holds, because their names
+carry no build stamp; never prefer one kind over a newer JAR of the other.
 
 After editing Python tooling, run `tools\rtx.bat check`. It runs Ruff format
 checks and linting over `src/` and `tests/`, followed by ty type checks.

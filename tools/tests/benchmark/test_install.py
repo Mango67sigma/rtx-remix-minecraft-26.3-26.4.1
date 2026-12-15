@@ -136,6 +136,9 @@ def test_packaged_mod_jar_uses_a_single_architecture_build_when_present(tmp_path
     write_file(packaged, b"jar")
     universal = packaged.with_name(packaged.name.replace("-arm64.jar", ".jar"))
     write_file(universal, b"universal")
+    # Fork: the newer of the two is the one selected, so the single-architecture build is given the later time.
+    os.utime(universal, (1_000, 1_000))
+    os.utime(packaged, (2_000, 2_000))
 
     assert install.packaged_mod_jar(tmp_path, loader.id, "arm64") == packaged
 

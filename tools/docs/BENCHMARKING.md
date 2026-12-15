@@ -48,6 +48,13 @@ is a development runtime variant instead: Tracy runs keep the lightweight
 development JAR and the existing direct SDK staging path, and no Tracy-specific
 release JAR is produced.
 
+The packaged names carry no build stamp, so the module's `build/distributions/`
+can hold a single-architecture JAR from the run's own `package -Parch=<arch>`
+beside a universal JAR from a plain `package`, each from a different commit. The
+install takes whichever was packaged last and prints the JAR, the mod version
+its metadata declares, which holds the build time and commit, and when it was
+packaged. Read that line after `run --no-build`: it is what the run measured.
+
 `run` builds the checkout, stages the world and camera into the game directory
 of this checkout's Prism instance (`<gameDir>` below), launches Minecraft
 through Prism, captures the benchmark,
