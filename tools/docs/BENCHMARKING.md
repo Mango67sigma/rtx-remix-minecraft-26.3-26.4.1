@@ -56,6 +56,17 @@ Microsoft account selected in that Prism profile; use
 `tools\rtx.bat prism signin` if needed. See
 [Sign In To Prism](../../docs/GETTING_STARTED.md#sign-in-to-prism).
 
+`run` measures the catalog's default Minecraft version unless
+`--minecraft-version` selects another, such as
+`tools\rtx.bat run --minecraft-version 26.4`. It then builds that version's
+module, and `<gameDir>` is that version's
+[own instance](LAUNCHER.md#one-instance-per-minecraft-version). Runs of every
+version land in the one results folder. Each manifest records the version it
+measured as `config.minecraftVersion`, beside `config.modLoader`; `list` and
+the dashboard show it, and `compare` warns when its two runs measured
+different versions, because their frame times then compare the games as much
+as the change under test.
+
 ## How A Run Works
 
 A benchmark is two processes with a small file handshake between them. Most
@@ -147,6 +158,7 @@ first decides the run.
 | `run --ci` | CI run counts and Tracy drain behavior |
 | `run --resource-pack SPEC` | Override the pack pin for one run |
 | `run --strip-entities` | Drop saved entities from the staged copy |
+| `run --minecraft-version V` | Measure another built Minecraft version, in its own instance; every command takes the flag |
 | `launch` / `world launch <world>` | Start Minecraft for interactive play |
 | `prism signin` | Open the selected Prism profile to sign in to a Microsoft account that owns Minecraft |
 | `world list` / `versions` / `fetch` / `import` / `update` | Fixture management, see [Benchmark Fixtures](BENCHMARK_FIXTURES.md) |
@@ -154,7 +166,7 @@ first decides the run.
 | `screenshots list` / `refresh [NAME ...]` | Recapture the documentation screenshots from the marked still shots |
 | `resourcepack fetch` / `versions` | Art-pack downloads and pinned/local version inventory |
 | `sdk status` / `local [--path PATH]` / `restage` / `packman` | SDK source selection |
-| `doctor [--json]` | Validate config, world, camera, Java arch, the launcher and its sign-in, SDK, and with `--sdk-variant tracy` the Tracy tools |
+| `doctor [--json]` | Validate config, the selected Minecraft version, world, camera, Java arch, the launcher and its sign-in, SDK, and with `--sdk-variant tracy` the Tracy tools |
 | `list` / `show` / `compare` / `open` / `catalog` | Inspect results |
 | `annotate <run> --tag T --note "..."` | Label a result |
 | `prune --older-than 14d` / `prune --keep 1` | Preview results to remove; add `--yes` to delete them |
@@ -164,7 +176,8 @@ first decides the run.
 `doctor` and `run --dry-run` are read-only: neither fetches SDKs, stages worlds,
 opens Prism, launches Minecraft, nor creates a result directory. `doctor` fails
 when a launch would be blocked, for example with no owning account signed in to
-the selected Prism profile. `check` runs Ruff format
+the selected Prism profile, or for a Minecraft version that `builtVersions`
+leaves out, which Gradle refuses to build. `check` runs Ruff format
 checks and linting over `src/` and `tests/`, followed by ty type checks.
 `--tests` adds one pytest suite covering the benchmark, profiler,
 launcher, and public-boundary tests.
@@ -431,13 +444,17 @@ names are accepted in the config too, and any other value fails the run). The ga
 applies a preset's other options only when the preset is chosen in Video Settings,
 never when it reads `options.txt`, so the runner also writes the four options the
 game's own data fixer derives from an old `graphicsMode`: `cutoutLeaves`,
-`weatherRadius`, `vignette`, and `improvedTransparency`. The file's `version`
-line holds the game's DataVersion, 5023 for 26.3. An existing file with no such
+`weatherRadius`, `vignette`, and `improvedTransparency`. Minecraft 26.4 derives
+the same four; `improvedFog`, which it added to its presets, is not among
+them and keeps the game's default. The file's `version`
+line holds the game's DataVersion, 5023 for 26.3 and 5136 for 26.4. An existing
+file with no such
 line or an older one is restamped, because the game's data fixers would
 otherwise set its `graphicsPreset` back to `custom`; every other line of it
 stays. Which layout the runner writes follows the selected version's
 `dataVersion` in `project-state.json`: from 4651, where Minecraft split the
-graphics option, it writes the 26.3 layout described here; below it, as for
+graphics option, it writes the layout described here, which 26.3 and 26.4
+share; below it, as for
 upstream's 1.21.1, it writes `graphicsMode` itself, as upstream does.
 
 `modSettings` maps mod setting ids to values. They are merged into the settings
@@ -600,7 +617,7 @@ incompatible.
 
 Whether the loader's built-in pack is listed is catalog data,
 `builtinResourcePackListed` on the loader in `project-state.json` (default
-`true`). For 26.3 on Fabric it is `false`, which gives the layout above. Where
+`true`). For 26.3 and 26.4 on Fabric it is `false`, which gives the layout above. Where
 it is `true`, as for upstream's 1.21.1 loaders, the runner lists `vanilla`, then
 the loader's `builtinResourcePack` (`fabric` on Fabric or `mod_resources` on
 Forge and NeoForge), below every `file/` pack, because omitting that entry
@@ -619,15 +636,19 @@ resource pack format range that includes the game's, or
 declares `pack_format` 34 alone, which is below that range. The runner
 therefore amends `pack.mcmeta` in the staged art pack, a copy it replaces at
 every launch, to declare `min_format` and `max_format` as the game's resource
-pack format major (97 for 26.3) and neither `pack_format` nor
-`supported_formats`, which 26.3 refuses beside that range. The description and
+pack format major (97 for 26.3, 104 for 26.4) and neither `pack_format` nor
+`supported_formats`, which 26.3 refuses beside that range. 26.4 applies the
+same rules, finds a range that ends at 97 too old, and 26.3 finds one that
+starts at 104 too new, so each version's instance holds its own staged copy
+with its own game's format. The description and
 every other key stay. The format comes from `minecraft.resourcePackFormat` of
-the selected version in `project-state.json`, the same value the root build
-writes into the RTX Remix Materials zip; a version without that field, such as
-upstream's 1.21.1, stages the art pack as published. A fork test
-(`tests/fork/test_toolchain_26_3.py`) checks the catalog value against
-`pack_version.resource_major` in the client jar Loom caches, when Gradle has
-cached it. The fetched pack under
+the selected version in `project-state.json`, the field the root build reads
+for the RTX Remix Materials zip; a version without that field, such as
+upstream's 1.21.1, stages the art pack as published. Fork tests
+(`tests/fork/test_toolchain_26_3.py` and `test_toolchain_26_4.py`) check the
+catalog values against
+`pack_version.resource_major` in the client jars Loom caches, when Gradle has
+cached them. The fetched pack under
 `tools/assets/resourcepacks/` stays as published, and a `pack.mcmeta` that cannot
 be amended fails the launch with the pack's path. World packs are copied as
 authored, so one that declares an older format is left out by the game with the
@@ -764,7 +785,8 @@ expose section summaries. Full section data is in `aggregate.json` under
 `frame.sections`, each `benchmark.json` under `summary.sections`, and the
 client's final `Sections:` log block.
 
-Local comparisons do not enforce workload equivalence. Hold the checkout base,
+Local comparisons do not enforce workload equivalence. Hold the Minecraft
+version, the checkout base,
 fixture version and camera contents, pack contents, render settings, preset,
 warmup policy, SDK revision/variant, driver, and machine state constant except
 for the variable being tested. A camera re-recorded under the same name is still

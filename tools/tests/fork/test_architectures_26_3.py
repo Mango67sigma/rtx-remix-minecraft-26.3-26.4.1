@@ -123,7 +123,10 @@ def test_the_validator_reports_the_declared_architectures_and_one_universal_pack
     )
     assert values["PROJECT_ARCHITECTURES"] == "win64"
     outputs = dict(line.split("=", 1) for line in output.read_text(encoding="utf-8-sig").splitlines() if "=" in line)
+    # One universal package for each built version, and no package narrowed to an architecture.
     packages = json.loads(outputs["packageMatrix"])["include"]
+    built = [version for version in CATALOG["versions"] if version in CATALOG["builtVersions"]]
+    assert REGISTRY.minecraft_version in built
     assert [(row["architecture"], row["packageVerifyTask"]) for row in packages] == [
-        ("universal", ":versions:26.3:fabric:verifyPackageJarUniversal")
+        ("universal", f":versions:{version}:fabric:verifyPackageJarUniversal") for version in built
     ]

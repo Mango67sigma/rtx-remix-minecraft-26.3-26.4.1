@@ -19,9 +19,16 @@ tools\rtx.bat
 
 Arrow keys move, `Enter` selects, `Esc` goes back. `Ctrl+C` or end-of-input
 (EOF) exits the dashboard successfully and restores the console. The dashboard
-keeps the current world, art pack, mod loader, launcher, quality preset, SDK
-variant, SDK source, and SDK auto-restage setting visible at once, so you can
-confirm what you are about to launch without leaving the screen.
+keeps the Minecraft version, the current world, art pack, mod loader, launcher,
+quality preset, SDK variant, SDK source, and SDK auto-restage setting visible at
+once, so you can confirm what you are about to launch without leaving the
+screen.
+
+The **Minecraft** row at the top of the header names the version the session
+builds and launches, the catalog default unless the dashboard was started for
+another: `tools\rtx.bat --minecraft-version 26.4` opens it for Minecraft 26.4.
+The dashboard has no version picker; every launch and benchmark it starts is
+for that version, in [that version's instance](#one-instance-per-minecraft-version).
 
 The read-only **Launcher** row says how the game will start, for example
 `Prism, signed in as <name>`, or why it cannot, such as `Prism (not installed)`
@@ -74,8 +81,8 @@ the dashboard opens; it uses its saved choices rather than the flag-mode options
 | Flag | Values | Meaning |
 |------|--------|---------|
 | `--mode` | `menu`, `play`, `benchmark` | What to do. See the mapping below |
-| `--minecraft-version` | a version from `project-state.json` | Minecraft target to build, stage, and run. Defaults to the environment, then the catalog default, 26.3. A version the catalog's `builtVersions` leaves out, such as upstream's 1.21.1, fails at the Gradle step |
-| `--loader` | a loader ID that version declares in `project-state.json` (`fabric` for 26.3) | Mod loader to build, stage in Prism, and run. Defaults to the environment/config selection |
+| `--minecraft-version` | a version from `project-state.json` | Minecraft target to build, stage, and run, in that version's own Prism instance. Defaults to the environment, then the catalog default, 26.3. A version the catalog's `builtVersions` leaves out, such as upstream's 1.21.1, fails at the Gradle step |
+| `--loader` | a loader ID that version declares in `project-state.json` (`fabric` for 26.3 and 26.4) | Mod loader to build, stage in Prism, and run. Defaults to the environment/config selection |
 | `--sdk` | `release`, `tracy` | Forwarded as `--sdk-variant`. Defaults to `release` |
 | `--world` | `<name>`, `none` | World to launch or benchmark. The sentinel `none` is case-insensitive; in play mode it opens the main menu, and benchmarks reject it |
 | `--resource-pack` | `none`, `local:<path>`, `<name>@<version>`, `pinned` | Art pack layered over the mod's built-in baseline and world packs. Defaults to merged config, which ships the art-pack pin. A relative `local:` path starts at the repository root |
@@ -95,22 +102,28 @@ The modes map onto the CLI directly:
 ```batch
 tools\rtx.bat menu --minecraft-version 26.3 --mode play --loader fabric --sdk release --world MyWorld --resource-pack none
 tools\rtx.bat menu --minecraft-version 26.3 --mode benchmark --loader fabric --sdk tracy --world MyWorld --camera benchmark --resource-pack none --dry-run
+tools\rtx.bat menu --minecraft-version 26.4 --mode play --world MyWorld
 ```
 
 The resolved `launch` and `run` commands also accept both target selectors
-directly.
-Switching updates the checkout-specific Prism instance component and mod set:
+directly, as does every other command: `--minecraft-version` may stand before
+or after the command name.
+Switching the loader updates the selected version's Prism instance component
+and mod set:
 Fabric stages Fabric API, Forge installs its fresh JarJar artifact, and
 NeoForge installs its ordinary module JAR. Non-Fabric selections remove Fabric
-API. This checkout builds only Minecraft 26.3 on Fabric, so the Forge and
+API. This checkout builds only Fabric targets, so the Forge and
 NeoForge paths describe upstream's 1.21.1 targets, which it carries but does not
 build. The switch does not modify `%APPDATA%\.minecraft` or any unrelated Prism
-instance.
+instance. Switching the Minecraft version changes nothing in place: each
+version has [an instance of its own](#one-instance-per-minecraft-version).
 
 `--dry-run` is the fastest way to answer "what would this actually run". With
 `--mode`, it prints the invocation and exits without opening the UI or writing
 state. Without `--mode`, choose an action in the dashboard to preview it; state
-and SDK mutations are not saved.
+and SDK mutations are not saved. A resolved `launch` or `run` ends with
+`--minecraft-version <version>` when the session's version is not the catalog
+default, so the printed invocation runs the same target when typed again.
 
 The launcher and benchmark harness can select a Remix tier before launch.
 `--preset Custom` passes no tier override. Presets do not replace the scene
@@ -170,15 +183,59 @@ locally staged versions only. Fetch a concrete version or import a local save.
 CLI-selected local resource packs and a matching local SDK also need no asset
 service. `check --tests` needs no asset service either.
 
+## One Instance Per Minecraft Version
+
+Every Minecraft version has a Prism instance of its own in a checkout, because
+two versions cannot share a game directory: a world that a later Minecraft has
+opened no longer opens in an earlier one, `options.txt` is stamped with one
+game's data version, and a mod or a staged pack made for one version does not
+load in another.
+
+| Selected version | Portable Prism instance | Installed Prism instance |
+|---|---|---|
+| the catalog default, 26.3 | `rtx-remix-dev` | `rtx-remix-dev-<checkout>-<digest>` |
+| any other, such as 26.4 | `rtx-remix-dev-mc<version>`, so `rtx-remix-dev-mc26.4` | `rtx-remix-dev-mc<version>-<checkout>-<digest>` |
+
+The default version keeps the instance a checkout has always had, so its
+worlds, options, and mods stay where they are. `prism.instance_identity` owns
+the rule, and `client.active()` points `util.RUN_DIR` at the selected version's
+game directory before a command reads it.
+
+Each instance holds its own `saves/`, `options.txt`, `mods/`, `resourcepacks/`,
+`config/rtxremix.json`, logs, `hang-dumps/`, and benchmark staging. A launch
+writes only into the selected version's instance: the mod JAR and Fabric API
+built for that version, `options.txt` stamped with its data version, and the
+art pack declaring its resource pack format. Both instances share what does
+not depend on the game: the Prism profile and its signed-in account, so
+`prism signin` is done once; the fixtures under `tools/assets/`; the results
+under `tools/results/`; and the runtime and JNI bridge.
+
+The tools write only Minecraft and the mod loader into an instance's
+`mmc-pack.json`, before every launch. Prism adds the rest when it loads the
+instance, including LWJGL at the version that Minecraft's own metadata asks
+for, which differs between versions (3.4.3 for 26.3, 3.4.3-mojang for 26.4).
+
+The tools install the mod and Fabric API and no other mod. A mod you add
+yourself goes into the `mods` folder of each instance you want it in, in its
+build for that instance's Minecraft version. For Entity Culling those are the
+builds each target compiles against, named in
+`versions/<version>/fabric/build.gradle`: 1.11.3 for 26.3 and 1.12.3 for 26.4.
+Distant Horizons has no build for 26.4 that the mod supports, so leave it out
+of that instance.
+
 ## Development Clients
 
-Each checkout launches through a distinct Prism instance. Installed Prism uses
+Each checkout launches through its own Prism instances, one for each Minecraft
+version. Installed Prism uses
 its normal account profile and an instance ID derived from the checkout name
-and path; portable Prism uses `run-prism/instances/rtx-remix-dev/.minecraft`.
+and path; portable Prism uses `run-prism/instances/rtx-remix-dev/.minecraft`
+for the default version.
 Portable copies can run worktrees side by side; one installed Prism executable
-serves one launch at a time. Run one client per checkout: two from one checkout
+serves one launch at a time. Run one client per checkout, whichever version it
+is: two clients of one version
 would share its `logs/latest.log`, `rtx-remix/logs/remix-dxvk.log`, the staged
-save's `session.lock`, and the GPU, and their output would not be attributable. `run`,
+save's `session.lock`, and the GPU, and their output would not be attributable,
+and two of different versions still share the GPU and the Prism profile. `run`,
 `launch`, and `world launch` check for a live checkout client before staging.
 A failed launch command can still leave a client alive, so enumerate before
 relaunching. `find_checkout_java_processes` and `GRADLE_HELPER_MARKERS` in
@@ -186,7 +243,11 @@ relaunching. `find_checkout_java_processes` and `GRADLE_HELPER_MARKERS` in
 A client belongs to a checkout when its command line names that checkout's
 resolved Prism instance or another client directory such as `.gradle/`,
 `build/`, or `run/`, so a worktree nested in the checkout does not block the
-checkout's own launch.
+checkout's own launch. Portable Prism keeps every version's instance under the
+checkout's `run-prism/`, so that filter finds a client of either version. Under
+installed Prism the resolved instance is the selected version's alone, and a
+client of the checkout's other version is caught through the Prism that
+started it, below.
 
 The same commands refuse to start while the selected Prism profile is running,
 such as the window `prism signin` opened: that Prism could take the launch over
@@ -227,7 +288,7 @@ title, so neither fallback is safe evidence of checkout ownership.
 
 The CLI anchors paths to its own checkout, not the shell's current directory.
 Invoke the intended worktree's `tools\rtx.bat`; SDK snapshots, result
-directories, fixture pins, and the checkout-specific Prism instance belong to
+directories, fixture pins, and the checkout-specific Prism instances belong to
 that checkout. Installed Prism shares its normal sign-in; a portable Prism
 profile under `run-prism/` signs in separately. An explicit local SDK `--path`
 avoids the sibling-path assumption in a worktree layout.

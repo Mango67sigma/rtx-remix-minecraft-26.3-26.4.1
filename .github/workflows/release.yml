@@ -46,6 +46,23 @@ jobs:
           -MinecraftVersion $env:RELEASE_MINECRAFT_VERSION
           -GitHubEnvironment $env:GITHUB_ENV
           -GitHubOutput $env:GITHUB_OUTPUT
+      # Fork: one release carries the files of every Minecraft version that
+      # project-state.json builds, and this job stages the files of one. With
+      # more than one built version a draft would pass a part of the release
+      # off as the whole, so the job stops here, before it builds anything.
+      # With create_draft off it builds the selected version's files alone.
+      - name: Refuse to draft one built version as the release
+        env:
+          CREATE_DRAFT: ${{ inputs.create_draft }}
+        run: |
+          $built = @($env:PROJECT_BUILT_VERSIONS -split ',' | Where-Object { $_ })
+          if ($env:CREATE_DRAFT -eq 'true' -and $built.Count -gt 1) {
+            Write-Host ("::error::project-state.json builds Minecraft $($built -join ' and '), and one release carries " +
+              "the files of every built version. This workflow stages those of Minecraft " +
+              "$env:PROJECT_MINECRAFT_VERSION alone, so it drafts no release. Make the release by hand, or run " +
+              "the workflow with create_draft off to build these files only.")
+            exit 1
+          }
       - uses: actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad # v6.1.0
         with:
           distribution: temurin

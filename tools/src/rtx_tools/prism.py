@@ -98,15 +98,42 @@ def _instances_dir(data_dir: Path) -> Path:
     return path if path.is_absolute() else data_dir / path
 
 
+def instance_identity(checkout: Path | None = None) -> tuple[str, str]:
+    """The ID and the name of the development instance of the selected Minecraft version.
+
+    Fork: the catalog's default version keeps INSTANCE_ID and INSTANCE_NAME, so the instance a checkout already has
+    stays where it is, with its worlds, options and mods. Every other version has an instance of its own, named for
+    the version, because two versions cannot share a game directory: a world a newer Minecraft has opened no longer
+    opens in an older one, options.txt is stamped with one game's data version, and a mod or a staged pack made for
+    one version does not load in another.
+
+    `checkout` is the checkout an installed Prism launches for. Its instances sit beside every other checkout's, so
+    they also carry that checkout's name and a digest of its path."""
+    registry = loader_registry.load_registry()
+    instance_id = INSTANCE_ID
+    notes = []
+    if registry.minecraft_version != registry.default_version:
+        instance_id += f"-mc{registry.minecraft_version}"
+        notes.append(f"Minecraft {registry.minecraft_version}")
+    if checkout is not None:
+        identity = os.path.normcase(str(checkout.resolve()))
+        suffix = hashlib.sha256(identity.encode("utf-8")).hexdigest()[:10]
+        label = re.sub(r"[^a-z0-9]+", "-", checkout.name.lower()).strip("-") or "checkout"
+        instance_id += f"-{label[:32]}-{suffix}"
+        notes += [checkout.name, suffix]
+    return instance_id, f"{INSTANCE_NAME} ({', '.join(notes)})" if notes else INSTANCE_NAME
+
+
 def launcher_layout(executable: Path, checkout_data_dir: Path, project_dir: Path) -> PrismLayout:
     """Choose the profile and a collision-free instance for this Prism executable."""
     if (executable.parent / "portable.txt").is_file():
+        instance_id, instance_name = instance_identity()
         return PrismLayout(
             executable,
             checkout_data_dir,
             _instances_dir(checkout_data_dir),
-            INSTANCE_ID,
-            INSTANCE_NAME,
+            instance_id,
+            instance_name,
             False,
         )
     configured_data_dir = os.environ.get(DATA_DIR_ENV)
@@ -116,17 +143,14 @@ def launcher_layout(executable: Path, checkout_data_dir: Path, project_dir: Path
             f"Neither {DATA_DIR_ENV} nor APPDATA is set, so the tools cannot locate installed Prism Launcher's "
             "account store. Use an official portable Prism build or restore APPDATA, then run the command again."
         )
-    identity = os.path.normcase(str(project_dir.resolve()))
-    suffix = hashlib.sha256(identity.encode("utf-8")).hexdigest()[:10]
-    label = re.sub(r"[^a-z0-9]+", "-", project_dir.name.lower()).strip("-") or "checkout"
-    instance_id = f"{INSTANCE_ID}-{label[:32]}-{suffix}"
+    instance_id, instance_name = instance_identity(project_dir)
     data_dir = Path(configured_data_dir) if configured_data_dir else Path(app_data or "") / "PrismLauncher"
     return PrismLayout(
         executable,
         data_dir,
         _instances_dir(data_dir),
         instance_id,
-        f"{INSTANCE_NAME} ({project_dir.name}, {suffix})",
+        instance_name,
         True,
     )
 
@@ -469,15 +493,22 @@ def write_instance(
     data_dir: Path,
     *,
     instances_dir: Path | None = None,
-    instance_id: str = INSTANCE_ID,
-    instance_name: str = INSTANCE_NAME,
+    instance_id: str | None = None,
+    instance_name: str | None = None,
     java: Path,
     jvm_args: list[str],
     mod_loader: str | None = None,
     window_size: tuple[int, int] | None = None,
 ) -> Path:
-    """Write the manifest-pinned Minecraft/loader instance and return its game directory."""
+    """Write the manifest-pinned Minecraft/loader instance and return its game directory.
+
+    Fork: an instance the caller does not name is the selected Minecraft version's own (instance_identity), so the
+    version pinned here is never written into another version's instance."""
     registry = loader_registry.load_registry()
+    if instance_id is None or instance_name is None:
+        own_id, own_name = instance_identity()
+        instance_id = own_id if instance_id is None else instance_id
+        instance_name = own_name if instance_name is None else instance_name
     loader = registry.get(mod_loader or registry.default_id)
     loader_component = {
         "cachedName": loader.prism.name,
@@ -519,6 +550,10 @@ def write_instance(
             ("ShowConsoleOnError", "false"),
         ],
     )
+    # Fork: Minecraft and the loader are the only components pinned. Prism adds what they require each time it loads
+    # the instance: LWJGL at the version that Minecraft's own metadata suggests (3.4.3 for 26.3, 3.4.3-mojang for
+    # 26.4) and the intermediary mappings of that Minecraft. This file is rewritten before every launch, so a
+    # component Prism resolved for another Minecraft version is never left in it.
     util.write_json(
         instance_dir / "mmc-pack.json",
         {

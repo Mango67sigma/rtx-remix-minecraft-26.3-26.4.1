@@ -26,10 +26,15 @@ os.environ["RTXREMIX_MINECRAFT_VERSION"] = UPSTREAM_REFERENCE_VERSION
 # Fork: the suite also assumes NVIDIA's two architectures, while this checkout's catalog declares win64 alone. Code
 # that reads the catalog without naming a checkout reads loader_registry.PROJECT_STATE_PATH, so for the whole run it
 # names a copy of the catalog that declares NVIDIA's architectures; tests/fork reads the checkout's own catalog.
+# The copy also makes the reference target its default version, as it is in NVIDIA's own catalog, because the suite
+# expects the default version's development instance, rtx-remix-dev, and another version has one of its own. The
+# default version must be a built one, so the copy has no builtVersions, like NVIDIA's.
 UPSTREAM_REFERENCE_ARCHITECTURES = ["win64", "arm64"]
 CHECKOUT_PROJECT_STATE = loader_registry.PROJECT_STATE_PATH
 _reference_state = json.loads(CHECKOUT_PROJECT_STATE.read_text(encoding="utf-8-sig"))
 _reference_state["architectures"] = UPSTREAM_REFERENCE_ARCHITECTURES
+_reference_state["defaultMinecraftVersion"] = UPSTREAM_REFERENCE_VERSION
+_reference_state.pop("builtVersions", None)
 _reference_dir = Path(tempfile.mkdtemp(prefix="rtx-reference-catalog-"))
 atexit.register(shutil.rmtree, _reference_dir, ignore_errors=True)
 REFERENCE_PROJECT_STATE = _reference_dir / loader_registry.MANIFEST_NAME

@@ -648,7 +648,11 @@ catalog declares: this fork's `architectures` is `["win64"]`, so on an x64
 computer with the x64 C++ tools `.\gradlew.bat stageReleaseAssets`, without
 `-Parch`, builds the x64 release and needs no ARM64 toolset or runtime. The
 workflow refuses a version whose release or tag exists, so a version takes one
-path or the other.
+path or the other. The workflow stages the files of one Minecraft version, and
+a release of this fork carries those of every version in `builtVersions`, so
+once the catalog builds more than one version the workflow refuses to draft,
+before it builds anything; with `create_draft` off it still builds the
+selected version's files alone.
 
 ## Developer Certificate of Origin
 

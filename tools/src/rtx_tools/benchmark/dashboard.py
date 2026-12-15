@@ -632,6 +632,13 @@ DASHBOARD_HTML = r"""<!doctype html>
       if (version) label += ` @ ${version}`;
       return `<div class="selector-line"><span class="meta-label" title="Benchmark world, camera path, and world version">target</span><span${titleAttr(label)}>${esc(label)}</span></div>`;
     }
+    // Fork: runs of two Minecraft versions share one results folder, so each run names the version it measured.
+    function minecraftLine(run) {
+      const config = run?.config || {};
+      if (!config.minecraftVersion) return "";
+      const label = [`Minecraft ${config.minecraftVersion}`, config.modLoader].filter(Boolean).join(" / ");
+      return `<div class="selector-line"><span class="meta-label" title="Minecraft version and mod loader this run measured">game</span><span${titleAttr(label)}>${esc(label)}</span></div>`;
+    }
     function runLabel(run) {
       const dirty = (run.git || {}).dirty ? " dirty" : "";
       return `${formatDate(run)} - ${gitLine(run)}${dirty}`;
@@ -645,6 +652,7 @@ DASHBOARD_HTML = r"""<!doctype html>
         ${gitMetaLine(run)}
         <div class="selector-line"><span class="meta-label" title="Local result directory id">id</span><span${titleAttr(run.id)}>${esc(run.id)}</span>${copyIdButton(run)}</div>
         ${benchmarkTargetLine(run)}
+        ${minecraftLine(run)}
         ${ciBadges(run)}
         ${tagBadges(run)}
         ${noteBlock(run)}`;

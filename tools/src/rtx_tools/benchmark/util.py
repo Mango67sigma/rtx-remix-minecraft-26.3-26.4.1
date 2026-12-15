@@ -18,7 +18,8 @@ PROJECT_DIR = TOOLS_DIR.parent
 BENCHMARK_DIR = Path(__file__).resolve().parent
 RESULTS_DIR = TOOLS_DIR / "results"
 PRISM_DATA_DIR = PROJECT_DIR / "run-prism"
-# The active launcher's game directory; client.use replaces it.
+# The active launcher's game directory; client.active and client.use replace it. Fork: each Minecraft version has a
+# game directory of its own (prism.instance_identity), and this is the default version's until a launcher is active.
 RUN_DIR = PRISM_DATA_DIR / "instances" / "rtx-remix-dev" / ".minecraft"
 SHARED_CONFIG_PATH = TOOLS_DIR / "config.json"
 ASSETS_DIR = TOOLS_DIR / "assets"

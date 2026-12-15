@@ -29,7 +29,8 @@ ALEX = prism.PrismAccount(kind="MSA", name="Alex", owns_minecraft=True, active=T
 
 def test_the_portable_instance_is_the_checkouts_existing_rtx_remix_dev(tmp_path):
     # A portable Prism keeps run-prism/instances/rtx-remix-dev, which holds the player's mods and settings from every
-    # earlier fork release; the instance name does not depend on the Minecraft version or loader.
+    # earlier fork release. 26.3 is the catalog's default version, so it keeps that instance, whatever the loader;
+    # another version has an instance of its own (test_dev_instances.py).
     exe = tmp_path / "prism" / "prismlauncher.exe"
     exe.parent.mkdir()
     exe.write_bytes(b"")

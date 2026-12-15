@@ -364,6 +364,9 @@ if ($GitHubEnvironment) {
         "PROJECT_LOADER=$ModLoader"
         "PROJECT_LOADER_COUNT=$($selectedLoaderIds.Count)"
         "PROJECT_ARCHITECTURES=$($architectures -join ',')"
+        # Fork: every version this checkout builds, for a workflow that must
+        # know whether the selected version is all of them.
+        "PROJECT_BUILT_VERSIONS=$($builtVersionIds -join ',')"
         "PROJECT_GRADLE_TASKS=$($selectedTasks -join ' ')"
         "PROJECT_GRADLE_PROPERTIES=$gradleProperties"
         "PROJECT_VERSION_MATRIX=$versionSummary"
@@ -374,6 +377,7 @@ if ($GitHubOutput) {
         "matrix=$matrix"
         "packageMatrix=$packageMatrix"
         "versionMatrix=$versionSummary"
+        "builtVersions=$($builtVersionIds -join ',')"
         "javaTarget=$($targetVersion.Minecraft.javaTarget)"
         "minecraftVersion=$targetVersionId"
         "defaultMinecraftVersion=$defaultMinecraftVersion"

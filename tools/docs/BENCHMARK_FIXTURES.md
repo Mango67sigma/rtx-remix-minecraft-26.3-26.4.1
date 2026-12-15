@@ -18,9 +18,12 @@ tools/assets/worlds/<world>_<version>/   e.g. MyWorld_v0.1.0
   config.json     optional per-world overrides
 ```
 
-The game directory is this checkout's Prism instance (`<gameDir>` below).
+The game directory is this checkout's Prism instance for the selected Minecraft
+version (`<gameDir>` below).
 Portable Prism keeps it at
-`run-prism/instances/rtx-remix-dev/.minecraft`.
+`run-prism/instances/rtx-remix-dev/.minecraft` for the default version and at
+`run-prism/instances/rtx-remix-dev-mc<version>/.minecraft` for any other; see
+[Fixtures And Minecraft Versions](#fixtures-and-minecraft-versions).
 
 The version is part of the directory name, so several versions can sit on disk
 at once. Drop a raw save directly under `<world>_<version>/` and the CLI
@@ -30,6 +33,35 @@ unversioned `<world>/` directory works for ad-hoc runs but cannot be pinned.
 Do not put resource packs under `world/`: that directory is the mutable save
 payload, and `world update` replaces it wholesale from
 `<gameDir>/saves/rtx-benchmark`.
+
+## Fixtures And Minecraft Versions
+
+A fixture is shared by every Minecraft version the checkout builds, and every
+version has [an instance of its own](LAUNCHER.md#one-instance-per-minecraft-version).
+`launch`, `world launch`, and `run` copy the fixture into the selected
+version's `<gameDir>` and the game opens that copy, so launching one version
+never changes the fixture or the copy another version plays. Camera paths and
+shot sets hold poses, not world data: a recording made in any version goes to
+the one fixture and plays in every version.
+
+`world update` is the one command that writes a save back into a fixture, and
+without `--source` it takes the save from the selected version's instance.
+Pass it the `--minecraft-version` of the launch that edited the world, or it
+copies the default version's untouched save. A world that a later Minecraft has
+saved no longer opens in an earlier one, so after an update from a later
+version the command names the built versions the fixture is lost to:
+
+```text
+The save came from the Minecraft 26.4 instance. A world that Minecraft 26.4 has saved no longer opens in Minecraft 26.3, so launch this fixture with --minecraft-version 26.4.
+```
+
+To keep a world for every version, edit and update it in the earliest one, the
+default, and let each later version upgrade its staged copy. Keep a world that
+needs a later version's blocks as a fixture of its own name.
+
+A per-world resource pack is copied as authored into every version's instance,
+so give it a format range that takes in each version it is played on:
+`min_format` 97 and `max_format` 104 cover 26.3 and 26.4.
 
 ## The Pin
 
@@ -134,7 +166,8 @@ mods, which supply the built-in baseline textures, and before the optional art
 pack. Where a target lists its loader's built-in pack in `options.txt`
 (`builtinResourcePackListed`, as upstream's 1.21.1 loaders do), that pack comes
 between `vanilla` and the world packs. Omitting `resourcePacks` enables no world
-packs. Prefer unpacked folders for clean diffs. Minecraft 26.3 leaves a pack out
+packs. Prefer unpacked folders for clean diffs. Minecraft 26.3 and 26.4 leave a
+pack out
 of `options.txt` unless its `pack.mcmeta` declares a resource pack format range
 that includes the game's, so author a world pack with `min_format` and
 `max_format`; only the art pack is amended at staging

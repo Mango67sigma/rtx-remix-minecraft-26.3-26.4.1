@@ -4,15 +4,15 @@
 """.github/scripts/validate-project-state.ps1 on the fork's catalog, run under Windows PowerShell 5.1 as the build,
 check and release workflows run it.
 
-The catalog's builtVersions names what this checkout builds, tests and releases: 26.3. NVIDIA's 1.21.1 targets and the
-fork's 26.4, whose port is not finished, stay declared and validated, but the CI matrix and the release target come
-only from built versions."""
+The catalog's builtVersions names what this checkout builds, tests and releases: 26.3, and 26.4 once its port is
+finished. NVIDIA's 1.21.1 targets stay declared and validated, as does a version of the fork that is not built yet, but
+the CI matrix and the release target come only from built versions. test_ci_built_versions.py holds what CI makes of
+more than one built version."""
 
 import copy
 import json
 import os
 import shutil
-import subprocess
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -21,87 +21,76 @@ import pytest
 
 from rtx_tools.benchmark import util
 
+from .ci import VALIDATOR, scratch_checkout, validate
+from .target import FORK_TARGET, catalog_building
+
 pytestmark = pytest.mark.skipif(os.name != "nt", reason="Windows PowerShell runs the validator")
 
-VALIDATOR = util.PROJECT_DIR / ".github" / "scripts" / "validate-project-state.ps1"
 CATALOG = json.loads((util.PROJECT_DIR / "project-state.json").read_text(encoding="utf-8"))
+BUILT = CATALOG["builtVersions"]
 
 
-def validate(
-    validator: Path, tmp_path: Path, *arguments: str
-) -> tuple[subprocess.CompletedProcess[str], dict[str, str]]:
-    output = tmp_path / "github-output.txt"
-    result = subprocess.run(
-        [
-            "powershell",
-            "-NoProfile",
-            "-NonInteractive",
-            "-ExecutionPolicy",
-            "Bypass",
-            "-File",
-            str(validator),
-            "-GitHubOutput",
-            str(output),
-            *arguments,
-        ],
-        capture_output=True,
-        encoding="utf-8",
-        errors="replace",
-        check=False,
-    )
-    values = {}
-    if output.exists():
-        for line in output.read_text(encoding="utf-8-sig").splitlines():
-            key, _, value = line.partition("=")
-            values[key] = value
-    return result, values
-
-
-def test_the_ci_matrix_is_the_26_3_fabric_target_alone(tmp_path: Path):
+def test_the_ci_matrix_holds_the_26_3_fabric_target_and_only_built_versions(tmp_path: Path):
     result, outputs = validate(VALIDATOR, tmp_path)
 
     assert result.returncode == 0, result.stdout + result.stderr
-    assert json.loads(outputs["matrix"]) == {
-        "include": [
-            {
-                "minecraftVersion": "26.3",
-                "loader": "fabric",
-                "javaTarget": 25,
-                "supportTier": "primary",
-                "loaderSupportTier": "active",
-                "buildTask": ":versions:26.3:fabric:build",
-                "testTask": ":versions:26.3:fabric:test",
-                "packageTask": ":versions:26.3:fabric:package",
-            }
-        ]
+    rows = json.loads(outputs["matrix"])["include"]
+    fabric_26_3 = {
+        "minecraftVersion": "26.3",
+        "loader": "fabric",
+        "javaTarget": 25,
+        "supportTier": "primary",
+        "loaderSupportTier": "active",
+        "buildTask": ":versions:26.3:fabric:build",
+        "testTask": ":versions:26.3:fabric:test",
+        "packageTask": ":versions:26.3:fabric:package",
     }
-    # The package matrix is the same target, packaged once as the universal JAR.
-    assert json.loads(outputs["packageMatrix"]) == {
-        "include": [
-            {
-                **json.loads(outputs["matrix"])["include"][0],
-                "architecture": "universal",
-                "packageVerifyTask": ":versions:26.3:fabric:verifyPackageJarUniversal",
-            }
-        ]
-    }
+    assert fabric_26_3 in rows
+    # One Fabric target for each version the checkout builds, and none for a version it only declares.
+    assert FORK_TARGET in BUILT and "1.21.1" not in BUILT
+    assert sorted((row["minecraftVersion"], row["loader"]) for row in rows) == sorted(
+        (version, "fabric") for version in BUILT
+    )
+    # The package matrix is the same targets, each packaged once as the universal JAR.
+    assert json.loads(outputs["packageMatrix"])["include"] == [
+        {
+            **row,
+            "architecture": "universal",
+            "packageVerifyTask": f":versions:{row['minecraftVersion']}:fabric:verifyPackageJarUniversal",
+        }
+        for row in rows
+    ]
     # The release workflow's empty minecraft_version input selects the default, and its Java comes from the target.
     assert outputs["minecraftVersion"] == "26.3"
     assert outputs["defaultMinecraftVersion"] == "26.3"
     assert outputs["javaTarget"] == "25"
     assert outputs["modVersion"] == CATALOG["mod"]["version"]
-    # The carried 1.21.1 targets and the declared 26.4 target are still validated.
+    assert outputs["builtVersions"] == ",".join(BUILT)
+    # The carried 1.21.1 targets and every declared target of the fork are validated, built or not.
     assert outputs["versionMatrix"] == "1.21.1:fabric,forge,neoforge;26.3:fabric;26.4:fabric"
     # The summary line says what is built and which version compiles another's sources.
-    assert "Built versions: 26.3. Minecraft 26.4 inherits the sources of Minecraft 26.3." in result.stdout
+    assert (
+        f"Built versions: {', '.join(BUILT)}. Minecraft 26.4 inherits the sources of Minecraft 26.3." in result.stdout
+    )
+
+
+def test_a_version_carried_from_upstream_is_never_a_release_target(tmp_path: Path):
+    result, _ = validate(VALIDATOR, tmp_path, "-MinecraftVersion", "1.21.1")
+
+    assert result.returncode != 0
+    assert "Minecraft 1.21.1 is declared in project-state.json but not built in this checkout" in result.stderr
 
 
 @pytest.mark.parametrize("version", ["1.21.1", "26.4"])
 def test_a_version_that_is_not_built_is_never_a_release_target(tmp_path: Path, version: str):
-    result, _ = validate(VALIDATOR, tmp_path, "-MinecraftVersion", version)
+    # A catalog that builds 26.3 alone, whatever the checkout's own builds today.
+    validator = scratch_checkout(tmp_path / "checkout", catalog_building(FORK_TARGET))
+
+    result, _ = validate(validator, tmp_path, "-MinecraftVersion", version)
 
     assert result.returncode != 0
     assert f"Minecraft {version} is declared in project-state.json but not built in this checkout" in result.stderr
+    assert "Built versions: 26.3." in result.stderr
 
 
 Checkout = Callable[[dict[str, Any]], Path]
@@ -110,24 +99,7 @@ Checkout = Callable[[dict[str, Any]], Path]
 @pytest.fixture
 def checkout(tmp_path: Path) -> Checkout:
     """A checkout holding the validator, `state` as its project-state.json, and the directories the state names."""
-
-    def make(state: dict[str, Any]) -> Path:
-        root = tmp_path / "checkout"
-        scripts = root / ".github" / "scripts"
-        scripts.mkdir(parents=True)
-        shutil.copy2(VALIDATOR, scripts / VALIDATOR.name)
-        (root / "project-state.json").write_text(json.dumps(state, indent=2), encoding="utf-8")
-        for version in state["versions"].values():
-            (root / version["minecraft"]["module"]).mkdir(parents=True, exist_ok=True)
-            core = root / version.get("rendererCore", "renderer-core")
-            core.mkdir(parents=True, exist_ok=True)
-            for loader in version["loaders"].values():
-                module = root / loader["module"]
-                module.mkdir(parents=True, exist_ok=True)
-                (module / "build.gradle").write_text("", encoding="utf-8")
-        return scripts / VALIDATOR.name
-
-    return make
+    return lambda state: scratch_checkout(tmp_path / "checkout", state)
 
 
 def test_without_built_versions_every_declared_target_is_in_the_matrix(checkout: Checkout, tmp_path: Path):

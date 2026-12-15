@@ -82,11 +82,14 @@ def cmd_list(args) -> int:
         git = run.get("git") or {}
         summary = run.get("summary") or {}
         dirty = " dirty" if git.get("dirty") else ""
+        # Fork: runs of two Minecraft versions sit in one results folder, so each line names the version it measured.
+        version = minecraft_version_of(run)
+        minecraft = f"  Minecraft {version}" if version else ""
         print(
             f"{run.get('id')}  "
             f"{summary.get('avgFps', 0):6.1f} FPS  "
             f"{summary.get('avgMs', 0):6.2f} ms  "
-            f"{git.get('branch', 'unknown')} {git.get('commitShort', '')}{dirty}"
+            f"{git.get('branch', 'unknown')} {git.get('commitShort', '')}{dirty}{minecraft}"
         )
     return 0
 
@@ -117,10 +120,27 @@ def launcher_mismatch(a: dict, b: dict) -> str | None:
     return None if first == second else f"A ran through {first}, B through {second}"
 
 
+def minecraft_version_of(run: dict) -> str:
+    """Fork: the Minecraft version a run measured, which its manifest records as config.minecraftVersion, or "" for a
+    manifest written before the tools recorded it."""
+    return str((run.get("config") or {}).get("minecraftVersion") or "")
+
+
+def minecraft_mismatch(a: dict, b: dict) -> str | None:
+    """Fork: which Minecraft version each of two runs measured, or None when it was the same one or a manifest names
+    none. Two versions are two games, so their frame times compare the versions as much as the change under test."""
+    first, second = minecraft_version_of(a), minecraft_version_of(b)
+    if not first or not second or first == second:
+        return None
+    return f"A measured Minecraft {first}, B Minecraft {second}"
+
+
 def cmd_compare(args) -> int:
     a = resolve_run(args.a)
     b = resolve_run(args.b)
     if mismatch := launcher_mismatch(a, b):
+        print(f"WARNING: {mismatch}")
+    if mismatch := minecraft_mismatch(a, b):
         print(f"WARNING: {mismatch}")
     for label, key, higher_better in [
         ("Avg FPS", "avgFps", True),
@@ -497,6 +517,14 @@ def cmd_world_update(args) -> int:
     client.active()
     target = runner.update_world(args.world, source=args.source)
     print(f"Updated world: {target}")
+    # Fork: without --source the save is the one in the selected version's instance, which that version's game wrote.
+    if args.source is None and (earlier := runner.built_versions_before_target()):
+        version = loader_registry.load_registry().minecraft_version
+        print(
+            f"The save came from the Minecraft {version} instance. A world that Minecraft {version} has saved no "
+            f"longer opens in Minecraft {', '.join(earlier)}, so launch this fixture with "
+            f"--minecraft-version {version}."
+        )
     return 0
 
 
@@ -900,9 +928,10 @@ def build_parser() -> argparse.ArgumentParser:
         "doctor",
         help="check benchmark configuration without changing files",
         description=(
-            "Validates benchmark config, selected world/camera, Java architecture,\n"
-            "the client launcher and its sign-in, SDK state, and Tracy tool availability\n"
-            "without fetching, staging, launching, or opening anything."
+            # Fork: the selected Minecraft version is one of the checks.
+            "Validates benchmark config, the selected Minecraft version, selected world/camera,\n"
+            "Java architecture, the client launcher and its sign-in, SDK state, and Tracy tool\n"
+            "availability without fetching, staging, launching, or opening anything."
         ),
         formatter_class=HelpFormatter,
     )

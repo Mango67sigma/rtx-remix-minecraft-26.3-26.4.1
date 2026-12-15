@@ -59,6 +59,17 @@ launcher's description. There is no player-name option. Besides the root
 type, profile name, ownership, and active flag from `accounts.json`, never its
 tokens.
 
+Each Minecraft version has a Prism instance of its own in a checkout
+(`prism.instance_identity`): the catalog's default version keeps
+`rtx-remix-dev`, and any other gets `rtx-remix-dev-mc<version>`, because a
+world, an `options.txt`, a mod, or a staged pack of one version is wrong for
+another. Never write one version's files into another's game directory. Code
+that needs the game directory reads `util.RUN_DIR` after `client.active()`,
+which follows the selected version; the instance's `mmc-pack.json` names only
+Minecraft and the loader, so Prism resolves LWJGL and the mappings for that
+Minecraft at every launch. The tools install the mod and Fabric API and no
+other mod. `docs/LAUNCHER.md` One Instance Per Minecraft Version has the rule.
+
 Loader selection is one launch concern, not a separate workflow. The typed
 registry reads the `project-state.json` loader mapping; CLI choices, dashboard,
 Gradle tasks, Prism components, installed JARs, companion dependencies, and
@@ -67,9 +78,9 @@ API handling and Forge JarJar selection are genuine differences, while
 NeoForge uses its ordinary module JAR and selection and staging flow are
 catalog behavior. Forge development launches must build a fresh JarJar
 artifact; never select a stale thin JAR in place of its `-all.jar`. This
-checkout builds only Minecraft 26.3 on Fabric (`builtVersions`); keep the Forge
-and NeoForge paths working for upstream's catalog anyway, because upstream's
-tests exercise them against 1.21.1.
+checkout builds only Fabric targets, the versions in `builtVersions`; keep the
+Forge and NeoForge paths working for upstream's catalog anyway, because
+upstream's tests exercise them against 1.21.1.
 
 The fork's catalog fields have tooling readers in `loader_registry.py`:
 `builtVersions` (reported, never enforced, so an unbuilt version's registry
@@ -87,6 +98,10 @@ through an explicit tooling parameter where offered, then
 declared by that version and default through the environment and merged
 configuration to the version's manifest default. Every Gradle invocation passes
 both target properties and uses that loader's declared tasks.
+`--minecraft-version` is accepted by every command, and
+`loader_registry.load_registry()` returns the selected version's registry, so
+read a target's tasks, artifacts, pins, data version, and resource pack format
+from it and never from the default version or a literal.
 
 `rtx.bat install` stages an already-built development mod into an existing
 game directory for a declared loader, separate from the repository-local launch workflow.
@@ -118,16 +133,22 @@ version that is not built here it starts no Gradle build and reports
 
 The pytest suite runs upstream's tests against Minecraft 1.21.1, which
 `tests/conftest.py` sets as the ambient reference target because they were
-written for it. Keep upstream's test files as close to byte-identical as
-possible; put every assertion about 26.3 in a new file under `tests/fork/`,
-which selects 26.3 explicitly. `tests/fork/test_transition_ledgers.py` holds
+written for it, with a copy of the catalog in which 1.21.1 is the default
+version. Keep upstream's test files as close to byte-identical as
+possible; put every assertion about the fork's targets in a file under
+`tests/fork/`: about 26.3 in `*_26_3.py` and about 26.4 in `*_26_4.py`, which
+select their version explicitly, and a rule that holds for any version in a
+file named for neither. A test that needs a version to be built gives itself a
+catalog copy that builds it (`target.catalog_building`), so the suite passes
+whichever versions `builtVersions` lists. `tests/fork/test_transition_ledgers.py` holds
 the two ledgers, with their allowed lists beside them: the files under
 `versions/26.3/renderer-core/` and the files under `versions/26.3/minecraft/`
 that import `net.fabricmc` may lose entries, never gain them. Deleting such a
 file means deleting its line from the ledger.
 
 Identify development clients by command line and PID, never only window title,
-and run at most one client per checkout's game directory. The benchmark runner's
+and run at most one client per checkout, whichever version's game directory it
+uses. The benchmark runner's
 `kill_leftovers()` is machine-wide, not checkout-scoped. Read
 `docs/LAUNCHER.md` Development Clients before working on a shared machine.
 
@@ -211,12 +232,20 @@ If a fixture requires entity sanitization, configure
 copy under the game directory's `saves/`; it must never mutate the source
 fixture under `assets/`.
 
-The staged art pack declares the game's resource pack format, because 26.3 drops
-a pack that does not from `options.txt`. `runner.declare_pack_format` amends
-`pack.mcmeta` only in the copy under the game directory's `resourcepacks/`; it
-must never touch the fetched pack under `assets/` or a configured local path,
-whose content hashes explain a workload change. `docs/BENCHMARKING.md` Resource
-Packs has the rule.
+The staged art pack declares the game's resource pack format, because 26.3 and
+26.4 drop a pack that does not from `options.txt`. `runner.declare_pack_format`
+amends `pack.mcmeta` only in the copy under the game directory's
+`resourcepacks/`, so each version's instance holds a copy that declares its own
+format; it must never touch the fetched pack under `assets/` or a configured
+local path, whose content hashes explain a workload change.
+`docs/BENCHMARKING.md` Resource Packs has the rule.
+
+A world fixture under `assets/worlds/` is shared by every Minecraft version;
+each version's instance plays its own staged copy. `world update` is the one
+command that writes a save back, from the selected version's instance, and a
+world a later Minecraft has saved no longer opens in an earlier one
+(`runner.built_versions_before_target`). `docs/BENCHMARK_FIXTURES.md` Fixtures
+And Minecraft Versions has the rule.
 
 ## Profiling
 
@@ -233,6 +262,10 @@ in `docs/BENCHMARKING.md` and `docs/PROFILING.md`, not in this file.
 
 Benchmark manifests and per-run JFR/Tracy artifacts live in `results/<timestamp>/`.
 The generated dashboard and catalog must remain usable directly from disk.
+Runs of every Minecraft version share that folder, and a manifest records the
+version it measured as `config.minecraftVersion`: `list` and the dashboard show
+it, `compare` warns when two runs measured different versions, and
+`target-status` counts a run as evidence only for its own version.
 
 Machine-health expectations come from `machine.runner_expectations()`:
 `RTXREMIX_EXPECT_POWER_PLAN` and `RTXREMIX_EXPECT_LOGICAL_PROCESSORS`.

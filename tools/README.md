@@ -59,7 +59,7 @@ The launcher combines the developer workflows in one dashboard:
    `world import`, or use CLI flags for a local art pack. **Custom**, the
    default quality preset, leaves in-game settings in charge.
 5. **Mod loader** lists the loaders the selected Minecraft version declares in
-   `project-state.json`. This checkout builds Minecraft 26.3 on Fabric only, so
+   `project-state.json`. This checkout builds Fabric targets only, so
    Fabric is the one choice. The Prism instance profile and installed mod
    dependencies are updated to match.
 6. **Launcher** names the account the game will play as, or why it cannot
@@ -70,24 +70,39 @@ Minecraft 26.3 and Fabric are the defaults, from `defaultMinecraftVersion` and
 that version's `defaultLoader` in `project-state.json`. `--minecraft-version`
 selects a declared target and may appear before or after the command;
 `--loader` selects one of that target's loaders. For example,
-`tools\rtx.bat launch --minecraft-version 26.3 --loader fabric` and
-`tools\rtx.bat run --minecraft-version 26.3 --loader fabric`. `run` is the
+`tools\rtx.bat launch --minecraft-version 26.4 --loader fabric` and
+`tools\rtx.bat run --minecraft-version 26.4 --loader fabric`. `run` is the
 benchmark command.
-Development `install` accepts the same selectors. The dashboard saves its choice
+Development `install` accepts the same selectors, and so does every other
+command, the dashboard included: `tools\rtx.bat --minecraft-version 26.4` opens
+it for 26.4, and its header names the version. The dashboard saves its choice
 only in the ignored launcher state. For a shell or checkout-wide default, use
 `RTXREMIX_MINECRAFT_VERSION` and `RTXREMIX_MOD_LOADER`; loader configuration can
 also use `"modLoader"` in ignored `tools/config.local.json`. The catalog also
 declares NVIDIA's Minecraft 1.21.1 with Fabric, Forge, and NeoForge, which this
-checkout carries as source but does not build (`builtVersions`): selecting it
-fails at the Gradle step, before the Prism instance is touched.
+checkout carries as source but does not build (`builtVersions`): selecting it,
+or any other version `tools\rtx.bat versions` reports as declared and not
+built, fails at the Gradle step, before the Prism instance is touched.
+
+Everything a command builds, installs, and writes follows the selected
+version: its Gradle tasks and its development and packaged JARs, the Fabric
+Loader and Fabric API the catalog pins for it, its data version in
+`options.txt`, and its resource pack format in the staged art pack. Each
+version also has a Prism instance of its own, because a world that a later
+Minecraft has opened no longer opens in an earlier one: the default version
+keeps `rtx-remix-dev`, and any other gets `rtx-remix-dev-mc<version>`, such as
+`rtx-remix-dev-mc26.4`, with its own worlds, options, mods, and staged packs.
+See [One Instance Per Minecraft Version](docs/LAUNCHER.md#one-instance-per-minecraft-version),
+which also covers mods you add yourself, such as Entity Culling.
 
 Do not run `gradlew build` or `tools\rtx.bat install` first, or install files
 under `%APPDATA%\.minecraft`. `rtx.bat` fetches the selected assets, compiles
 the current mod and JNI bridge through Gradle, installs them with the assets
-into this checkout's Prism instance and launches that instance through Prism.
-For portable Prism its game directory is
-`run-prism\instances\rtx-remix-dev\.minecraft`; installed Prism keeps a
-checkout-specific instance in its normal profile.
+into this checkout's Prism instance for the selected version and launches that
+instance through Prism.
+For portable Prism the default version's game directory is
+`run-prism\instances\rtx-remix-dev\.minecraft`; installed Prism keeps
+checkout-specific instances in its normal profile.
 
 [Launcher](docs/LAUNCHER.md) covers the rest of it: the flags for driving it
 without the menu, the mode-to-command mapping, `--dry-run`, and why SDK variant
@@ -133,7 +148,8 @@ the second benchmarks a save you imported and recorded a camera for.
 - `rtx.bat prism signin` opens the selected Prism profile to sign in to a
   Microsoft account that owns Minecraft: Java Edition.
 - `rtx.bat doctor [--loader <loader-id>]` is a read-only **benchmark**
-  readiness check, including the selected loader, world, version 1 camera
+  readiness check, including the selected Minecraft version and whether this
+  checkout builds it, the selected loader, world, version 1 camera
   schema, Java, the launcher and its signed-in account, SDK, and Tracy tools.
   It fails when a launch would be blocked. The
   shipped demo world includes a benchmark camera; record one for your own saves.
@@ -144,8 +160,10 @@ the second benchmarks a save you imported and recorded a camera for.
   covering the benchmark, profiler, and launcher tests, including the
   public-boundary gate. Upstream's tests run against Minecraft 1.21.1 as their
   ambient reference target (`tests/conftest.py`), because they were written for
-  it; the fork's own tests under `tests/fork/` select 26.3 explicitly and hold
-  what this port asserts, including the two transition ledgers that let
+  it; the fork's own tests under `tests/fork/` select their version explicitly
+  and hold what this port asserts, 26.3 in `*_26_3.py`, 26.4 in `*_26_4.py`, and
+  what holds for any version in files named for neither, including the two
+  transition ledgers that let
   `versions/26.3/renderer-core/` and the loader imports in
   `versions/26.3/minecraft/` only shrink.
   Use the uv-locked gate, not globally installed Ruff or ty;
@@ -177,9 +195,9 @@ the second benchmarks a save you imported and recorded a camera for.
   preserve user packs and their order, and place `vanilla` below them in
   existing `options.txt`. For a target whose loader pack is listed in
   `options.txt` (`builtinResourcePackListed`, true for upstream's 1.21.1
-  loaders), that pack goes between `vanilla` and the user packs; for 26.3 on
-  Fabric, which keeps mod resources in a hidden pack, a leftover `fabric` entry
-  is dropped instead. A migration
+  loaders), that pack goes between `vanilla` and the user packs; for 26.3 and
+  26.4 on Fabric, which keeps mod resources in a hidden pack, a leftover
+  `fabric` entry is dropped instead. A migration
   failure makes installation fail.
   `REMIX_ARCH` overrides host architecture, `REMIX_BUILD` selects a custom
   runtime, and `REMIX_FORCE_SDK_COPY=1` bypasses the runtime copy marker.
@@ -214,8 +232,9 @@ Before publishing a change, run `tools\rtx.bat check --tests` with
 `PUBLIC_COMMIT_RANGE=main..HEAD` to include the added commit messages in the
 boundary check. The tooling job in the [build workflow](../.github/workflows/build.yml)
 runs this command. The same workflow builds, tests, packages, and verifies
-every target the project catalog lists in `builtVersions` (here Minecraft 26.3
-on Fabric) using its declared Java version. Run GPU benchmarks locally.
+every target the project catalog lists in `builtVersions`, each version and
+loader in jobs of its own, using its declared Java version. Run GPU benchmarks
+locally.
 
 A change that depends on a runtime API must wait until the package implementing
 it is published. The repository-root
@@ -226,7 +245,7 @@ section owns the cross-layer change order and publication requirements.
 
 | Goal | Use | Instance affected |
 |---|---|---|
-| Normal development, demo world, or local dxvk testing | `tools\rtx.bat`, through this checkout's Prism instance | Installed Prism's profile, or `run-prism\instances\rtx-remix-dev\.minecraft` for portable Prism |
+| Normal development, demo world, or local dxvk testing | `tools\rtx.bat`, through this checkout's Prism instance for the selected Minecraft version | Installed Prism's profile, or `run-prism\instances\rtx-remix-dev\.minecraft` for portable Prism (`rtx-remix-dev-mc<version>` for a version other than the default) |
 | Manually test in an existing launcher installation | `tools\rtx.bat install --minecraft-version <version> --loader <loader-id>` after that target's Gradle build | `%APPDATA%\.minecraft`, or `--game-dir DIR` |
 | Install a produced release with its Materials pack and Showcase World | The installer bundle's `install.bat` | Installer-selected launcher instance |
 
@@ -279,7 +298,7 @@ directory while a different instance is actually running.
   [`rtx.conf`](../packaging/rtx.conf) disables opacity micromaps, so confirm the
   effective setting and runtime revision when investigating it.
 - Development launches run `javaw.exe` from a JDK 25 through Prism, which
-  refuses other Java versions for Minecraft 26.3: `JAVA_HOME` when it is a
+  refuses other Java versions for Minecraft 26.3 and 26.4: `JAVA_HOME` when it is a
   JDK 25 for the launch's architecture, else the newest such JDK in Gradle's
   toolchains, then the Eclipse Adoptium, Microsoft, and Java folders under
   Program Files. A per-executable driver profile must target that executable,

@@ -15,6 +15,8 @@ from rtx_tools.loader_registry import ManifestError
 from .target import FORK_TARGET, REPO_ROOT, fork_registry
 
 UPSTREAM_TARGET = "1.21.1"
+# The versions the fork ports and may build. Which of them the checkout builds today is the catalog's builtVersions.
+FORK_VERSIONS = {FORK_TARGET, "26.4"}
 
 
 def real_manifest() -> dict:
@@ -26,15 +28,17 @@ def write_manifest(directory: Path, value: dict) -> Path:
     return directory
 
 
-def test_the_fork_target_is_the_default_and_the_only_built_version(monkeypatch):
+def test_the_fork_target_is_the_default_and_a_built_version(monkeypatch):
     monkeypatch.delenv("RTXREMIX_MINECRAFT_VERSION")
 
     registry = loader_registry.load_registry()
 
     assert registry.default_version == FORK_TARGET
     assert registry.minecraft_version == FORK_TARGET
-    assert registry.built_versions == (FORK_TARGET,)
     assert registry.built is True
+    # The checkout builds the fork's own versions and never NVIDIA's.
+    assert FORK_TARGET in registry.built_versions
+    assert set(registry.built_versions) <= FORK_VERSIONS
 
 
 def test_the_fork_target_pins_26_3_on_fabric():
@@ -73,7 +77,7 @@ def test_a_version_carried_from_upstream_still_loads_and_says_it_is_not_built_he
     registry = loader_registry.load_registry(minecraft_version=UPSTREAM_TARGET)
 
     assert registry.built is False
-    assert registry.built_versions == (FORK_TARGET,)
+    assert UPSTREAM_TARGET not in registry.built_versions and FORK_TARGET in registry.built_versions
     assert registry.renderer_core == loader_registry.DEFAULT_RENDERER_CORE
     assert registry.resource_pack_format is None
     assert all(loader.builtin_resource_pack_listed for loader in registry.loaders)
@@ -149,7 +153,7 @@ def test_versions_reports_which_versions_this_checkout_builds(capsys):
     entries = {entry["version"]: entry for entry in report["versions"]}
 
     assert report["defaultMinecraftVersion"] == FORK_TARGET
-    assert report["builtVersions"] == [FORK_TARGET]
+    assert FORK_TARGET in report["builtVersions"] and set(report["builtVersions"]) <= FORK_VERSIONS
     assert report["architectures"] == ["win64"]
     assert entries[FORK_TARGET]["resourcePackFormat"] == 97
     assert entries[FORK_TARGET]["rendererCore"] == "versions/26.3/renderer-core"

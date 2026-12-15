@@ -503,10 +503,10 @@ class PrismLauncher:
         """Resolve the game directory before commands use the active launcher."""
         exe = prism.find_executable(self.config)
         if exe is None:
+            # Fork: without a Prism to ask, the portable instance of the selected Minecraft version.
+            self.instance_id, self.instance_name = prism.instance_identity()
             self.data_dir = util.PRISM_DATA_DIR
-            self.game_dir = util.PRISM_DATA_DIR / "instances" / prism.INSTANCE_ID / ".minecraft"
-            self.instance_id = prism.INSTANCE_ID
-            self.instance_name = prism.INSTANCE_NAME
+            self.game_dir = util.PRISM_DATA_DIR / "instances" / self.instance_id / ".minecraft"
             return
         self._layout(exe)
 

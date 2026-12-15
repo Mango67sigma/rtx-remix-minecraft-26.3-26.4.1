@@ -70,13 +70,15 @@ STALE_RTX_PRESET_SETTING_ID = "preset"
 # Minecraft stamps options.txt with its DataVersion (versions.<v>.minecraft.dataVersion in project-state.json, the
 # world_version of the client jar's version.json) and runs its data fixers over a file stamped older. The tools know
 # two options.txt layouts: the one 1.21.1 reads, and the one from this DataVersion on, where OptionsGraphicsModeSplitFix
-# replaced graphicsMode with graphicsPreset and its parts. 26.3 (5023) also reads fullscreenResolution as JSON and has
-# no hideBundleTutorial. In that layout the fixers rewrite what write_options pins from a file stamped older than this:
-# they set graphicsPreset to "custom" and derive the options below from graphicsMode, so such a file is restamped.
+# replaced graphicsMode with graphicsPreset and its parts. 26.3 (5023) and 26.4 (5136) also read fullscreenResolution as
+# JSON and have no hideBundleTutorial. In that layout the fixers rewrite what write_options pins from a file stamped
+# older than this: they set graphicsPreset to "custom" and derive the options below from graphicsMode, so such a file
+# is restamped.
 GRAPHICS_PRESET_DATA_VERSION = 4651
-# 26.3 leaves a pack out of options.txt unless its pack.mcmeta declares the game's resource pack format, so a target
-# whose catalog entry pins minecraft.resourcePackFormat gets the art pack staged declaring it (declare_pack_format), as
-# the build declares it in the Materials zip.
+# 26.3 and 26.4 leave a pack out of options.txt unless its pack.mcmeta declares a resource pack format range that
+# holds the game's own (97 and 104), so a target whose catalog entry pins minecraft.resourcePackFormat gets the art
+# pack staged declaring it (declare_pack_format). Each version's instance holds its own staged copy, so each copy
+# declares its own game's format. The build reads the same catalog field for the Materials zip.
 PACK_METADATA_FILE = "pack.mcmeta"
 # render.graphicsMode keeps the numbers of the graphicsMode option Minecraft 1.21.1 had. 26.3 replaced that option with
 # the graphicsPreset enum, written as a JSON string, so the number picks the preset.
@@ -2066,6 +2068,22 @@ def doctor_report(
         add("ok", "config", f"Loaded {util.BENCHMARK_DIR / 'config.json'}")
     except Exception as exc:
         add("error", "config", str(exc))
+    # Fork: the Minecraft version a run would build and launch, and whether this checkout builds it. Gradle refuses a
+    # version that builtVersions leaves out, so a run of one is blocked before it starts.
+    try:
+        registry = loader_registry.load_registry()
+        if registry.built:
+            add("ok", "minecraft", f"Minecraft {registry.minecraft_version}", version=registry.minecraft_version)
+        else:
+            add(
+                "fail",
+                "minecraft",
+                f"Minecraft {registry.minecraft_version} is declared in project-state.json but not built in this "
+                f"checkout, which builds {', '.join(registry.built_versions)} (builtVersions)",
+                version=registry.minecraft_version,
+            )
+    except Exception as exc:
+        add("error", "minecraft", str(exc))
     if config:
         try:
             add("ok", "mod loader", tools_config.mod_loader(config).title())
@@ -2390,6 +2408,12 @@ def remove_legacy_baseline_pack(root: Path) -> None:
         return
     util.ensure_inside(legacy, util.RUN_DIR)
     shutil.rmtree(legacy)
+
+
+def target_minecraft_version() -> str:
+    """Fork: the Minecraft version of the selected target, for the lines that say what a command launches or
+    measures."""
+    return loader_registry.load_registry().minecraft_version
 
 
 def target_resource_pack_format() -> int | None:
@@ -2949,6 +2973,21 @@ def update_world(world: str, *, source: str | None = None) -> Path:
     return import_world(str(source_path), name=world, replace=True)
 
 
+def built_versions_before_target() -> list[str]:
+    """Fork: the other versions this checkout builds whose game is earlier than the selected target's, by data
+    version. Every version stages its own copy of a fixture, so a launch never changes one, but a save written back
+    into a fixture (update_world) was saved by the selected target's game, and a world a later Minecraft has saved no
+    longer opens in an earlier one."""
+    registry = loader_registry.load_registry()
+    return [
+        version
+        for version in registry.built_versions
+        if version != registry.minecraft_version
+        and loader_registry.load_registry(minecraft_version=version).minecraft_data_version
+        < registry.minecraft_data_version
+    ]
+
+
 def staged_session_lock_path() -> Path:
     return util.RUN_DIR / "saves" / BENCHMARK_SAVE_NAME / "session.lock"
 
@@ -3179,8 +3218,9 @@ def launch_client_for_selection(
     write_auto_trigger(config, selection, exit_on_complete=False, mode=mode, disable_world_saving=False)
 
     park_stale_runtime_state()
+    # Fork: the line names the Minecraft version, since each version launches from an instance of its own.
     print(
-        f"Launching Minecraft: world={selection.world} camera=(none) "
+        f"Launching Minecraft {target_minecraft_version()}: world={selection.world} camera=(none) "
         f"mode={mode} sdk={sdk_variant}/{arch} ({sdk_dll.parent})"
     )
     launch_interactive(
@@ -3222,7 +3262,7 @@ def launch_client_main_menu(
     write_rtx_settings(config)
 
     park_stale_runtime_state()
-    print(f"Launching Minecraft (main menu): sdk={sdk_variant}/{arch} ({sdk_dll.parent})")
+    print(f"Launching Minecraft {target_minecraft_version()} (main menu): sdk={sdk_variant}/{arch} ({sdk_dll.parent})")
     launch_interactive(
         client.LaunchRequest(arch=arch, env=gradle_env(), preset=configured_preset_value(config), quiet=quiet)
     )
@@ -4826,7 +4866,7 @@ def run_benchmark(args) -> Path | None:
         print("WARNING: this box is off-spec for benchmarking: " + "; ".join(preflight_reasons))
 
     print(f"Benchmark run: {run_id}")
-    print(f"Target: world={selection.world} camera={selection.camera}")
+    print(f"Target: Minecraft {target_minecraft_version()} world={selection.world} camera={selection.camera}")
     print(f"Branch: {git.get('branch')} {git.get('commitShort')}{' dirty' if git.get('dirty') else ''}")
 
     sdk_dll = fetch_sdk(sdk_variant, arch, auto_restage=runtime_sdk.configured_sdk_auto_restage(config))

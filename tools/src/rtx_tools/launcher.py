@@ -86,6 +86,11 @@ def build_command(
         count = positive_runs(runs)
         if count is not None:
             args += ["--runs", str(count)]
+    # Fork: the session's Minecraft version is part of the command unless it is the catalog's default, so the
+    # invocation the launcher prints runs the same target when it is typed again.
+    registry = loader_registry.load_registry()
+    if registry.minecraft_version != registry.default_version:
+        args += ["--minecraft-version", registry.minecraft_version]
     return args
 
 
@@ -180,6 +185,18 @@ def save_state(path: Path, state: State) -> None:
 
 def preset_label(name: str) -> str:
     return "Custom (in-game settings)" if not name.strip() or name == "Custom" else name
+
+
+def minecraft_label() -> str:
+    """Fork: the Minecraft version the dashboard builds and launches, which --minecraft-version or
+    RTXREMIX_MINECRAFT_VERSION selects for the whole session; the dashboard has no picker for it."""
+    registry = loader_registry.load_registry()
+    notes = []
+    if registry.minecraft_version == registry.default_version:
+        notes.append("default")
+    if not registry.built:
+        notes.append("declared, not built here")
+    return registry.minecraft_version + (f" ({', '.join(notes)})" if notes else "")
 
 
 def auto_restage_enabled() -> bool:
@@ -435,6 +452,7 @@ class Menu:
             # The Launcher row's description, read once per draw: it can query Prism.
             launcher_description = next(item.detail for item in items if item.id == "launcher")
             rows = [
+                f"Minecraft: {minecraft_label()}",
                 f"Arch: {status.get('arch', 'unknown')}",
                 f"World: {self.state.world_label(self.config)}",
                 f"Art pack: {self.state.pack_label(self.config)}",
