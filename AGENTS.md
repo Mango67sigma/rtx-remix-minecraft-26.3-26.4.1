@@ -16,14 +16,13 @@ dxvk-remix. A change often spans all three layers.
 The checkout follows NVIDIA's multi-version layout. The root
 `project-state.json` catalogs every Minecraft target; it declares NVIDIA's
 Minecraft 1.21.1 with Fabric, Forge, and NeoForge as well as 26.3 and 26.4 with
-Fabric, and its `builtVersions` lists only 26.3. NVIDIA's 1.21.1 sources
+Fabric, and its `builtVersions` lists 26.3 and 26.4. NVIDIA's 1.21.1 sources
 (`versions/1.21.1/`) and shared core (`renderer-core/`) are carried
 byte-identical to NVIDIA's so that their changes merge cleanly. They are never
 edited here and are not built here: one Gradle wrapper serves the checkout,
 26.3 needs Gradle 9.9 and Java 25, and upstream's 1.21.1 targets need Gradle 8.
-Minecraft 26.4 is declared and not built yet: it inherits the sources of 26.3,
-which are still to be ported to it. See
-[Source Inheritance](#source-inheritance).
+Minecraft 26.4 is built beside 26.3: it inherits the sources of 26.3 and holds
+only what differs. See [Source Inheritance](#source-inheritance).
 
 The 26.3 port lives in `versions/26.3/`:
 
@@ -108,9 +107,8 @@ version, for 26.3 only Fabric, so a bare `build` configures only
 (`"-PmcVersion=26.3"`); unquoted, PowerShell passes `26`. A version outside
 `builtVersions` fails at settings evaluation with "Minecraft <v> is declared in
 project-state.json but is not built in this checkout";
-`-PbuildUnlistedVersion=true` overrides that check. With it 26.4 configures,
-though its sources do not compile yet, while 1.21.1 still cannot configure on
-this wrapper. The resulting JAR contains only the selected target; no runtime
+`-PbuildUnlistedVersion=true` overrides that check, though 1.21.1 still cannot
+configure on this wrapper. The resulting JAR contains only the selected target; no runtime
 version switch or alternate loader code is packaged. Shared conventions in
 `gradle/loader-module.gradle` apply common source, test, license,
 runtime-payload, and package contracts. `gradle/fabric-module.gradle` holds
@@ -196,7 +194,7 @@ version-specific Minecraft integration, and loader adapters without copying
 a default that leaves NVIDIA's 1.21.1 block valid unchanged:
 
 - `builtVersions` (root): the versions this checkout builds, tests, and
-  releases; absent means every declared version. Here `["26.3"]`.
+  releases; absent means every declared version. Here `["26.3", "26.4"]`.
   `settings.gradle` refuses another `-PmcVersion`,
   `.github/scripts/validate-project-state.ps1` derives the CI matrix and the
   release target from it, and `rtx versions` and `rtx target-status` report it.
@@ -294,13 +292,11 @@ only 26.3 has goes on `versions/26.4/base-excludes.txt`. A mixin both versions
 have under one name, with a body that differs, is overridden like any other
 file and stays in the shared config.
 
-Minecraft 26.4 is declared and not in `builtVersions`. Its catalog entry,
-`versions/26.4/fabric/build.gradle`, its exclude list, and its copy of the
-per-version mixin config exist, and it configures with
-`"-PmcVersion=26.4" -PbuildUnlistedVersion=true`. The sources it inherits do
-not compile against Minecraft 26.4 yet, so it has no JAR, no tests of its own,
-and no release, and the tools, the installer bundle, and CI still cover 26.3
-alone.
+Minecraft 26.4 is in `builtVersions`, so `"-PmcVersion=26.4"` alone selects
+it: it compiles, runs its tests, and packages its own JAR, and CI builds,
+tests, and packages it beside 26.3. The release tasks and the release workflow
+still make the release of one version, and the workflow drafts none while two
+versions are built.
 
 ## Runtime And Install Model
 

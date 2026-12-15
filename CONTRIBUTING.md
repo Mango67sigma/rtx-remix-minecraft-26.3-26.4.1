@@ -586,7 +586,7 @@ Every commit needs a `Signed-off-by` trailer. See
 Pull requests and pushes to `main` run the [build workflow](.github/workflows/build.yml)
 on GitHub-hosted Windows runners. It validates `project-state.json` and runs
 the build and tests once for every Minecraft-version/loader target of a
-version the catalog lists in `builtVersions`, here 26.3 on Fabric, on the JDK
+version the catalog lists in `builtVersions`, here 26.3 and 26.4 on Fabric, on the JDK
 the catalog declares for it (25). NVIDIA's 1.21.1 targets, which the catalog
 declares but this checkout does not build, never enter the matrix.
 The `build` and `check` status checks share those results.

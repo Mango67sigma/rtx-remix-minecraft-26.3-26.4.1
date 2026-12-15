@@ -313,13 +313,13 @@ In this checkout that is the same as leaving both out. In PowerShell, quote a
 dotted `-PmcVersion`: unquoted, PowerShell passes `26` and Gradle answers
 `Unknown Minecraft version '26'`. The catalog also declares NVIDIA's Minecraft
 1.21.1 with Fabric, Forge, and NeoForge, but its `builtVersions` lists only
-26.3, so `-PmcVersion=1.21.1` stops at once with a message that the version is
+26.3 and 26.4, so `-PmcVersion=1.21.1` stops at once with a message that the version is
 declared but not built in this checkout. `-PbuildUnlistedVersion=true`
 gets past that check, but the 1.21.1 targets need Gradle 8.11.1 and this
 checkout's wrapper is Gradle 9.9.4, which Loom 1.20.2 needs; build 1.21.1 from
-NVIDIA's repository instead. Minecraft 26.4 is declared the same way and not
-built yet: it inherits the sources of 26.3, which do not compile against it so
-far. See
+NVIDIA's repository instead. Minecraft 26.4 is built here, with
+`"-PmcVersion=26.4"`: it inherits the sources of 26.3 and holds only what
+differs. See
 [Source Inheritance](MULTI_LOADER_ARCHITECTURE.md#source-inheritance).
 
 There is no nested loader wrapper. Fabric is the default loader for developer
@@ -461,7 +461,7 @@ See [Configuration](../tools/README.md#configuration).
 Pull requests and pushes to `main` run the Windows
 [build workflow](../.github/workflows/build.yml). It builds and tests every
 Minecraft-version/loader target of a version listed in the catalog's
-`builtVersions`, here 26.3 on Fabric, on the Java version the catalog declares
+`builtVersions`, here 26.3 and 26.4 on Fabric, on the Java version the catalog declares
 for it. The `build` and `check` status checks share those per-target builds
 and tests. The former also covers package verification and checks that each
 bridge DLL matches its PDB. The latter includes `tools\rtx.bat check --tests`

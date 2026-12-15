@@ -136,8 +136,9 @@ as NVIDIA wrote it so that its changes merge cleanly, and describes NVIDIA's
 targets, not what this checkout builds.*
 
 This checkout is the unofficial community port of the renderer to Minecraft
-26.3, not affiliated with or supported by NVIDIA. It builds, tests, packages,
-and releases Minecraft 26.3 on Fabric only, for Windows x64, with Java 25, the
+26.3, not affiliated with or supported by NVIDIA. It builds, tests, and
+packages Minecraft 26.3 and 26.4 on Fabric only, and releases 26.3, for
+Windows x64, with Java 25, the
 Gradle 9.9.4 wrapper and Fabric Loom 1.20.2. Upstream's 1.21.1 sources
 (`versions/1.21.1/`) and shared core (`renderer-core/`) are carried
 byte-identical to NVIDIA's so that NVIDIA's changes merge cleanly. They are
@@ -146,9 +147,8 @@ checkout, 26.3 needs Gradle 9.9 and Java 25,
 and upstream's 1.21.1 targets need Gradle 8 (ForgeGradle 6, Loom 1.9). The
 catalog records that in `builtVersions`.
 
-The catalog also declares Minecraft 26.4 on Fabric, which is not built yet. It
-inherits the sources of 26.3 and holds only what differs, and those sources
-are still to be ported to it. [Source Inheritance](#source-inheritance)
+Minecraft 26.4 on Fabric is built beside 26.3. It inherits the sources of 26.3
+and holds only what differs. [Source Inheritance](#source-inheritance)
 describes the mechanism.
 
 ### Layout
@@ -164,10 +164,10 @@ versions/
     minecraft/            the 26.3 integration (main/java, main/resources, test/java)
     fabric/               Fabric entry points, metadata, access widener, Gradle project
     renderer-core/        the port's own copy of the core (src, main/resources, test)
-  26.4/                   declared, not built yet: inherits 26.3 and holds what differs
-    minecraft/            so far its per-version mixin config (main/resources)
+  26.4/                   built: inherits 26.3 and holds what differs
+    minecraft/            the files that override 26.3's (main/java, main/resources, test/java)
     fabric/               the Gradle project, with its optional mods
-    base-excludes.txt     the 26.3 files 26.4 does not compile: none so far
+    base-excludes.txt     the 26.3 files 26.4 does not compile
 ```
 
 `versions/26.3/fabric/` is the Gradle project `:versions:26.3:fabric`. Its
@@ -262,11 +262,8 @@ file finds it through `TargetSources`, which reads the roots
 `gradle/loader-module.gradle` gives every test task as `rtxremix.target.*`
 system properties, own roots first.
 
-Today 26.4 is a declaration: its catalog entry, its Gradle project, an empty
-exclude list, and an empty per-version mixin config. It configures with
-`"-PmcVersion=26.4" -PbuildUnlistedVersion=true`, and the 26.3 sources it
-inherits do not compile against Minecraft 26.4 yet. It joins `builtVersions`
-once they do and its tests pass.
+26.4 is in `builtVersions`: `"-PmcVersion=26.4"` selects it, and it compiles,
+runs its own tests and the ones it inherits, and packages its own JAR.
 
 ### Catalog Fields The Fork Adds
 
@@ -274,7 +271,7 @@ Each field has a default that leaves NVIDIA's 1.21.1 block valid unchanged.
 
 | Field | Meaning | Default when absent | Readers |
 |---|---|---|---|
-| `builtVersions` (root) | The versions this checkout builds, tests, and releases; any other declared version is catalog data only, with the sources upstream carries for it (1.21.1) or before its port is finished (26.4). Must list the default version. Here `["26.3"]` | Every declared version | `settings.gradle` refuses an unlisted `-PmcVersion` unless `-PbuildUnlistedVersion=true`; `validate-project-state.ps1` builds the CI matrix and release target from it; `rtx versions` and `target-status` report it |
+| `builtVersions` (root) | The versions this checkout builds, tests, and releases; any other declared version is catalog data only, with the sources upstream carries for it (1.21.1) or before its port is finished. Must list the default version. Here `["26.3", "26.4"]` | Every declared version | `settings.gradle` refuses an unlisted `-PmcVersion` unless `-PbuildUnlistedVersion=true`; `validate-project-state.ps1` builds the CI matrix and release target from it; `rtx versions` and `target-status` report it |
 | `versions.<v>.sourceBase` | The declared version whose Minecraft module, loader module of the same loader id, and renderer core the version compiles beneath its own modules. It is another version, has no `sourceBase` itself, and declares every loader id the version declares. `26.3` for 26.4 | The version inherits nothing | `settings.gradle` validates it; `gradle/loader-module.gradle` composes the source sets; the validator and the tools validate it, and the validator and `rtx versions` report it |
 | `versions.<v>.rendererCore` | Repository-relative directory whose `src`, `main/resources`, and `test` are the target's renderer core. Here `versions/26.3/renderer-core`, for 26.3 and, through its `sourceBase`, 26.4 | The base's for a version with a `sourceBase`, else `renderer-core` | `settings.gradle`, `gradle/loader-module.gradle`, the validator, the tools |
 | `versions.<v>.minecraft.resourcePackFormat` | The resource pack format the target's RTX Remix Materials zip and the tools' staged art pack declare, as `min_format` = `max_format`, with `pack_format` and `supported_formats` removed. Here 97 | The pinned pack's own `pack.mcmeta` | Root `build.gradle` (`materialsPackMeta`), the tools' art-pack staging |
@@ -297,9 +294,11 @@ default target `defaultMinecraftVersion` (26.3).
 
 A bare `.\gradlew.bat build`, `test`, `package`, or `stageReleaseAssets` builds the
 26.3 Fabric target; `-PmcVersion` and `-Ploader` are optional, and a dotted
-`-PmcVersion` must be quoted in PowerShell. `-PmcVersion=1.21.1` and
-`-PmcVersion=26.4` stop at settings evaluation with a message that the version
-is declared in `project-state.json` but not built in this checkout.
+`-PmcVersion` must be quoted in PowerShell. `"-PmcVersion=26.4"` builds the 26.4
+Fabric target, whose JARs are built under `versions/26.4/fabric/build/`, the
+self-contained one as `rtx-remix-renderer-<mod-version>-mc26.4-fabric.jar`. `-PmcVersion=1.21.1` stops at settings evaluation with
+a message that the version is declared in `project-state.json` but not built in
+this checkout.
 
 | Artifact | Path |
 |---|---|
