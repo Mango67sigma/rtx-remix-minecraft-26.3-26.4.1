@@ -13,9 +13,12 @@ ext.runtimeTextureFiles = [
 ext.resolveRuntimeArches = { Object archValue ->
     def arch = archValue == null ? null : archValue.toString()
     if (arch != null && !supportedRuntimeArches.contains(arch)) {
+        // Fork: the valid values and the universal artifact follow the
+        // catalog's architectures, which may declare win64 alone.
         throw new GradleException(
-                "Invalid -Parch value: '${arch}'. Use win64 or arm64 " +
-                '(or omit to build the universal dual-architecture artifact).')
+                "Invalid -Parch value: '${arch}'. This checkout builds only the architectures " +
+                "project-state.json declares: ${supportedRuntimeArches.join(', ')}. Pass one of them, " +
+                'or omit -Parch to build the universal artifact for every declared architecture.')
     }
     arch == null ? supportedRuntimeArches : [arch]
 }

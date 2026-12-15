@@ -5,8 +5,8 @@ How to build and run the mod from source. If you only want to play, read
 
 ## What This Checkout Builds
 
-This checkout builds Minecraft 26.3 on Fabric only, with Java 25 and the Gradle
-9.8.2 wrapper. The port lives under `versions/26.3/`: `minecraft/` is the 26.3
+This checkout builds Minecraft 26.3 on Fabric only, for Windows x64, with Java
+25, the Gradle 9.9.4 wrapper and Fabric Loom 1.20.2. The port lives under `versions/26.3/`: `minecraft/` is the 26.3
 integration, `fabric/` the Fabric entry points, metadata, and Gradle project,
 and `renderer-core/` the port's own copy of the renderer core
 ([why](../versions/26.3/renderer-core/README.md)). NVIDIA's shared
@@ -20,8 +20,11 @@ layout and how a change is made in it.
 
 ## Prerequisites
 
-- **Windows 10 or 11**, on x64 or ARM64. The JNI bridge is compiled with MSVC,
-  so there is no Linux or macOS build.
+- **Windows 10 or 11 on x64.** The JNI bridge is compiled with MSVC, so there
+  is no Linux or macOS build. The catalog's `architectures` in
+  `project-state.json` is `["win64"]`: this fork builds, tests and releases
+  x64 only, and no task it runs needs an ARM64 toolset or runtime. NVIDIA's
+  ARM64 support stays in the code, unbuilt and untested here.
 - **Java 25**, a JDK matching your machine's architecture. Eclipse Adoptium is
   a good choice on x64. On ARM64, where Adoptium publishes no Windows build of
   Java 25, use Microsoft Build of OpenJDK. Set `JAVA_HOME` to that JDK: the
@@ -31,9 +34,10 @@ layout and how a change is made in it.
   toolchains and in the Eclipse Adoptium, Microsoft, and Java folders under
   Program Files.
 - **Visual Studio 2022 Build Tools** with the Desktop development with C++
-  workload (MSVC v143). Cross-building the ARM64 bridge additionally needs the
-  MSVC ARM64 build tools for some installed toolset; `build_native.bat` uses
-  the default toolset when it has them, otherwise the newest one that does.
+  workload (MSVC v143). Cross-building the ARM64 bridge, which no task of this
+  fork's catalog does, additionally needs the MSVC ARM64 build tools for some
+  installed toolset; `build_native.bat` uses the default toolset when it has
+  them, otherwise the newest one that does.
 - **Git.** Everything is in the clone except the native runtime and its large
   runtime texture asset, which the build pulls through Packman on first use.
 - **uv 0.13 or newer and Python 3.15 or newer**, for the developer tools that
@@ -92,8 +96,9 @@ uv >=0.13). The staging command requires `d3d9.dll` in the source directory
 and checks its architecture against `--arch`. It copies the runtime into
 `remix-runtime/<arch>/`; it does not link to the source. Run
 `tools\rtx.bat sdk restage` after rebuilding the source runtime. The universal
-installer rejects runtimes from different kinds of source, so stage both
-architectures the same way before building `releaseArchive`.
+installer rejects runtimes from different kinds of source, so with more than
+one declared architecture, stage them all the same way before building
+`releaseArchive`.
 
 Without a path, `sdk local` reuses the recorded local source, then
 `sdk.localPath` from ignored `tools/config.local.json`, then
@@ -285,8 +290,8 @@ interactive readiness from the settled image.
 ```powershell
 .\gradlew.bat build                         # development JAR
 .\gradlew.bat test                          # JUnit suite
-.\gradlew.bat package -Parch=win64          # self-contained win64 JAR
-.\gradlew.bat releaseArchive                # universal installer ZIP
+.\gradlew.bat package                       # self-contained universal (x64) JAR
+.\gradlew.bat releaseArchive                # universal (x64) installer ZIP
 .\gradlew.bat stageReleaseAssets            # release files
 ```
 
@@ -300,7 +305,7 @@ loaders, which for 26.3 is Fabric alone, the Gradle project
 
 ```powershell
 .\gradlew.bat build test "-PmcVersion=26.3" "-Ploader=fabric"
-.\gradlew.bat package "-PmcVersion=26.3" "-Ploader=fabric" -Parch=win64
+.\gradlew.bat package "-PmcVersion=26.3" "-Ploader=fabric"
 .\tools\rtx.bat launch --minecraft-version 26.3 --loader fabric
 ```
 
@@ -311,7 +316,7 @@ dotted `-PmcVersion`: unquoted, PowerShell passes `26` and Gradle answers
 26.3, so `-PmcVersion=1.21.1` stops at once with a message that the version is
 carried from upstream and not built in this checkout. `-PbuildUnlistedVersion=true`
 gets past that check, but the 1.21.1 targets need Gradle 8.11.1 and this
-checkout's wrapper is Gradle 9.8.2, which 26.3 needs; build 1.21.1 from
+checkout's wrapper is Gradle 9.9.4, which Loom 1.20.2 needs; build 1.21.1 from
 NVIDIA's repository instead.
 
 There is no nested loader wrapper. Fabric is the default loader for developer
@@ -331,15 +336,19 @@ A new JAR appears each minute and
 old ones accumulate there. The root `package` task produces the self-contained
 universal JAR,
 `versions/26.3/fabric/build/distributions/rtx-remix-renderer-<mod-version>-mc26.3-fabric.jar`.
-It embeds the win64 and ARM64 runtimes, gameplay conf payload, runtime
-textures, and baseline PBR textures, and is the one players install by hand.
+"Universal" means every architecture the catalog's `architectures` declares,
+which in this fork is x64 alone. It embeds the x64 runtime, gameplay conf
+payload, runtime textures, and baseline PBR textures, and is the one players
+install by hand.
 To try it in a normal installation of Minecraft 26.3 that already has Fabric
 Loader and Fabric API, drop it into the instance's `mods` folder; the mod needs
-nothing else to run. Pass `-Parch=win64` or `-Parch=arm64` to produce a
-smaller local artifact containing only that architecture.
+nothing else to run. `-Parch=<architecture>` produces a local artifact for one
+declared architecture, here `-Parch=win64`; Gradle refuses `-Parch=arm64`,
+which the catalog does not declare.
 
 `releaseArchive` carries the thin Fabric component under `components/fabric/`
-and one shared payload per architecture under `runtime/`. Its installer reads
+and one shared payload per declared architecture, x64 here, under `runtime/`.
+Its installer reads
 the packaged catalog, combines the component with the host architecture's
 runtime into a self-contained JAR, adds the RTX Remix Materials pack and the
 showcase world, migrates old generated baseline packs, and preserves user-pack
@@ -367,13 +376,13 @@ permitted. The task also requires every `packaging/licenses/` file in the JAR.
 
 | `package` invocation | Output |
 |---|---|
-| `package` | One universal win64 + ARM64 self-contained JAR per declared loader, here the 26.3 Fabric JAR |
-| `package -Ploader=<loader-id>` | One universal win64 + ARM64 self-contained JAR for the selected loader |
-| `package -Parch=win64` | Declared loader JARs, win64 only; skips the arm64 bridge compile |
-| `package -Parch=arm64` | Declared loader JARs, arm64 only; useful for cross-building for device testing |
+| `package` | One universal self-contained JAR per declared loader, with every declared architecture, here the 26.3 Fabric JAR for x64 |
+| `package -Ploader=<loader-id>` | One universal self-contained JAR for the selected loader |
+| `package -Parch=win64` | Declared loader JARs, win64 only, named with the architecture |
+| `package -Parch=arm64` | Refused here: the catalog declares no arm64. On NVIDIA's dual-architecture catalog, arm64 only, for device testing |
 
 `releaseArchive` verifies each thin loader component, stages it under
-`build/release/components/<loader-id>/`, stages each runtime architecture once under
+`build/release/components/<loader-id>/`, stages each declared runtime architecture once under
 `build/release/runtime/`, RTX Remix Materials under
 `build/release/resourcepacks/`, RTX Remix Showcase World under
 `build/release/saves/`, and the installer scripts, documentation, and license
@@ -381,8 +390,11 @@ notices beside them, together with `project-state.json`. It writes that layout
 as `rtx-remix-renderer-mc<minecraft-version>-<buildVersion>-installer.zip` in
 `build/distributions/`, here `rtx-remix-renderer-mc26.3-<buildVersion>-installer.zip`.
 The installer release is always universal: `releaseArchive` and
-`stageReleaseAssets` refuse `-Parch`, so both architectures' bridges and
-runtimes are needed. The installed JAR carries only the host architecture.
+`stageReleaseAssets` refuse `-Parch`, so every declared architecture's bridge
+and runtime is needed, here x64's alone, and an x64 computer builds the release
+with `.\gradlew.bat stageReleaseAssets`. The installed JAR carries only the host
+architecture; on an ARM64 computer the installer stops before changing
+anything and says the release supports x64 only.
 The standalone artifacts use
 `rtx-remix-renderer-<mod-version>-mc<minecraft-version>-<loader>.jar`;
 local `-Parch` builds append the selected architecture after the loader.
@@ -618,11 +630,12 @@ removes its stale registration.
 | The build fails at `fetchRuntimeTextures` | Packman could not pull the runtime textures pinned in `packman/textures.packman.xml`. Check access to Packman's download host |
 | `releaseArchive` fails at `fetchReleaseContent` | Packman could not pull the pack or world pinned in `tools/config.json`, or the cached copy has no `pack.mcmeta` or `world/level.dat`. Check access to Packman's download host, or delete the folder the message names and build again. A message quoting both pins means a version the installer would not find by name; see [Other Commands](#other-commands) |
 | The build reports that the runtime textures are missing files | The shared Packman cache holds the package without its textures. Delete the folder the message names and build again; Packman downloads the package afresh |
-| `releaseArchive` reports mixed sources | Stage both architectures from one kind of source. Use `package -Parch=<arch>` only when building standalone JARs |
+| `releaseArchive` reports mixed sources | Stage every declared architecture from one kind of source. Use `package -Parch=<arch>` only when building standalone JARs |
 | Empty or partial scene on first launch | Shader compilation. Wait for it to settle before reporting a defect |
 | Frame-time spikes at high render distance | Garbage collection is one possible cause. Every launch gives the Prism instance the tuned JVM arguments and their heap limit; check that `launch.jvmArgs` does not override them |
 | A clone, checkout, `git clean`, or worktree removal reports `Filename too long` | Enable `git config --global core.longpaths true` (before cloning, or before cleaning a checkout that has run the tests), or choose a shorter checkout path |
-| `No MSVC toolset ... has the ARM64 C++ libraries` | Add the MSVC ARM64 build tools in the Visual Studio Installer, or use `package -Parch=win64` for a single-architecture artifact |
+| `No MSVC toolset ... has the ARM64 C++ libraries` | Something ran `compileNativeArm64`, which no task of this fork's x64-only catalog depends on. Add the MSVC ARM64 build tools in the Visual Studio Installer to build the ARM64 bridge anyway |
+| `Invalid -Parch value: 'arm64'` | The catalog declares x64 alone; omit `-Parch`, or pass `-Parch=win64` |
 | Initialization reports `DRIVER_VERSION_BELOW_MINIMUM` | Update the driver. The minimum is a capability gate; lowering `dxvk.nvidiaMinDriver` can enable unsupported paths and cause GPU faults |
 | `Startup` unexpectedly returns `REMIX_DEVICE_WAS_NOT_REGISTERED` after an API change | Check header, bridge and runtime together for a mismatched `remixapi_Interface` layout before continuing native calls |
 | `/rtx off` is slower than `/rtx on` | The off path renders vanilla GL at full resolution through the Remix swapchain; the on path can use DLSS's lower internal resolution. The toggle is not a standalone vanilla performance baseline |
@@ -635,11 +648,10 @@ says `FATAL: loaded Remix runtime is missing required vtable tail entries`.
 An `UnsatisfiedLinkError` after changing a Java native declaration instead
 points to a bridge that was not rebuilt or loaded, or the wrong architecture.
 
-For an ARM64 toolset failure,
 `:versions:26.3:fabric:verifyPackageJar -Parch=win64` checks the
 single-architecture package contents without running the tests. The universal
-JAR and installer always need both toolchains; local single-architecture JARs
-can still be built with `package -Parch=win64`.
+JAR and installer need the toolchain of every declared architecture, here
+x64's alone.
 
 ## Where To Go Next
 

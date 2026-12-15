@@ -12,8 +12,9 @@ plugins {
 apply from: rootProject.file('gradle/loader-module.gradle')
 
 // --- Build target architectures ------------------------------------------
-// Omit -Parch to build the universal dual-architecture distributable.
-// Pass -Parch=win64 or -Parch=arm64 for a local single-architecture package.
+// Omit -Parch to build the universal distributable, which carries every
+// architecture project-state.json declares: win64 alone in this fork. Pass
+// -Parch=<architecture> for a single-architecture package.
 def isNarrowedArchBuild = archProperty != null
 logger.lifecycle("Package runtime arches: ${buildArches.join(', ')}" +
         (isNarrowedArchBuild ? " (single-architecture artifact)" : " (universal artifact)"))

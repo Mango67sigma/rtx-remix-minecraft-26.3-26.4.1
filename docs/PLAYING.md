@@ -6,7 +6,8 @@ install Java, Fabric, or the RTX Remix runtime yourself.
 
 ## What You Need
 
-- Windows 10 or 11, x64 or ARM64.
+- Windows 10 or 11 on x64. This port carries no runtime for Windows on ARM,
+  and its installer stops there before changing anything.
 - Minecraft Java Edition 26.3, on a Microsoft account that owns the game.
 - A GeForce RTX 30-series or newer GPU with NVIDIA driver 616.92 or newer.
 - About 5 GB of free disk space while installing, for the downloaded archive,
@@ -126,9 +127,9 @@ use the installer when downloading that bundle. The instance needs Java 25,
 Fabric Loader 0.20.1 or newer, and Fabric API 0.165.0+26.3 or newer.
 
 1. Copy the mod's universal JAR, `rtx-remix-renderer-<version>-mc26.3-fabric.jar`,
-   from the release into the instance's `mods\` folder. It carries both native
-   architectures plus the runtime textures and unpacks the architecture this
-   machine needs into the game folder on first launch.
+   from the release into the instance's `mods\` folder. It carries the x64
+   native runtime plus the runtime textures and unpacks them into the game
+   folder on first launch.
 2. Copy RTX Remix Materials, `RTX-Remix-Materials-<version>.zip`, into the
    instance's `resourcepacks\` folder without extracting it, start the game,
    and turn it on in Options, Resource Packs.

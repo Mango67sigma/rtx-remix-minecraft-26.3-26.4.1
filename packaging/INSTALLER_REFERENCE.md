@@ -50,11 +50,17 @@ is installed. `-MinecraftVersion` and `-ModLoader` name both parts explicitly.
 
 The offline archive stores each loader as a thin component under
 `components\<loader-id>\`, for this release `components\fabric\` alone, and
-stores the win64 and ARM64 runtimes once under `runtime\`, without debug
-symbols. Before changing the game directory, the installer combines the
-selected loader with the host architecture, validates the required runtime
-entries, and stages the resulting self-contained JAR through the same rollback
-path used by older bundles. Assembling it can take about a minute.
+stores the runtime of each architecture `project-state.json` declares once
+under `runtime\`, without debug symbols. NVIDIA's bundles declare and carry
+win64 and ARM64; this fork's declare and carry win64 alone, so this release
+supports Windows x64 only. On a computer whose architecture the catalog does
+not declare, an ARM64 one for this release, Install, Upgrade, and Repair stop
+before any step with `This release supports Windows x64 only.`, and nothing is
+downloaded, installed, or changed. Before changing the game directory, the
+installer combines the selected loader with the host architecture, validates
+the required runtime entries, and stages the resulting self-contained JAR
+through the same rollback path used by older bundles. Assembling it can take
+about a minute.
 
 The available choices come from the `multi-version/v1`
 `project-state.json`, staged beside the installer in a release bundle (or at
@@ -124,7 +130,8 @@ installed name, `rtx-remix-renderer-fabric.jar`, and Fabric API of another
 version is removed from the instance's `mods` folder once the pinned one is in
 place.
 
-On ARM64, a Java pin on the instance has to be a native ARM64 Java of the
+On ARM64, with a bundle that carries an ARM64 runtime, as NVIDIA's do and this
+fork's does not, a Java pin on the instance has to be a native ARM64 Java of the
 target's major. One that is not, such as the Java 21 JDK the 1.21.1 installer
 pinned, is replaced by the managed JDK, or cleared when the installer found a
 suitable Java on the PATH and installed no managed one, so that Prism chooses
@@ -392,7 +399,9 @@ architecture, launcher, and loader.
   of the target's Java. Any version 8 or newer runs the Fabric installer; the
   Forge and NeoForge installers require Java 21. No architecture match is
   required on x64. The game itself then runs on the launcher's own Java.
-- **ARM64.** `java` on the PATH only when it is the target's Java (25 for
+- **ARM64**, with a bundle that carries an ARM64 runtime, as NVIDIA's
+  dual-architecture bundles do; this fork's bundle has none and stops on ARM64
+  before this step. `java` on the PATH only when it is the target's Java (25 for
   26.3) and natively ARM64, then the managed JDK under the same test, then a
   downloaded Microsoft Build of OpenJDK of that version for ARM64. Eclipse
   Temurin publishes no Windows ARM64 build of Java 25, so the Adoptium

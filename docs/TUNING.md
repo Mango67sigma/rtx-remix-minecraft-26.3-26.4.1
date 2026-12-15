@@ -334,7 +334,7 @@ loaders or to clients the developer tools launch.
 |---|---|
 | `-PmcVersion=<version>` | Select a Minecraft target from `project-state.json`. Defaults to 26.3; a version outside `builtVersions`, such as 1.21.1, is refused. Quote it in PowerShell |
 | `-Ploader=<loader-id>` | Configure and build only one loader for the selected Minecraft target; 26.3 declares only `fabric` |
-| `-PbuildUnlistedVersion=true` | Configure a declared version that `builtVersions` leaves out. 1.21.1 still does not build with this checkout's Gradle 9.8.2 wrapper |
+| `-PbuildUnlistedVersion=true` | Configure a declared version that `builtVersions` leaves out. 1.21.1 still does not build with this checkout's Gradle 9.9.4 wrapper |
 | `-Parch=win64` or `-Parch=arm64` | Build and package one architecture instead of both. The installer release tasks (`releaseArchive`, `stageReleaseAssets`) are always universal and refuse it |
 | `-PrtxPreset=<low|medium|high|ultra>` | Sets `rtxremix.preset`, which selects Remix's graphics tier for that session only |
 | `-PmcQuickPlayServer=<host:port>` | Join a server on launch |

@@ -20,7 +20,7 @@ and its `builtVersions` lists only 26.3. NVIDIA's 1.21.1 sources
 (`versions/1.21.1/`) and shared core (`renderer-core/`) are carried
 byte-identical to NVIDIA's so that their changes merge cleanly. They are never
 edited here and are not built here: one Gradle wrapper serves the checkout,
-26.3 needs Gradle 9 and Java 25, and upstream's 1.21.1 targets need Gradle 8.
+26.3 needs Gradle 9.9 and Java 25, and upstream's 1.21.1 targets need Gradle 8.
 
 The 26.3 port lives in `versions/26.3/`:
 
@@ -77,8 +77,8 @@ Remix runtime automatically. [Getting Started](docs/GETTING_STARTED.md) covers l
 .\gradlew.bat build
 .\tools\rtx.bat launch
 .\gradlew.bat test
-.\gradlew.bat package -Parch=win64
-.\gradlew.bat releaseArchive
+.\gradlew.bat package
+.\gradlew.bat stageReleaseAssets
 ```
 
 `tools\rtx.bat launch` builds the mod, installs it into a checkout-specific
@@ -109,7 +109,7 @@ resulting JAR contains only the selected target; no runtime version switch or
 alternate loader code is packaged. Shared conventions in
 `gradle/loader-module.gradle` apply common source, test, license,
 runtime-payload, and package contracts; the loader plugin (the non-remapping
-`net.fabricmc.fabric-loom` 1.19.3, no mappings) and everything else specific
+`net.fabricmc.fabric-loom` 1.20.2, no mappings) and everything else specific
 to the 26.3 mod JAR stay in `versions/26.3/fabric/build.gradle`.
 
 The root owns native compilation, runtime fetching, and `setupRuntime`. The
@@ -120,12 +120,17 @@ migration. `build` leaves the lightweight development JAR,
 `versions/26.3/fabric/build/libs/rtx-remix-renderer-<buildVersion>.jar`.
 `<buildVersion>` is `mod.version`, a UTC timestamp, the short commit hash,
 and `-dirty` for an uncommitted tree.
-`package` embeds the runtime and payload in one self-contained universal JAR
-with both native architectures,
+This fork builds, tests, and releases for Windows x64 only: the catalog's
+`architectures` is `["win64"]`, and everything that follows it, the
+packaged JAR, the installer bundle's `runtime/`, the bridge symbol check, and
+CI, covers x64 alone, so nothing needs an ARM64 toolset. "Universal" means
+every architecture the catalog declares, so x64 here.
+`package` embeds the runtime and payload in one self-contained universal JAR,
 `versions/26.3/fabric/build/distributions/rtx-remix-renderer-<mod.version>-mc26.3-fabric.jar`,
 the `packagedArtifact` pattern of the catalog; `-Parch=` narrows local
-packaging to one architecture-specific JAR whose filename carries that
-architecture after the loader. Packaging verifies inclusion of every
+packaging to one declared architecture, in a JAR whose filename carries that
+architecture after the loader, and refuses one the catalog does not declare,
+`arm64` here. Packaging verifies inclusion of every
 `packaging/licenses/` file and excludes PDB symbols plus Python interpreter
 and binding payloads. Staged and packaged contents must agree with
 `NativeExtractor`. Tests run with the repository root as their working
@@ -138,14 +143,17 @@ build from what `fetchReleaseContent` pulls for the `resourcePack` and `world`
 pins in `tools/config.json`; and the installer bundle `releaseArchive` makes
 from those artifacts and the installer,
 `build/distributions/rtx-remix-renderer-mc26.3-<buildVersion>-installer.zip`.
-The installer release is always universal, so `releaseArchive` and
-`stageReleaseAssets` refuse `-Parch`. The bundle stages the thin Fabric
-component under `components/fabric/` and each native architecture once under
-`runtime/`, beside `project-state.json`; its `install.bat` offers the targets
-whose components it carries, so 26.3 alone, asks for no loader, and assembles
-the component and the host architecture's runtime into a self-contained JAR,
-the host-specific subset of the universal JAR published separately for manual
-launcher installs. The installer installs the mod as
+The installer release is always universal, so a release is built with
+`gradlew.bat stageReleaseAssets` and no `-Parch`, which `releaseArchive` and
+`stageReleaseAssets` refuse. The bundle stages the thin Fabric
+component under `components/fabric/` and each declared architecture's runtime
+once under `runtime/`, x64 alone here, beside `project-state.json`; its
+`install.bat` offers the targets whose components it carries, so 26.3 alone,
+asks for no loader, and assembles the component and the host architecture's
+runtime into a self-contained JAR, the host-specific subset of the universal
+JAR published separately for manual launcher installs. On a Windows ARM64
+computer the installer stops before it changes anything and says that the
+release supports x64 only. The installer installs the mod as
 `mods/rtx-remix-renderer-fabric.jar` and removes the versioned
 `rtx-remix-renderer-*.jar` earlier fork releases installed. `build`, `test`,
 and `package` never fetch the pack or world. Both were made for 1.21.1:
@@ -907,7 +915,8 @@ builds `remixbridge.dll` into
 example launcher. The native build needs Visual Studio C++ tools and
 `JAVA_HOME` pointing to a 64-bit JDK 25. It uses the copied header unless
 `REMIX_INCLUDE` explicitly selects another directory.
-The supported targets are Windows x64 and ARM64; agent shells may be POSIX
+The bridge builds for Windows x64 and ARM64, but this fork builds and
+releases only the catalog's `architectures`, x64; agent shells may be POSIX
 even though the Gradle wrapper and native compiler entry points are batch scripts.
 
 Runtime payloads live in `remix-runtime/{win64|arm64}/`, outside `build/` so
@@ -938,8 +947,10 @@ are left alone. Run source-management commands from the repository root:
 - `tools\rtx.bat sdk packman --arch {win64|arm64|all}` clears local staging
   and restores the pinned runtime. It is a no-op on the pinned version unless
   `--force` is passed.
-- Bridge-only builds use `gradlew.bat compileNativeWin64 compileNativeArm64`,
-  or `rtxremix-java/native/build_native.bat x64` or `arm64`.
+- Bridge-only builds use `gradlew.bat compileNativeWin64` (and
+  `compileNativeArm64`, which needs the MSVC ARM64 tools and which no task of
+  this fork's x64-only catalog depends on), or
+  `rtxremix-java/native/build_native.bat x64` or `arm64`.
 
 Every call from the bridge into the runtime, the Remix C API, its D3D9
 objects, and its Tracy exports, goes through `remixCall`. The exceptions are
@@ -972,8 +983,8 @@ in `packman/remix-sdk.packman.xml`, the copied header, JNI marshalling in
 affected data-holder types, and mod callers together. The copied header
 matches the pinned runtime, which can be ahead of dxvk-remix `main`; never
 edit it in isolation. From the repository root, restore the SDKs with
-`.\tools\rtx.bat sdk packman --arch all` and rebuild the bridges with
-`.\gradlew.bat compileNativeWin64 compileNativeArm64`.
+`.\tools\rtx.bat sdk packman --arch all` and rebuild the bridge of each
+declared architecture, here `.\gradlew.bat compileNativeWin64`.
 
 `StructType.java` constants must exactly match `REMIXAPI_STRUCT_TYPE_*` in
 the copied header. Parallel API additions can claim the same number; after

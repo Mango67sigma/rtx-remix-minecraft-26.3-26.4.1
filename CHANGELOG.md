@@ -51,14 +51,13 @@ runtime calls work is still to be checked in a launched game.
   build, the Minecraft version and the loader, where they used to say only
   `java.exe` or `javaw.exe`. Nothing about the player or the computer is
   added, and the consent questions are unchanged.
-- The release ships for both Windows x64 and ARM64, where earlier releases of
-  this port were x64 only. The standalone mod is one JAR for both,
+- The release still ships for Windows x64 only. The standalone mod is
   `rtx-remix-renderer-<version>-mc26.3-fabric.jar`, without the build stamp in
   its name. The installer bundle keeps its name but now carries the mod
-  without its runtime and each runtime once; the installer joins the mod with
-  this computer's runtime and installs it as
-  `mods\rtx-remix-renderer-fabric.jar`, as before. The port has not been run
-  on ARM64.
+  without its runtime and the runtime once; the installer joins the two and
+  installs the mod as `mods\rtx-remix-renderer-fabric.jar`, as before. On a
+  Windows ARM64 computer the installer now stops before it changes anything
+  and says that the release supports x64 only.
 - The mod moves to a newer RTX Remix runtime, `ef3e66a9`, with Remix API
   0.18.0.
 
@@ -87,11 +86,16 @@ runtime calls work is still to be checked in a launched game.
   JAR's packaging and verification, which checks each bridge DLL against its
   symbols, and the tooling suite. The release workflow uploads the bridge
   symbols as an Actions artifact.
-- `package` builds one universal JAR, and `-Parch=win64` or `-Parch=arm64`
-  one JAR for that architecture, named from the catalog's `packagedArtifact`.
-  `releaseArchive` and `stageReleaseAssets` refuse `-Parch`, so a hand-built
-  release needs both architectures' bridge toolsets and runtimes. The build
-  version no longer carries an architecture suffix.
+- `package` builds one universal JAR, and `-Parch=win64` one JAR for that
+  architecture, named from the catalog's `packagedArtifact`. Universal means
+  every architecture the catalog's `architectures` declares, which this fork
+  sets to `["win64"]`: the JAR, the installer bundle, the release tasks, the
+  bridge symbol check and CI cover x64 alone and need no ARM64 toolset, and
+  Gradle refuses `-Parch=arm64`. `releaseArchive` and `stageReleaseAssets`
+  refuse `-Parch`, so a hand-built release is `gradlew stageReleaseAssets` on
+  an x64 computer. The build version no longer carries an architecture suffix.
+- The build runs on Gradle 9.9.4 with Fabric Loom 1.20.2, the Loom
+  Minecraft 26.4 needs.
 - The developer tools need Pillow 13.0 or newer, and a Tracy benchmark finds
   the runtime's Tracy client in `usdg.dll` as well as `d3d9.dll`.
 

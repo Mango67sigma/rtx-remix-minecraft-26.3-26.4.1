@@ -7,8 +7,9 @@ packaging/installer.ps1 reads project-state.json, from RTXREMIX_PROJECT_STATE or
 version the catalog declares that the bundle stages. NVIDIA's installer tests assume a catalog declaring only their
 reference target, 1.21.1 with Fabric, Forge and NeoForge, so a release laid out as components/<loader>/ with unqualified
 JAR names, or a source checkout, resolves to it. This checkout's catalog also declares 26.3, its default and only
-built version. The `reference_catalog` fixture gives those tests the catalog they assume: this checkout's own, cut
-down to the ambient reference version (RTXREMIX_MINECRAFT_VERSION, which tests/conftest.py sets), and points
+built version, and it declares the win64 architecture alone. The `reference_catalog` fixture gives those tests the
+catalog they assume: this checkout's own, cut down to the ambient reference version (RTXREMIX_MINECRAFT_VERSION, which
+tests/conftest.py sets) and declaring NVIDIA's win64 and arm64, and points
 RTXREMIX_PROJECT_STATE at it. The installer itself has no test hook; the fork's 26.3 installer tests use the real
 catalog and select 26.3 explicitly."""
 
@@ -21,16 +22,19 @@ import pytest
 from rtx_tools.benchmark import util
 
 REFERENCE_FALLBACK = "1.21.1"
+# NVIDIA's catalog declares both; this checkout's declares win64 alone.
+REFERENCE_ARCHITECTURES = ["win64", "arm64"]
 
 
 def write_reference_catalog(path: Path, version: str | None = None) -> Path:
     """This checkout's project-state.json declaring `version` alone (default: the ambient reference version), as the
-    default, with no builtVersions, written to `path`."""
+    default, with no builtVersions and NVIDIA's two architectures, written to `path`."""
     version = version or os.environ.get("RTXREMIX_MINECRAFT_VERSION") or REFERENCE_FALLBACK
     state = json.loads((util.PROJECT_DIR / "project-state.json").read_text(encoding="utf-8-sig"))
     state["versions"] = {version: state["versions"][version]}
     state["defaultMinecraftVersion"] = version
     state.pop("builtVersions", None)
+    state["architectures"] = REFERENCE_ARCHITECTURES
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(state, indent=2) + "\n", encoding="utf-8")
     return path

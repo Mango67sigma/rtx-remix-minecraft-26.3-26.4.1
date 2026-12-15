@@ -5,8 +5,7 @@
     "26.3"
   ],
   "architectures": [
-    "win64",
-    "arm64"
+    "win64"
   ],
   "mod": {
     "id": "rtx-remix-renderer",
@@ -206,7 +205,7 @@
           },
           "gradlePlugin": {
             "id": "net.fabricmc.fabric-loom",
-            "version": "1.19.3",
+            "version": "1.20.2",
             "repository": "https://maven.fabricmc.net/"
           },
           "loader": {

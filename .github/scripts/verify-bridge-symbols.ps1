@@ -2,7 +2,12 @@
 # SPDX-License-Identifier: Apache-2.0
 
 $ErrorActionPreference = 'Stop'
-foreach ($arch in 'win64', 'arm64') {
+# Fork: check the bridge of every architecture project-state.json declares,
+# and only those, so a win64-only catalog needs no ARM64 build.
+$manifestPath = Join-Path $PSScriptRoot '..\..\project-state.json'
+$architectures = @((Get-Content -LiteralPath $manifestPath -Raw -Encoding utf8 | ConvertFrom-Json).architectures)
+if ($architectures.Count -eq 0) { throw "project-state.json declares no architectures" }
+foreach ($arch in $architectures) {
     $bridge = "build/native/$arch/remixbridge"
     $dll = Get-Item -LiteralPath "$bridge.dll"
     $pdb = Get-Item -LiteralPath "$bridge.pdb"

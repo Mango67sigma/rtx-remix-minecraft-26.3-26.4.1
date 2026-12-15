@@ -51,15 +51,15 @@ Download the installer bundle,
 hash, from the
 [Releases page](https://github.com/Mango67sigma/rtx-remix-minecraft-26.3/releases/latest);
 for this port it is `rtx-remix-renderer-mc26.3-<version>-installer.zip`.
-It holds the thin mod component for Fabric, both supported native runtimes,
+It holds the thin mod component for Fabric, the Windows x64 native runtime,
 the
 [RTX Remix Materials pack and the RTX Remix Showcase World](#showcase-world-and-materials-pack),
 and the installer that sets them up. The installer combines that component
 with the host architecture's runtime and installs the resulting
 self-contained JAR. For manual installation, download the universal JAR
 published separately with the release,
-`rtx-remix-renderer-<mod-version>-mc26.3-fabric.jar`; it contains both
-supported native architectures.
+`rtx-remix-renderer-<mod-version>-mc26.3-fabric.jar`; it contains the x64
+native runtime, the only architecture this port supports.
 
 ## Install in four steps
 
@@ -79,7 +79,7 @@ The step-by-step version, with launcher advice and troubleshooting, is in
 
 ## Requirements
 
-- Windows 10 or 11, x64 or ARM64.
+- Windows 10 or 11 on x64. This port carries no runtime for Windows on ARM.
 - Minecraft Java Edition 26.3, on a Microsoft account that owns the game.
 - A GeForce RTX 30-series or newer GPU with NVIDIA driver 616.92 or newer.
 - About 5 GB of free disk space while installing; about 3 GB stays in use.

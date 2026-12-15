@@ -24,6 +24,19 @@ def test_the_catalog_targets_java_25():
     assert REGISTRY.java_target == 25
 
 
+def test_the_build_runs_on_gradle_9_9_4_with_loom_1_20_2():
+    # Minecraft 26.4 needs Loom 1.20, which needs Gradle 9.9; one wrapper serves the checkout, so 26.3 moves with it.
+    wrapper = (REPO_ROOT / "gradle" / "wrapper" / "gradle-wrapper.properties").read_text(encoding="utf-8")
+    properties = dict(line.split("=", 1) for line in wrapper.splitlines() if "=" in line and not line.startswith("#"))
+
+    assert properties["distributionUrl"] == r"https\://services.gradle.org/distributions/gradle-9.9.4-bin.zip"
+    assert properties["distributionSha256Sum"] == "b2e9488498a2495d12f499d55c9a16fc48b1961ef051d384e13276e333de9f9b"
+    assert properties["validateDistributionUrl"] == "true"
+    assert properties["networkTimeout"] == "10000"
+    assert FABRIC.gradle_plugin_id == "net.fabricmc.fabric-loom"
+    assert FABRIC.gradle_plugin_version == "1.20.2"
+
+
 def test_every_mixin_config_has_the_targets_compatibility_level():
     configs = sorted(MINECRAFT_RESOURCES.glob("*.mixins.json"))
     assert [path.name for path in configs] == [
@@ -99,7 +112,7 @@ def test_the_fabric_package_is_named_by_the_catalogs_pattern():
     # universal JAR by default, one architecture with -Parch, and no build timestamp in either name.
     state = json.loads((REPO_ROOT / "project-state.json").read_text(encoding="utf-8"))
     fabric = state["versions"][REGISTRY.minecraft_version]["loaders"]["fabric"]
-    assert state["architectures"] == ["win64", "arm64"]
+    assert state["architectures"] == ["win64"]
     assert fabric["packagedArtifact"] == {
         "directory": f"{FABRIC.module}/build/distributions",
         "pattern": "rtx-remix-renderer-{modVersion}-mc{minecraftVersion}-fabric-{architecture}.jar",

@@ -16,10 +16,13 @@ from rtx_tools.benchmark import util
 
 FORK_TARGET = "26.3"
 REPO_ROOT = util.PROJECT_DIR
+# The checkout's own catalog. tests/conftest.py points loader_registry's default at a copy declaring NVIDIA's
+# architectures for NVIDIA's suite, so the fork reads this one by its path.
+CHECKOUT_PROJECT_STATE = REPO_ROOT / loader_registry.MANIFEST_NAME
 
 
 def fork_registry() -> loader_registry.LoaderRegistry:
-    return loader_registry.load_registry(minecraft_version=FORK_TARGET)
+    return loader_registry.load_registry(REPO_ROOT, minecraft_version=FORK_TARGET)
 
 
 def cached_client_version_json(minecraft_version: str = FORK_TARGET) -> dict[str, Any] | None:

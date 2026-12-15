@@ -5,8 +5,9 @@
 through the checkout's own project-state.json, run under Windows PowerShell 5.1 as packaging/install.bat runs them.
 
 A 26.3 release bundle stages the whole catalog, which also declares NVIDIA's 1.21.1 targets, beside the thin Fabric
-component components/fabric/rtx-remix-renderer-<version>-mc26.3-fabric-thin.jar and both runtimes under runtime/; the
-installer offers 26.3 alone and assembles the component with this host's runtime. The target's Java, data version,
+component components/fabric/rtx-remix-renderer-<version>-mc26.3-fabric-thin.jar and the runtime of each architecture the
+catalog declares, x64 alone, under runtime/; the installer offers 26.3 alone and assembles the component with this
+host's runtime, and on an ARM64 host stops before it changes anything. The target's Java, data version,
 loader pins and installed names all come from the catalog. 26.3 lists no Fabric pack in options.txt (Fabric API keeps
 mod resources in a hidden pack above vanilla), so the catalog marks the pack unlisted, and the Materials pack goes just
 above vanilla. NVIDIA's own installer tests cover the 1.21.1 behaviour of the same code."""
@@ -26,12 +27,14 @@ import pytest
 from rtx_tools import loader_registry
 from rtx_tools.benchmark import util
 
+from .target import fork_registry
+
 pytestmark = pytest.mark.skipif(os.name != "nt", reason="Windows PowerShell runs the installer")
 
 PACKAGING = util.PROJECT_DIR / "packaging"
 INSTALLER = PACKAGING / "installer.ps1"
 MIGRATE = PACKAGING / "migrate_resource_packs.ps1"
-TARGET = loader_registry.load_registry(minecraft_version="26.3")
+TARGET = fork_registry()
 FABRIC = TARGET.get("fabric")
 COMPONENT_JAR = f"{TARGET.mod_id}-{TARGET.mod_version}-mc{TARGET.minecraft_version}-fabric-thin.jar"
 # What the thin component holds: the mod without a runtime.
@@ -124,6 +127,19 @@ try {
             Set-MinecraftVersion -VersionId '26.3'
             Write-FinalInstructions -Launcher Prism -PrismDataDir 'C:\Prism' -ModLoader Fabric -Unattended -World
         }
+        { $_ -in 'InstallOnArm64', 'InstallOnX64' } {
+            # As Get-HostArch reads them: the host is ARM64 or x64 whatever runs the test.
+            Remove-Item Env:PROCESSOR_ARCHITEW6432 -ErrorAction SilentlyContinue
+            $env:PROCESSOR_ARCHITECTURE = if ($Action -eq 'InstallOnArm64') { 'ARM64' } else { 'AMD64' }
+            Use-Bundle
+            # Stand-ins for the first steps, which only report that they ran.
+            function Start-StepCounter { Write-Host 'Reached: steps' }
+            function Test-ElevationAllowed { Write-Host 'Reached: prerequisites'; return $false }
+            $Mod = 'Install'
+            $code = Invoke-InstallOrUpgrade -PreferredLauncher Prism -PreferredModLoader Fabric `
+                -Unattended -Mode Install
+            Write-Host "Returned: $code"
+        }
         default { throw "Unknown action: $Action" }
     }
 } catch {
@@ -137,14 +153,15 @@ Run = Callable[..., str]
 @pytest.fixture
 def dist(tmp_path: Path) -> Path:
     """A 26.3 release bundle as stageReleaseArchive lays it out: the whole catalog, the installer's scripts, the one
-    thin Fabric component under components/fabric/, both runtimes under runtime/, and the Materials pack."""
+    thin Fabric component under components/fabric/, the runtime of each declared architecture, x64 alone, under
+    runtime/, and the Materials pack."""
     path = tmp_path / "dist"
     (path / "components" / "fabric").mkdir(parents=True)
     with zipfile.ZipFile(path / "components" / "fabric" / COMPONENT_JAR, "w") as archive:
         for name, data in COMPONENT_ENTRIES.items():
             archive.writestr(name, data)
     runtime = path / "runtime"
-    for arch in ("win64", "arm64"):
+    for arch in TARGET.architectures:
         sdk = runtime / "native" / f"remix-sdk-{arch}"
         sdk.mkdir(parents=True)
         (sdk / "d3d9.dll").write_bytes(f"{arch} runtime".encode())
@@ -171,7 +188,7 @@ def run(tmp_path: Path, dist: Path, mc_dir: Path) -> Run:
     harness = tmp_path / "harness.ps1"
     harness.write_text(HARNESS, encoding="ascii")
 
-    def invoke(action: str) -> str:
+    def invoke(action: str, *, thrown: bool = False) -> str:
         command = [
             "powershell",
             "-NoProfile",
@@ -197,7 +214,7 @@ def run(tmp_path: Path, dist: Path, mc_dir: Path) -> Run:
         )
         assert result.returncode == 0, result.stdout + result.stderr
         assert not result.stderr, result.stderr
-        assert "Thrown:" not in result.stdout, result.stdout
+        assert ("Thrown:" in result.stdout) == thrown, result.stdout
         return result.stdout
 
     return invoke
@@ -317,6 +334,51 @@ def test_an_upgraded_pack_keeps_its_place_and_drops_a_stale_fabric_entry(run: Ru
     assert (mc_dir / "options.txt").read_bytes().decode() == (
         resource_packs("vanilla", f"file/{PACK}", "file/Faithful.zip") + "\r\n"
     )
+
+
+def tree(root: Path) -> dict[str, bytes]:
+    return {path.relative_to(root).as_posix(): path.read_bytes() for path in root.rglob("*") if path.is_file()}
+
+
+def test_the_bundle_carries_the_x64_runtime_alone(dist: Path):
+    assert TARGET.architectures == ("win64",)
+    assert sorted(path.name for path in (dist / "runtime" / "native").glob("remix-sdk-*")) == ["remix-sdk-win64"]
+
+
+def test_an_arm64_host_stops_before_anything_changes(run: Run, dist: Path, mc_dir: Path, tmp_path: Path):
+    (mc_dir / "options.txt").write_bytes(b"version:5023\n")
+    before = {"dist": tree(dist), "game": tree(mc_dir)}
+
+    output = run("InstallOnArm64", thrown=True)
+
+    assert (
+        "Thrown: This release supports Windows x64 only. It carries no RTX Remix runtime for this ARM64 computer, "
+        "so nothing was installed or changed." in output
+    )
+    # It stops before the first step: no step counter, no prerequisite check, nothing downloaded or written.
+    assert "Reached:" not in output
+    assert {"dist": tree(dist), "game": tree(mc_dir)} == before
+    assert not (tmp_path / "session").exists()
+
+
+def test_an_x64_host_goes_on_to_the_first_step(run: Run):
+    output = run("InstallOnX64")
+
+    assert "Reached: steps" in output
+    assert "Reached: prerequisites" in output
+    assert "supports Windows" not in output
+
+
+def test_an_arm64_host_goes_on_with_a_bundle_that_declares_arm64(run: Run, dist: Path):
+    # NVIDIA's dual-architecture bundles declare and carry arm64; the same check lets them through.
+    state = json.loads((dist / "project-state.json").read_text(encoding="utf-8"))
+    state["architectures"] = ["win64", "arm64"]
+    (dist / "project-state.json").write_text(json.dumps(state), encoding="utf-8")
+
+    output = run("InstallOnArm64")
+
+    assert "Reached: steps" in output
+    assert "supports Windows" not in output
 
 
 def test_the_closing_steps_say_26_3_upgrades_the_1_21_1_world(run: Run):

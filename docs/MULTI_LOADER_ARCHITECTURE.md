@@ -137,11 +137,12 @@ targets, not what this checkout builds.*
 
 This checkout is the unofficial community port of the renderer to Minecraft
 26.3, not affiliated with or supported by NVIDIA. It builds, tests, packages,
-and releases Minecraft 26.3 on Fabric only, with Java 25 and the Gradle 9.8.2
-wrapper. Upstream's 1.21.1 sources (`versions/1.21.1/`) and shared core
-(`renderer-core/`) are carried byte-identical to NVIDIA's so that NVIDIA's
-changes merge cleanly. They are never edited here, and they are not built
-here: one Gradle wrapper serves the checkout, 26.3 needs Gradle 9 and Java 25,
+and releases Minecraft 26.3 on Fabric only, for Windows x64, with Java 25, the
+Gradle 9.9.4 wrapper and Fabric Loom 1.20.2. Upstream's 1.21.1 sources
+(`versions/1.21.1/`) and shared core (`renderer-core/`) are carried
+byte-identical to NVIDIA's so that NVIDIA's changes merge cleanly. They are
+never edited here, and they are not built here: one Gradle wrapper serves the
+checkout, 26.3 needs Gradle 9.9 and Java 25,
 and upstream's 1.21.1 targets need Gradle 8 (ForgeGradle 6, Loom 1.9). The
 catalog records that in `builtVersions`.
 
@@ -206,12 +207,22 @@ Each field has a default that leaves NVIDIA's 1.21.1 block valid unchanged.
 | `versions.<v>.minecraft.resourcePackFormat` | The resource pack format the target's RTX Remix Materials zip and the tools' staged art pack declare, as `min_format` = `max_format`, with `pack_format` and `supported_formats` removed. Here 97 | The pinned pack's own `pack.mcmeta` | Root `build.gradle` (`materialsPackMeta`), the tools' art-pack staging |
 | `versions.<v>.loaders.<l>.builtinResourcePackListed` | Whether the loader's `builtinResourcePack` is written to `options.txt`. `false` for 26.3 Fabric, which keeps mod resources in a hidden pack above vanilla; a stale `fabric` entry is removed instead | `true` | The tools' `options.txt` writer, `packaging/installer.ps1`, `packaging/migrate_resource_packs.ps1`, the validator |
 
+One field NVIDIA's schema already has takes another value here:
+`architectures` (root) is `["win64"]` where NVIDIA declares
+`["win64", "arm64"]`. The fork has never built, tested, or released ARM64. The
+"universal" JAR, the installer bundle's `runtime/`, the release tasks'
+bridge builds and runtime fetches (`stageReleaseArchive`, marked `Fork:` in
+the root `build.gradle`), the bridge symbol check, and CI all follow the list,
+so they cover x64 alone and need no ARM64 toolset; Gradle refuses
+`-Parch=arm64`, and the installer stops on an ARM64 computer before it changes
+anything, saying the release supports x64 only.
+
 The mod version is `mod.version` (0.1.4 for this fork's release line) and the
 default target `defaultMinecraftVersion` (26.3).
 
 ### Commands And Artifacts
 
-A bare `.\gradlew.bat build`, `test`, or `package -Parch=win64` builds the
+A bare `.\gradlew.bat build`, `test`, `package`, or `stageReleaseAssets` builds the
 26.3 Fabric target; `-PmcVersion` and `-Ploader` are optional, and a dotted
 `-PmcVersion` must be quoted in PowerShell. `-PmcVersion=1.21.1` stops at
 settings evaluation with a message that the version is carried from upstream
@@ -220,8 +231,8 @@ and not built in this checkout.
 | Artifact | Path |
 |---|---|
 | Development JAR | `versions/26.3/fabric/build/libs/rtx-remix-renderer-<buildVersion>.jar` |
-| Self-contained JAR | `versions/26.3/fabric/build/distributions/rtx-remix-renderer-<mod-version>-mc26.3-fabric.jar`, universal; `-Parch=win64` or `-Parch=arm64` appends the architecture |
-| Installer bundle | `build/distributions/rtx-remix-renderer-mc26.3-<buildVersion>-installer.zip`, with the thin Fabric component under `components/fabric/` and each runtime under `runtime/`; always universal |
+| Self-contained JAR | `versions/26.3/fabric/build/distributions/rtx-remix-renderer-<mod-version>-mc26.3-fabric.jar`, universal, which here is x64 alone; `-Parch=win64` appends the architecture |
+| Installer bundle | `build/distributions/rtx-remix-renderer-mc26.3-<buildVersion>-installer.zip`, with the thin Fabric component under `components/fabric/` and the x64 runtime under `runtime/`; always universal |
 | Installed mod | `<game>/mods/rtx-remix-renderer-fabric.jar`, replacing the versioned `rtx-remix-renderer-*.jar` earlier fork releases installed |
 
 `tools\rtx.bat launch`, `run`, and `install` default to 26.3 and Fabric. The

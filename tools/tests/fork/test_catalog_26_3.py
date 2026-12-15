@@ -61,7 +61,8 @@ def test_the_fork_target_packages_per_architecture_under_its_own_module():
     registry = fork_registry()
     fabric = registry.get("fabric")
 
-    assert registry.architectures == ("win64", "arm64")
+    # The fork builds, tests and releases x64 alone.
+    assert registry.architectures == ("win64",)
     assert fabric.packaged_jar_dir == "versions/26.3/fabric/build/distributions"
     assert (
         fabric.packaged_jar_pattern == "rtx-remix-renderer-{modVersion}-mc{minecraftVersion}-fabric-{architecture}.jar"
@@ -149,7 +150,7 @@ def test_versions_reports_which_versions_this_checkout_builds(capsys):
 
     assert report["defaultMinecraftVersion"] == FORK_TARGET
     assert report["builtVersions"] == [FORK_TARGET]
-    assert report["architectures"] == ["win64", "arm64"]
+    assert report["architectures"] == ["win64"]
     assert entries[FORK_TARGET]["resourcePackFormat"] == 97
     assert entries[FORK_TARGET]["rendererCore"] == "versions/26.3/renderer-core"
     assert "resourcePackFormat" not in entries[UPSTREAM_TARGET]

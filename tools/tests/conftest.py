@@ -1,16 +1,20 @@
 # SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 # SPDX-License-Identifier: Apache-2.0
 
+import atexit
+import json
 import os
 import re
+import shutil
 import struct
 import subprocess
+import tempfile
 from dataclasses import dataclass, field
 from pathlib import Path, PureWindowsPath
 
 import pytest
 
-from rtx_tools import client
+from rtx_tools import client, loader_registry
 from rtx_tools.benchmark import util
 from rtx_tools.client import LaunchBlocked, LaunchRequest
 
@@ -19,6 +23,18 @@ from rtx_tools.client import LaunchBlocked, LaunchRequest
 # set here as the ambient reference target; tests/fork selects 26.3 explicitly.
 UPSTREAM_REFERENCE_VERSION = "1.21.1"
 os.environ["RTXREMIX_MINECRAFT_VERSION"] = UPSTREAM_REFERENCE_VERSION
+# Fork: the suite also assumes NVIDIA's two architectures, while this checkout's catalog declares win64 alone. Code
+# that reads the catalog without naming a checkout reads loader_registry.PROJECT_STATE_PATH, so for the whole run it
+# names a copy of the catalog that declares NVIDIA's architectures; tests/fork reads the checkout's own catalog.
+UPSTREAM_REFERENCE_ARCHITECTURES = ["win64", "arm64"]
+CHECKOUT_PROJECT_STATE = loader_registry.PROJECT_STATE_PATH
+_reference_state = json.loads(CHECKOUT_PROJECT_STATE.read_text(encoding="utf-8-sig"))
+_reference_state["architectures"] = UPSTREAM_REFERENCE_ARCHITECTURES
+_reference_dir = Path(tempfile.mkdtemp(prefix="rtx-reference-catalog-"))
+atexit.register(shutil.rmtree, _reference_dir, ignore_errors=True)
+REFERENCE_PROJECT_STATE = _reference_dir / loader_registry.MANIFEST_NAME
+REFERENCE_PROJECT_STATE.write_text(json.dumps(_reference_state, indent=2) + "\n", encoding="utf-8")
+loader_registry.PROJECT_STATE_PATH = REFERENCE_PROJECT_STATE
 
 
 @pytest.fixture(autouse=True)

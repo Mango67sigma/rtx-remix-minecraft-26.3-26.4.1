@@ -1205,6 +1205,17 @@ function Test-HostIsArm64 {
     return (Get-HostArch) -eq 'ARM64'
 }
 
+# Fork: a release carries a runtime only for the architectures its
+# project-state.json declares, win64 alone in this fork. On a host it has no
+# runtime for, stop before anything is downloaded, installed or changed.
+function Assert-HostArchitectureSupported {
+    $hostArchitecture = if (Test-HostIsArm64) { 'arm64' } else { 'win64' }
+    if (@($script:ARCHITECTURES) -contains $hostArchitecture) { return }
+    $names = @{ win64 = 'x64'; arm64 = 'ARM64' }
+    $supported = (@($script:ARCHITECTURES) | ForEach-Object { $names[$_] }) -join ' and '
+    throw "This release supports Windows $supported only. It carries no RTX Remix runtime for this $($names[$hostArchitecture]) computer, so nothing was installed or changed."
+}
+
 # --- Java resolution ---
 function Get-JavaMajor {
     # Match `openjdk version "N..."` or `java version "N..."` anywhere in
@@ -4537,6 +4548,8 @@ function Invoke-InstallOrUpgrade {
     param([string]$PreferredLauncher, [string]$PreferredModLoader, [switch]$Unattended, [string]$Mode)
     # An interactive run starts at the first step; the banner heads headless logs.
     if ($Unattended) { Write-Banner -Title "RTX Remix for Minecraft - $Mode" -Subtitle "v$($script:APP_VERSION)" }
+    # Fork: refuse a host this release has no runtime for before any step.
+    Assert-HostArchitectureSupported
     # Repair / Upgrade / Install all share this code path; differ only in
     # banner copy. Per-step messages let the user trace what's happening
     # regardless of which mode dispatched here. The total counts the items

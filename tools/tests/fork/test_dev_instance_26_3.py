@@ -247,9 +247,9 @@ def test_install_migrates_packs_for_the_26_3_target(installation, isolated_tools
     assert "fabric-api >=0.165.0+26.3 (https://modrinth.com/mod/fabric-api)" in capsys.readouterr().out
 
 
-@pytest.mark.parametrize("arch", ["win64", "arm64"])
-def test_a_packaged_install_finds_the_26_3_jar_and_migrates_packs_for_26_3(installation, arch):
+def test_a_packaged_install_finds_the_26_3_jar_and_migrates_packs_for_26_3(installation):
     project, game, migration = installation
+    arch = "win64"
     packaged = project / FABRIC.packaged_jar_dir / f"rtx-remix-renderer-{REGISTRY.mod_version}-mc26.3-fabric-{arch}.jar"
     packaged.parent.mkdir(parents=True, exist_ok=True)
     with zipfile.ZipFile(packaged, "w") as archive:
@@ -264,6 +264,20 @@ def test_a_packaged_install_finds_the_26_3_jar_and_migrates_packs_for_26_3(insta
     args = migration.call_args.args[0]
     assert args[args.index("-MinecraftVersion") + 1] == "26.3"
     assert args[-2:] == ["-ModLoader", "Fabric"]
+
+
+def test_no_arm64_jar_is_installed_because_the_catalog_declares_x64_alone(installation, capsys):
+    project, game, _ = installation
+    packaged = project / FABRIC.packaged_jar_dir / f"rtx-remix-renderer-{REGISTRY.mod_version}-mc26.3-fabric-arm64.jar"
+    packaged.parent.mkdir(parents=True, exist_ok=True)
+    with zipfile.ZipFile(packaged, "w") as archive:
+        archive.writestr("native/remix-sdk-arm64/d3d9.dll", b"runtime")
+        archive.writestr("native/rtx.conf", b"config")
+
+    assert REGISTRY.architectures == ("win64",)
+    assert install.packaged_mod_jar(project, "fabric", "arm64") is None
+    assert install.install_packaged_build(project, game_dir=game, arch="arm64", mod_loader="fabric") == 1
+    assert "no packaged Fabric JAR compatible with arm64" in capsys.readouterr().out
 
 
 def test_the_pack_migration_lists_no_fabric_pack_for_26_3(tmp_path):

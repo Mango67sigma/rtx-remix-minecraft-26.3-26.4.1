@@ -15,7 +15,8 @@ NVIDIA.
 
 ## What You Need
 
-- Windows 10 or 11, x64 or ARM64.
+- Windows 10 or 11 on x64. This release carries no runtime for Windows on
+  ARM: there the installer stops before it changes anything.
 - Minecraft Java Edition 26.3, on a Microsoft account that owns the game.
 - A GeForce RTX 30-series or newer GPU with NVIDIA driver 616.92 or newer.
 - About 5 GB of free disk space while installing; about 3 GB stays in use.
@@ -82,16 +83,16 @@ breaks, report it (see below); that is how it gets fixed.
 | `README.md` | This file |
 | `INSTALLER_REFERENCE.md` | The installer modes, every flag, headless and CI use, and what the installer verifies before it downloads anything. |
 | `components\fabric\` | The mod, RTX Remix Renderer, as the verified Fabric component for Minecraft 26.3, without the runtime; the installer consumes it, so do not copy it directly into `mods\` |
-| `runtime\` | Shared win64 and ARM64 runtime components; the installer embeds only the host architecture in the mod JAR |
+| `runtime\` | The shared Windows x64 runtime components, which the installer embeds in the mod JAR |
 | `resourcepacks\` | RTX Remix Materials, the texture pack, one ZIP. The installer copies it as it is, and Minecraft loads it without unpacking |
 | `saves\` | RTX Remix Showcase World, one ZIP. The installer unpacks it into the game's `saves\NVIDIA RTX Demo\` |
 | `migrate_resource_packs.ps1` | Migrates legacy baseline packs and resource-pack ordering |
 | `LICENSE`, `NOTICE` | The project's Apache License 2.0 and its attribution notices |
 | `THIRD_PARTY_NOTICES.md`, `packaging\licenses\` | The third-party components the mod JAR carries, chiefly the RTX Remix runtime, and their license texts |
 
-The standalone mod JAR published beside this archive carries both native
-architectures. The installer instead assembles one JAR from the Fabric
-component and the runtime of this computer's architecture alone, then puts it
+The standalone mod JAR published beside this archive carries the x64 runtime
+too. The installer instead assembles one JAR from the Fabric component and the
+runtime under `runtime\`, then puts it
 in the launcher's `mods` folder under the stable loader-specific name declared
 by `project-state.json`, `mods\rtx-remix-renderer-fabric.jar`, and removes the
 versioned `rtx-remix-renderer-*.jar` an earlier release installed. The
@@ -218,8 +219,8 @@ one made by NVIDIA's Minecraft 1.21.1 installer. The earlier versioned
 Prism, the instance's Minecraft and Fabric Loader become 26.3's, Fabric
 Loader replacing a Forge or NeoForge one, the
 components Prism added for the old Minecraft (Intermediary Mappings, LWJGL)
-are dropped so Prism adds them again for 26.3, its Java version becomes 25,
-and on ARM64 a Java 21 pin is replaced by the managed Java 25.
+are dropped so Prism adds them again for 26.3, and its Java version becomes
+25.
 `INSTALLER_REFERENCE.md` gives the details.
 
 Installing the mod also removes an old generated `RtxRemix-LabPBR` pack
@@ -316,8 +317,8 @@ if you are wiping it anyway.
 | Windows SmartScreen warns about the Prism Launcher download | Prism Launcher is open-source and is not signed by Microsoft. Choose More info, then Run anyway. You can also install it yourself from <https://prismlauncher.org>, start it once, then re-run `install.bat`, which detects it |
 | The installer does not find your Prism Launcher, such as a portable copy | At the launcher question, choose Use a Prism I already have and enter the folder holding `prismlauncher.exe`. Later runs remember that Prism. A headless run takes `-PrismDataDir` instead |
 | The Prism download fails | Check the firewall and retry. The installer asks GitHub for the newest Prism release, and a shared network address can hit GitHub's anonymous rate limit. If GitHub reports a rate limit, wait before retrying |
-| `Download failed after 3 attempts from` followed by an Adoptium or Microsoft URL and the error details | On x64 the Adoptium API at `api.adoptium.net` has to be reachable. On ARM64 it is `aka.ms` and the Microsoft download address it redirects to. Check the firewall and re-run |
-| `Cannot verify` followed by an `aka.ms` address | The Java 25 download for ARM64 is checked against a checksum file Microsoft publishes beside it, at the same address with `.sha256sum.txt` added, and an unattended run stops when it cannot read that file. Make `aka.ms` reachable and re-run |
+| `This release supports Windows x64 only.` | This computer runs Windows on ARM (ARM64), and this release carries no runtime for it. Nothing was installed or changed |
+| `Download failed after 3 attempts from` followed by an Adoptium URL and the error details | The Adoptium API at `api.adoptium.net` has to be reachable. Check the firewall and re-run |
 | `Failed to extract JDK 25 archive:` followed by the error details | Check free disk space and the permissions on your temporary folder, then re-run the installer to download and extract a fresh archive |
 | The Fabric API download fails | `maven.fabricmc.net` has to be reachable. Check the firewall and re-run |
 | The installer refuses to choose a launcher | Both Prism and the Microsoft launcher are installed and the run was headless. Pass `-Launcher Prism` or `-Launcher Microsoft` |

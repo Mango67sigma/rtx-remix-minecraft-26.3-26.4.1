@@ -376,7 +376,7 @@ root `test` task accepts no `--tests`. Before launch, verify the
 distributable artifact too:
 
 ```powershell
-.\gradlew.bat package -Parch=win64
+.\gradlew.bat package
 ```
 
 The suite does not cross the JNI boundary and it does not render, so it cannot
@@ -429,16 +429,18 @@ shipped defaults pin the demo world and art pack and select no graphics preset.
 
 To build an installable release, run `.\gradlew.bat releaseArchive`. It
 verifies the 26.3 Fabric component, stages it under
-`build/release/components/fabric/`, stages both runtime architectures once
-under `build/release/runtime/`, and adds the RTX Remix Materials and RTX Remix
+`build/release/components/fabric/`, stages the runtime of every architecture
+the catalog declares, x64 alone in this fork, once under
+`build/release/runtime/`, and adds the RTX Remix Materials and RTX Remix
 Showcase World zips, the installer, its documentation, `project-state.json`,
 and the license notices, and writes a ZIP with the same layout,
 `build/distributions/rtx-remix-renderer-mc26.3-<buildVersion>-installer.zip`.
 The installer assembles the component and the host architecture's runtime
-into a self-contained JAR. The release is always universal, so
-`releaseArchive` refuses `-Parch`. Standalone `package` artifacts remain
-self-contained: one universal JAR, or with `-Parch` one JAR for that
-architecture. The baseline resource pack is built into every JAR.
+into a self-contained JAR. The release is always universal, covering every
+declared architecture, so `releaseArchive` refuses `-Parch`. Standalone
+`package` artifacts remain self-contained: one universal JAR, or with `-Parch`
+one JAR for that declared architecture. The baseline resource pack is built
+into every JAR.
 
 The pack and world come from the `resourcePack` and `world` pins in
 `tools/config.json` that development launches use, so moving a pin changes the
@@ -581,9 +583,10 @@ the catalog declares for it (25). NVIDIA's 1.21.1 targets, which the catalog
 declares but this checkout does not build, never enter the matrix.
 The `build` and `check` status checks share those results.
 
-For `build`, CI also packages and verifies each loader's universal
-dual-architecture JAR. Each packaging job checks that the win64 and ARM64
-bridge DLLs match their respective PDBs.
+For `build`, CI also packages and verifies each loader's universal JAR, which
+carries every architecture the catalog's `architectures` declares, x64 alone in
+this fork. Each packaging job checks that the bridge DLL of every declared
+architecture matches its PDB.
 
 For `check`, the tooling job installs uv and runs `tools\rtx.bat check --tests`
 for Ruff formatting and lint, ty, the Python tests, and the public-boundary
@@ -615,7 +618,8 @@ the date in the same commit, merging that, and running the
 [`release`](.github/workflows/release.yml) workflow from the Actions tab. It
 builds the selected Minecraft target's manifest-derived release assets with
 `stageReleaseAssets` on a GitHub-hosted runner. The same job verifies and
-uploads its win64 and ARM64 `remixbridge.dll` and `remixbridge.pdb` pairs as
+uploads the `remixbridge.dll` and `remixbridge.pdb` pair of every declared
+architecture, x64 here, as
 the `minecraft-bridge-release` Actions artifact. The default target uses
 `v<mod-version>`; another target uses
 `mc/<minecraft-version>/v<mod-version>` so versions can ship independently.
@@ -630,9 +634,11 @@ This fork's releases so far were made by hand instead: build the four files on
 the release commit with `.\gradlew.bat stageReleaseAssets`, install the bundle
 on an RTX machine to smoke-test it, push the commit with an annotated tag
 `v<mod-version>`, and attach the files to a release made from that tag. Up to
-0.1.4 they were built for x64 only with `-Parch=win64`; the installer release
-is now always universal and refuses `-Parch`, so a release by hand needs both
-architectures' bridge toolsets and runtimes, as the workflow does. The
+0.1.4 they were built with `-Parch=win64`. The installer release is now always
+universal and refuses `-Parch`, and universal means every architecture the
+catalog declares: this fork's `architectures` is `["win64"]`, so on an x64
+computer with the x64 C++ tools `.\gradlew.bat stageReleaseAssets`, without
+`-Parch`, builds the x64 release and needs no ARM64 toolset or runtime. The
 workflow refuses a version whose release or tag exists, so a version takes one
 path or the other.
 
