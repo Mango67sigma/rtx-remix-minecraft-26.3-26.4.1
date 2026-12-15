@@ -9,6 +9,7 @@ import com.nvidia.rtxremix.minecraft.GraphicsBackendPolicy;
 import com.nvidia.rtxremix.minecraft.RemixRenderer;
 import com.nvidia.rtxremix.minecraft.RtxRemixMod;
 import com.nvidia.rtxremix.minecraft.profiling.ProfileScope;
+import com.nvidia.rtxremix.minecraft.profiling.TextureTickScope;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.PreferredGraphicsApi;
 import net.minecraft.util.thread.BlockableEventLoop;
@@ -45,7 +46,6 @@ public abstract class MinecraftClientMixin {
     private static final ThreadLocal<ProfileScope> rtxremix$preGamePrepScope = new ThreadLocal<>();
     private static final ThreadLocal<ProfileScope> rtxremix$beginRenderTickScope = new ThreadLocal<>();
     private static final ThreadLocal<ProfileScope> rtxremix$scheduledTasksScope = new ThreadLocal<>();
-    private static final ThreadLocal<ProfileScope> rtxremix$textureTickScope = new ThreadLocal<>();
     private static final ThreadLocal<ProfileScope> rtxremix$soundScope = new ThreadLocal<>();
     private static final ThreadLocal<ProfileScope> rtxremix$mouseScope = new ThreadLocal<>();
     private static final ThreadLocal<ProfileScope> rtxremix$updateScope = new ThreadLocal<>();
@@ -155,63 +155,6 @@ public abstract class MinecraftClientMixin {
         rtxremix$closeClientTaskDrain();
     }
 
-    /**
-     * Texture animation ticks in {@code runTick}, ahead of the client ticks. 26.3
-     * runs it as {@code TextureManager.tick}, which this pair brackets; 26.4 has no
-     * such call and runs {@code AtlasManager.tick} in its place, which the next
-     * pair brackets. Each version matches one pair, and the other finds nothing.
-     */
-    @Inject(
-        method = "runTick",
-        at = @At(
-            value = "INVOKE",
-            target = "Lnet/minecraft/client/renderer/texture/TextureManager;tick()V"
-        ),
-        require = 0
-    )
-    private void rtxremix$beforeTextureTick(boolean tick, CallbackInfo ci) {
-        rtxremix$openScope(rtxremix$textureTickScope, "MinecraftClient.render.textureTick");
-    }
-
-    @Inject(
-        method = "runTick",
-        at = @At(
-            value = "INVOKE",
-            target = "Lnet/minecraft/client/renderer/texture/TextureManager;tick()V",
-            shift = At.Shift.AFTER
-        ),
-        require = 0
-    )
-    private void rtxremix$afterTextureTick(boolean tick, CallbackInfo ci) {
-        rtxremix$closeScope(rtxremix$textureTickScope);
-    }
-
-    /** The 26.4 form of the texture animation tick; see {@link #rtxremix$beforeTextureTick}. */
-    @Inject(
-        method = "runTick",
-        at = @At(
-            value = "INVOKE",
-            target = "Lnet/minecraft/client/resources/model/sprite/AtlasManager;tick()V"
-        ),
-        require = 0
-    )
-    private void rtxremix$beforeAtlasTick(boolean tick, CallbackInfo ci) {
-        rtxremix$openScope(rtxremix$textureTickScope, "MinecraftClient.render.textureTick");
-    }
-
-    @Inject(
-        method = "runTick",
-        at = @At(
-            value = "INVOKE",
-            target = "Lnet/minecraft/client/resources/model/sprite/AtlasManager;tick()V",
-            shift = At.Shift.AFTER
-        ),
-        require = 0
-    )
-    private void rtxremix$afterAtlasTick(boolean tick, CallbackInfo ci) {
-        rtxremix$closeScope(rtxremix$textureTickScope);
-    }
-
     @Inject(
         method = "runTick",
         at = @At(
@@ -225,7 +168,7 @@ public abstract class MinecraftClientMixin {
         rtxremix$closeScope(rtxremix$beginRenderTickScope);
         rtxremix$closeScope(rtxremix$scheduledTasksScope);
         rtxremix$closeClientTaskDrain();
-        rtxremix$closeScope(rtxremix$textureTickScope);
+        TextureTickScope.close();
         rtxremix$openScope(rtxremix$soundScope, "MinecraftClient.render.soundListener");
     }
 
@@ -934,7 +877,7 @@ public abstract class MinecraftClientMixin {
         rtxremix$closeScope(rtxremix$beginRenderTickScope);
         rtxremix$closeScope(rtxremix$scheduledTasksScope);
         rtxremix$closeClientTaskDrain();
-        rtxremix$closeScope(rtxremix$textureTickScope);
+        TextureTickScope.close();
         rtxremix$closeScope(rtxremix$soundScope);
         rtxremix$closeScope(rtxremix$mouseScope);
     }
