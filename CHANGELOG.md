@@ -11,7 +11,7 @@ also part of every release file name.
 
 ## Unreleased
 
-NVIDIA's changes to the project through 2026-12-11 are merged and carried
+NVIDIA's changes to the project through 2026-12-17 are merged and carried
 over to 26.3. None of the changes below has been tried in game on 26.3 yet:
 they build, and the mod's tests pass, but how they look and whether the new
 runtime calls work is still to be checked in a launched game.
@@ -59,11 +59,14 @@ runtime calls work is still to be checked in a launched game.
   installs the mod as `mods\rtx-remix-renderer-fabric.jar`, as before. On a
   Windows ARM64 computer the installer now stops before it changes anything
   and says that the release supports x64 only.
-- The mod moves to a newer RTX Remix runtime, `ef3e66a9`, with Remix API
-  0.18.0.
+- The mod moves to a newer RTX Remix runtime, `2555bbc3`, with Remix API
+  0.19.0.
 
 ### Fixed
 
+- Open water seen at a low angle reflects the sky evenly again. The waves'
+  surface directions were handed to RTX Remix in a form it reads
+  differently, so the reflection came out blotchy.
 - While RTX Remix compiles its shaders, on a first launch or after a driver or
   runtime update, the loading screen and the world no longer show the
   previous frame doubled and upside down: Minecraft's own picture stays on
