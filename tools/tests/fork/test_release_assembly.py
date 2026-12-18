@@ -122,13 +122,13 @@ def test_a_version_never_built_for_the_release_is_named_with_the_build_to_run(
 
 @windows
 def test_pieces_of_another_commit_are_refused(built: tuple[Path, dict[str, Any], dict[str, Piece]]):
-    root, _, pieces = built
+    root, state, pieces = built
     earlier = "fedcba9876543210fedcba9876543210fedcba98"
     pieces["26.4"].stamp(commit=earlier)
 
     message = refusal(verify(root))
 
-    assert f"Minecraft 26.4.1 (fabric) was built from commit {earlier} (build 0.1.4-" in message
+    assert f"Minecraft 26.4.1 (fabric) was built from commit {earlier} (build {state['mod']['version']}-" in message
     assert f"and the checkout is on {COMMIT}." in message
     assert "Minecraft 26.3 (fabric)" not in message
 

@@ -20,11 +20,13 @@ import pytest
 
 from . import ci
 from .release_scratch import MATERIALS, Piece, stage_release_assets, write_zip
-from .target import FORK_TARGET, catalog_building
+from .target import FORK_TARGET, catalog_building, fork_registry
 
 pytestmark = pytest.mark.skipif(os.name != "nt", reason="Windows PowerShell runs the validator")
 
 BOTH = (FORK_TARGET, "26.4")
+# The release's files are named for the checkout's mod.version, which every release raises.
+VERSION = fork_registry().mod_version
 
 
 def release(tmp_path: Path, *built: str, **staging: Any) -> tuple[Path, Path, dict[str, Any], list[Piece]]:
@@ -70,10 +72,10 @@ def test_the_release_of_both_built_versions_passes(tmp_path: Path):
     assert sorted(path.name for path in assets.iterdir()) == [
         MATERIALS,
         "RTX-Remix-Showcase-World-v0.11.1.zip",
-        "rtx-remix-renderer-0.1.4-mc26.3-fabric.jar",
+        f"rtx-remix-renderer-{VERSION}-mc26.3-fabric.jar",
         # 26.4's pieces are named for the release it builds against, 26.4.1.
-        "rtx-remix-renderer-0.1.4-mc26.4.1-fabric.jar",
-        "rtx-remix-renderer-mc26.3-mc26.4.1-0.1.4-202612200900-0123456-installer.zip",
+        f"rtx-remix-renderer-{VERSION}-mc26.4.1-fabric.jar",
+        f"rtx-remix-renderer-mc26.3-mc26.4.1-{VERSION}-202612200900-0123456-installer.zip",
     ]
 
 
@@ -100,27 +102,27 @@ def test_a_built_versions_jar_missing_from_the_assets_is_refused(tmp_path: Path,
 
 def test_a_jar_that_is_not_its_modules_package_is_refused(tmp_path: Path):
     validator, assets, _, _ = release(tmp_path, *BOTH)
-    write_zip(assets / "rtx-remix-renderer-0.1.4-mc26.4.1-fabric.jar", {"fabric.mod.json": b"{}"})
+    write_zip(assets / f"rtx-remix-renderer-{VERSION}-mc26.4.1-fabric.jar", {"fabric.mod.json": b"{}"})
 
     code, output = check(validator, tmp_path, assets)
 
     assert code != 0
     assert (
-        "The staged 'rtx-remix-renderer-0.1.4-mc26.4.1-fabric.jar' does not match its packaged module artifact."
+        f"The staged 'rtx-remix-renderer-{VERSION}-mc26.4.1-fabric.jar' does not match its packaged module artifact."
         in output
     )
 
 
 def test_any_other_file_in_the_assets_is_refused(tmp_path: Path):
     validator, assets, _, _ = release(tmp_path, *BOTH)
-    (assets / "rtx-remix-renderer-0.1.4-mc26.4.1-fabric-win64.jar").write_bytes(b"jar")
+    (assets / f"rtx-remix-renderer-{VERSION}-mc26.4.1-fabric-win64.jar").write_bytes(b"jar")
     (assets / "notes.txt").write_text("notes", encoding="utf-8")
 
     code, output = check(validator, tmp_path, assets)
 
     assert code != 0
-    assert "Expected the universal release JARs rtx-remix-renderer-0.1.4-mc26.3-fabric.jar," in output
-    (assets / "rtx-remix-renderer-0.1.4-mc26.4.1-fabric-win64.jar").unlink()
+    assert f"Expected the universal release JARs rtx-remix-renderer-{VERSION}-mc26.3-fabric.jar," in output
+    (assets / f"rtx-remix-renderer-{VERSION}-mc26.4.1-fabric-win64.jar").unlink()
     code, output = check(validator, tmp_path, assets)
     assert code != 0
     assert "The staged release assets also hold notes.txt." in output
@@ -154,7 +156,7 @@ def test_a_bundle_without_a_built_versions_component_is_refused(tmp_path: Path, 
 
 def test_a_bundle_component_that_is_not_its_modules_is_refused(tmp_path: Path):
     validator, assets, _, _ = release(tmp_path, *BOTH)
-    component = "components/fabric/rtx-remix-renderer-0.1.4-mc26.4.1-fabric-thin.jar"
+    component = f"components/fabric/rtx-remix-renderer-{VERSION}-mc26.4.1-fabric-thin.jar"
     rewrite_bundle(bundle(assets), {component: b"another build"})
 
     code, output = check(validator, tmp_path, assets)
@@ -203,7 +205,7 @@ def test_the_release_of_a_single_built_version_carries_it_alone(tmp_path: Path):
     code, output = check(validator, tmp_path, assets)
 
     assert code == 0, output
-    assert bundle(assets).name.startswith("rtx-remix-renderer-mc26.3-0.1.4-")
+    assert bundle(assets).name.startswith(f"rtx-remix-renderer-mc26.3-{VERSION}-")
 
 
 def test_a_catalog_without_built_versions_releases_the_selected_version(tmp_path: Path):
