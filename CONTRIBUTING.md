@@ -820,27 +820,72 @@ the `minecraft-bridge-release` Actions artifact. The release uses the tag
 never rewritten.
 
 A draft has no tag yet. A person writes the release notes from that changelog
-section and pastes them into the draft, installs the draft's bundle on an RTX
-machine to smoke-test it, once for each Minecraft version it offers and once
-moving an install from one version to the other, then publishes it; GitHub
-creates the tag at that moment, so do not push the tag beforehand.
+section and pastes them into the draft, and smoke-tests the draft's bundle on
+an RTX machine, installing it and launching each install:
+
+- once for each Minecraft version it offers;
+- once moving an install from one version to the other;
+- once upgrading an install that the previous release's bundle made and
+  launched;
+- while Distant Horizons 3.4.1 starts only on Minecraft 26.4, once with it in
+  `mods\`, which the installer sets up for 26.4.
+
+A launch passes when `latest.log` shows the release's build in its
+`RTX Remix Renderer v<version> initializing` line and then
+`RTX Remix renderer initialized successfully!`, and `/rtx status` in a world
+reports `Renderer Initialized: true`. The person then publishes the draft;
+GitHub creates the tag at that moment, so do not push the tag beforehand.
 
 The bundle carries `packaging/INSTALL.md`, as its `README.md`, and
 `packaging/INSTALLER_REFERENCE.md`, and both name the release's files and
 Minecraft versions, so build the release after the last change to either.
 
-This fork's releases so far were made by hand instead: make the release
-commit as above, check that `.\tools\rtx.bat check --tests` passes on it,
-build the files on it with `.\tools\rtx.bat release`, install the bundle on an
-RTX machine to smoke-test it as above, push the commit with an annotated tag
-`v<mod-version>`, and attach the files to a release made from that tag. Up to
-0.1.4 they were built with `-Parch=win64`. The installer release is now always
-universal and refuses `-Parch`, and universal means every architecture the
-catalog declares: this fork's `architectures` is `["win64"]`, so on an x64
-computer with the x64 C++ tools `.\tools\rtx.bat release`, without
-`-Parch`, builds the x64 release and needs no ARM64 toolset or runtime. The
-workflow refuses a version whose release or tag exists, so a version takes one
-path or the other.
+This fork's releases so far were made by hand instead, on an x64 computer with
+the x64 C++ tools:
+
+1. Make the release commit as above, on the branch that becomes `main`.
+2. Check that `.\tools\rtx.bat check --tests` passes on it with the
+   commit-message scan, since no pull request scans the messages of commits
+   that reach `main` this way:
+
+   ```powershell
+   $env:PUBLIC_COMMIT_RANGE = "origin/main..HEAD"
+   .\tools\rtx.bat check --tests
+   Remove-Item Env:PUBLIC_COMMIT_RANGE
+   ```
+
+3. Run `.\tools\rtx.bat sdk packman --arch win64`. It leaves
+   `remix-runtime\win64` as it is when that links to the runtime
+   `packman/remix-sdk.packman.xml` pins, and otherwise puts that runtime in
+   place of a local SDK snapshot or an older Packman junction. Gradle leaves
+   either where it is, and with one declared architecture nothing in the
+   release build notices.
+4. Build the files with `.\tools\rtx.bat release` from a clean tree, where
+   `git status` shows no change, so that no build version ends in `-dirty`.
+5. Check them as the workflow does, from the repository root:
+
+   ```powershell
+   powershell -NoProfile -File .github\scripts\validate-project-state.ps1 -ReleaseAssetsDirectory build\release-assets
+   ```
+
+6. Keep that build's `build\native\win64\remixbridge.dll` and
+   `remixbridge.pdb`, the pair the workflow uploads as
+   `minecraft-bridge-release`, somewhere private, since the PDB holds the
+   build's local paths. A debugger needs that very pair to read the bridge's
+   frames in a player's crash dump, and a rebuild does not reproduce it.
+7. Smoke-test the bundle as above.
+8. Push the commit to `main` and let the build workflow pass, since the
+   bundle's `README.md` links to the guides there. Then push an annotated tag
+   `v<mod-version>` and attach the files to a release made from that tag, with
+   notes written from its changelog section.
+
+Up to 0.1.4 they were built with `-Parch=win64`. The installer release is now
+always universal and refuses `-Parch`, and universal means every architecture
+the catalog declares: this fork's `architectures` is `["win64"]`, so on an x64
+computer with the x64 C++ tools `.\tools\rtx.bat release`, without `-Parch`,
+builds the x64 release and needs no ARM64 toolset or runtime. The workflow
+refuses a version whose release or tag exists, so a version takes one path or
+the other.
 
 ## Developer Certificate of Origin
 
