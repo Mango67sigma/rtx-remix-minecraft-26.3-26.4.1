@@ -36,11 +36,14 @@ and there are bugs yet to be found. Two things to know before a long session:
   terrain is path traced beyond your render distance, up to a sixteenth of the
   graphics card's memory, nearest first. Distant Horizons has no build for
   Minecraft 26.4.1 yet: its 3.4.1 starts only on 26.4. To use it with the
-  installer, put its JAR in the install's `mods\` folder and run
-  `install.bat` again. The installer sets up 26.4.1, unless that folder holds
-  such a mod: it then keeps the install on 26.4, sets a new one up for 26.4,
-  or moves one on 26.4.1 back to 26.4, and says so, and a later run moves it
-  on once the mod has a build for 26.4.1. A move back leaves the worlds
+  installer, put its JAR in the install's `mods\` folder, in place of
+  Distant Horizons 3.3.4 if the install is on 26.3, and run `install.bat`
+  again, choosing Minecraft 26.4.1. The installer sets up 26.4.1, unless that
+  folder holds such a mod: it then keeps an install already on 26.4 there,
+  moves one from 26.3 to 26.4 or back from 26.4.1, or sets a new one up for
+  26.4, and says so, and a later run moves it on once the mod has a build for
+  26.4.1. With 3.3.4 still in `mods\`, no Minecraft starts both, so the
+  installer warns and sets up 26.4.1. A move back leaves the worlds
   26.4.1 has saved, which 26.4 cannot safely open: where there are any, the
   installer names them and asks first, and No keeps the install on 26.4.1. In a
   Fabric instance of your own on 26.4, add the mod by hand, as
@@ -57,7 +60,10 @@ and there are bugs yet to be found. Two things to know before a long session:
   the profile's JVM arguments. With Entity Culling installed, 1.11.3 on 26.3
   or 1.12.3 on 26.4 and 26.4.1, what it hides from view
   still casts shadows and shows in reflections, held in the pose it was last seen
-  in; a hidden Copper Beacon keeps only its light and its mount.
+  in; a hidden Copper Beacon keeps only its light and its mount. When the
+  installer moves an install between versions, it leaves Entity Culling in
+  `mods\` and does not warn about it, so replace it with the other version's
+  build yourself.
 - **Scope.** It targets Minecraft 26.3, 26.4, and 26.4.1 only. Blocks, mobs,
   dimensions, and situations the showcase never reaches have had less care,
   and some will look wrong or run slowly.
@@ -308,6 +314,7 @@ has the details.
 | Very choppy at a high render distance | Lower Minecraft's render distance, or pick a lower tier in Options, RTX Remix Settings, RTX Remix Graphics Settings. |
 | The game will not start at all | Launch the **NVIDIA RTX Remix for Minecraft** profile rather than a plain Minecraft one, and confirm the launcher is set to Java 25. |
 | A crash, a black screen, or wrong rendering with other mods installed | Remove the other mods and try again. Mods that change rendering or chunk loading are the likely conflict. If one mod turns out to be the cause, say which in your report. |
+| Fabric Loader will not start Minecraft and says that a mod, such as Entity Culling, needs another Minecraft version | That mod's build in `mods\` is for another Minecraft version, such as the one the install was on before you moved it: the installer leaves the mods you added as they are. Replace it with its build for this version, such as Entity Culling 1.11.3 on 26.3 or 1.12.3 on 26.4 and 26.4.1, or remove it. |
 | Fabric Loader will not start Minecraft 26.4.1 and names Distant Horizons | Distant Horizons 3.4.1 starts only on Minecraft 26.4 and has no build for 26.4.1 yet. With it in the install's `mods\` folder, run `install.bat` again: the installer moves the install back to 26.4, which the mod runs on too, and asks first where 26.4.1 has saved worlds there, which 26.4 cannot safely open. If you keep the install on 26.4.1, remove Distant Horizons from `mods\`. |
 | Minecraft 26.3 warns that a world was saved by a newer version | Minecraft 26.4 or 26.4.1 has opened that world, and 26.3 cannot safely open it again. Do not open it in 26.3; move the install back to 26.4.1 with the installer to play it. |
 

@@ -33,10 +33,15 @@ Three areas have had less attention than the rest:
   detail. Other versions of it are left to themselves, and their terrain shows
   only with path tracing off. Distant Horizons has no build for Minecraft
   26.4.1 yet, so use it on Minecraft 26.4: put it in the install's `mods\`
-  folder and run the installer again, which sets the install up for 26.4,
-  also one already on 26.4.1. Where 26.4.1 has saved worlds in that install,
-  which 26.4 cannot safely open, it names them and asks before it moves the
-  install back, and an unattended run leaves the install on 26.4.1.
+  folder, in place of 3.3.4 on an install for 26.3, and run the installer
+  again, choosing Minecraft 26.4.1. It sets the install up for 26.4, also one
+  already on 26.4.1. Where 26.4.1 has saved worlds in that install, which
+  26.4 cannot safely open, it names them and asks before it moves the install
+  back, and an unattended run leaves the install on 26.4.1.
+  [Entity Culling](https://modrinth.com/mod/entityculling) works too, 1.11.3
+  on Minecraft 26.3 and 1.12.3 on 26.4 and 26.4.1: what it hides still casts
+  shadows and shows in reflections. The installer does not swap one build for
+  the other when it moves an install between versions; replace it yourself.
 - **A full playthrough.** Blocks, mobs, dimensions, and situations the showcase
   never reaches have had less care, and some will look wrong or run slowly.
 - **Other versions.** This port targets Minecraft 26.3, 26.4, and its hotfix

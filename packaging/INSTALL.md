@@ -210,15 +210,21 @@ see below.
   and Fabric API with the other version's, and keeps your settings, your
   resource packs, and your worlds where they are. Other mods you added stay in
   `mods\` too, and one made for the first version alone can keep the game from
-  starting until you replace or remove it.
+  starting until you replace or remove it. The installer warns about such a
+  mod where it names exact Minecraft releases, as Distant Horizons does, but
+  not where it declares a range of them, as Entity Culling does. RTX Remix
+  works with Entity Culling's build for each version, 1.11.3 on Minecraft
+  26.3 and 1.12.3 on 26.4 and 26.4.1, so when you move an install between
+  26.3 and 26.4.1, replace the one in `mods\` with the other before you play.
 - **With Distant Horizons 3.4.1,** which starts only on Minecraft 26.4 and has
   no build for 26.4.1 yet, Fabric Loader refuses to start 26.4.1. To use it
   with the installer, put its JAR in the `mods\` folder of the install, in
-  the Prism instance or in the Microsoft launcher's game folder, and run
-  `install.bat` again. Before it changes anything, the installer reads every
-  mod directly in that folder. Where one starts only on releases that leave
-  26.4.1 out, it sets the install up for 26.4 instead, which the mod for 26.4
-  and its Fabric API run on too, and says so: `Keeping this install on
+  the Prism instance or in the Microsoft launcher's game folder, in place of
+  Distant Horizons 3.3.4 on an install for 26.3, and run `install.bat` again,
+  choosing Minecraft 26.4.1. Before it changes anything, the installer reads
+  every mod directly in that folder. Where one starts only on releases that
+  leave 26.4.1 out, it sets the install up for 26.4 instead, which the mod for
+  26.4 and its Fabric API run on too, and says so: `Keeping this install on
   Minecraft 26.4: Distant Horizons 3.4.1 in <folder> starts only on
   Minecraft 26.4.` An
   install already on 26.4.1 moves back to 26.4 the way a move back to 26.3
@@ -230,10 +236,11 @@ see below.
   will not start 26.4.1 with that mod, and installs the rest as asked; an
   unattended run does the same without asking. The worlds stay as they are
   either way. Run the installer again once those mods have a build for
-  26.4.1, and it moves the install on. A mod made for one Minecraft version
-  alone, such as one for 26.3 left in an install you move to 26.4.1, is named
-  in the same kind of warning. A Fabric instance of your own that you keep on
-  26.4 can still take the mod by hand, as
+  26.4.1, and it moves the install on. Distant Horizons 3.3.4, made for 26.3
+  alone, is named in the same kind of warning when it is left in an install
+  you move to 26.4.1; with it still beside 3.4.1, no Minecraft starts both,
+  and the installer warns and sets up 26.4.1. A Fabric instance of your own
+  that you keep on 26.4 can still take the mod by hand, as
   <https://github.com/Mango67sigma/rtx-remix-minecraft-26.3/blob/main/docs/PLAYING.md#installing-without-the-installer>
   describes; the mod's standalone JAR for 26.4 runs on 26.4.
 
