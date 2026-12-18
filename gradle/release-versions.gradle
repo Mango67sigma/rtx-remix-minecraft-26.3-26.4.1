@@ -127,6 +127,14 @@ ext.checkReleaseComponents = { File runtimeDirectory ->
     def output = new ByteArrayOutputStream()
     def result = releaseServices.execOperations.exec {
         commandLine(['powershell'] + arguments)
+        // Windows PowerShell builds its own module path only when it inherits
+        // none. Typed at a PowerShell 7 prompt, or run by a workflow step in
+        // pwsh, Gradle passes on PowerShell 7's, whose engine modules shadow
+        // Windows PowerShell's own and leave Get-FileHash undefined, as
+        // tools\rtx.bat and packaging\install.bat say too. Gradle hands the
+        // process this environment alone, and a Gradle started from Python
+        // names the variable PSMODULEPATH, so any spelling of it is dropped.
+        environment = environment.findAll { name, value -> !name.equalsIgnoreCase('PSModulePath') }
         standardOutput = output
         errorOutput = output
         ignoreExitValue = true

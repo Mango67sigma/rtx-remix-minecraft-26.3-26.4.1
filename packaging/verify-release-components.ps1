@@ -61,9 +61,19 @@ function Get-BuildCommand {
     return ".\gradlew.bat releaseComponents `"-PmcVersion=$VersionId`""
 }
 
+# The SHA-256 of a file. Not Get-FileHash: Windows PowerShell has it as a script function of its own
+# Microsoft.PowerShell.Utility, and started from PowerShell 7, with that one's modules on the inherited module path, it
+# finds it nowhere.
 function Get-Sha256 {
     param([string]$Path)
-    return (Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash.ToLowerInvariant()
+    $sha = [Security.Cryptography.SHA256]::Create()
+    $stream = [IO.File]::OpenRead($Path)
+    try {
+        return [BitConverter]::ToString($sha.ComputeHash($stream)).Replace('-', '').ToLowerInvariant()
+    } finally {
+        $stream.Dispose()
+        $sha.Dispose()
+    }
 }
 
 function Test-PayloadEntry {

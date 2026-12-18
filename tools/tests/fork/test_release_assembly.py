@@ -46,13 +46,19 @@ def checkout(root: Path, *built: str) -> dict[str, Any]:
 
 
 def verify(
-    root: Path, *, selected: str = FORK_TARGET, commit: str = COMMIT, tree: str = TREE, runtime: Path | None = None
+    root: Path,
+    *,
+    selected: str = FORK_TARGET,
+    commit: str = COMMIT,
+    tree: str = TREE,
+    runtime: Path | None = None,
+    env: dict[str, str] | None = None,
 ) -> subprocess.CompletedProcess[str]:
     command = [*POWERSHELL, "-File", str(VERIFIER), "-ProjectRoot", str(root), "-MinecraftVersion", selected]
     command += ["-Commit", commit, "-TreeState", tree]
     if runtime is not None:
         command += ["-RuntimeDirectory", str(runtime)]
-    return subprocess.run(command, capture_output=True, encoding="utf-8", errors="replace", check=False)
+    return subprocess.run(command, capture_output=True, encoding="utf-8", errors="replace", check=False, env=env)
 
 
 def refusal(result: subprocess.CompletedProcess[str]) -> str:
@@ -252,6 +258,50 @@ def test_a_catalog_without_built_versions_releases_the_selected_version_alone(tm
     assert "Release pieces of Minecraft 26.4 are built from commit" in result.stdout
 
 
+def powershell_7_module_path(root: Path) -> dict[str, str]:
+    """The environment of a program started from a PowerShell 7 prompt, as far as Windows PowerShell 5.1 is concerned:
+    PowerShell 7's own Microsoft.PowerShell.Utility first on PSModulePath. PowerShell 7 ships it as a manifest of the
+    Core edition whose binary is in its own folder; Windows PowerShell loads that manifest with its own binary, so the
+    compiled commands it lists resolve, while Get-FileHash, a script function of Windows PowerShell's own module, is
+    found nowhere."""
+    module = root / "Microsoft.PowerShell.Utility"
+    module.mkdir(parents=True)
+    (module / "Microsoft.PowerShell.Utility.psd1").write_text(
+        "@{ GUID='1DA87E53-152B-403E-98DC-74D7B4D63D59'; ModuleVersion='7.0.0.0'; CompatiblePSEditions=@('Core'); "
+        "PowerShellVersion='3.0'; NestedModules=@('Microsoft.PowerShell.Commands.Utility.dll'); FunctionsToExport=@(); "
+        "CmdletsToExport=@('Add-Type','ConvertFrom-Json','ConvertTo-Json','Write-Host','Select-Object','Sort-Object',"
+        "'Get-FileHash') }",
+        encoding="ascii",
+    )
+    system = Path(os.environ.get("SYSTEMROOT", r"C:\Windows")) / "System32" / "WindowsPowerShell" / "v1.0" / "Modules"
+    return {key: value for key, value in os.environ.items() if key.upper() != "PSMODULEPATH"} | {
+        "PSMODULEPATH": f"{root};{system}"
+    }
+
+
+@windows
+def test_the_check_runs_with_powershell_7s_modules_first_on_the_module_path(
+    built: tuple[Path, dict[str, Any], dict[str, Piece]], tmp_path: Path
+):
+    root, _, _ = built
+    env = powershell_7_module_path(tmp_path / "powershell-7-modules")
+    # What Gradle started from PowerShell 7 hands a Windows PowerShell it runs: Get-FileHash is gone.
+    probe = subprocess.run(
+        [*POWERSHELL, "-Command", "Get-FileHash -LiteralPath $env:SYSTEMROOT\\win.ini"],
+        capture_output=True,
+        encoding="utf-8",
+        errors="replace",
+        check=False,
+        env=env,
+    )
+    assert "Get-FileHash" in probe.stderr and "is not recognized" in " ".join(probe.stderr.split())
+
+    result = verify(root, runtime=write_runtime(tmp_path / "runtime"), env=env)
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "The runtime of the installer bundle is the payload of every self-contained JAR (2)." in result.stdout
+
+
 # --- The Gradle side ------------------------------------------------------------------------------------------------
 
 
@@ -286,6 +336,9 @@ def test_the_release_tasks_take_every_other_versions_pieces_once_they_are_checke
     assert "outputs.upToDateWhen { false }" in script
     assert "['diff', '--binary', '--no-ext-diff', '--no-color', 'HEAD']" in script
     assert "packaging/verify-release-components.ps1" in script
+    # Windows PowerShell runs the check with a module path of its own, whatever shell started Gradle.
+    assert "environment = environment.findAll { name, value -> !name.equalsIgnoreCase('PSModulePath') }" in script
+    assert re.search(r"(?m)^(?!\s*#).*Get-FileHash", VERIFIER.read_text(encoding="utf-8")) is None
 
 
 def test_the_record_names_what_the_check_reads():
