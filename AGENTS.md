@@ -123,7 +123,10 @@ fixtures, the results, and the runtime are shared
 The neutral root applies no loader plugin. `project-state.json` is the
 schema-versioned authority for the repository's Minecraft targets, Java
 targets, support tiers, loader catalogs, dependency pins, module paths, and
-the mod version (`mod.version`, 0.1.4 on this fork's release line).
+the mod version (`mod.version`, 0.1.4 on this fork's release line). A release
+commit raises it and changes everything else that
+[Releases](CONTRIBUTING.md#releases) lists, the two fork tests that pin it and
+the label of the last section of the shipped payload history among them.
 `-PmcVersion=<version>` selects one version at Gradle configuration time and
 `-Ploader=<loader>` narrows that build to one loader; both are read from the
 command line only. Omitting `-PmcVersion` selects `defaultMinecraftVersion`,
@@ -222,6 +225,21 @@ game drops a pack whose range leaves its own format out from `options.txt`,
 and each version upgrades the world when a player first opens it. See
 [Getting Started](docs/GETTING_STARTED.md) and root
 [`build.gradle`](build.gradle) for the shared staging inventory.
+
+`releaseComponents` fails when the commit or the tracked files changed while
+its pieces were built, and the verifier also requires each record's
+`buildVersion` to end in a prefix of the recorded commit, with `-dirty`
+exactly when the tree had changes. `checkReleaseComponents` starts Windows
+PowerShell without `PSModulePath`: a PowerShell 7 prompt or workflow step
+would hand on PowerShell 7's, whose modules leave `Get-FileHash` undefined in
+Windows PowerShell, and the verifier hashes with .NET and otherwise calls
+compiled cmdlets, which that module path does not hide
+(`tools/tests/fork/test_release_assembly.py`). The release workflow,
+`.github/workflows/release.yml`, NVIDIA's with `Fork:` notes, runs the same
+invocations and then checks the staged files with
+`validate-project-state.ps1 -ReleaseAssetsDirectory`. `tools\rtx.bat release`
+does not run that check; the hand-made steps in
+[Releases](CONTRIBUTING.md#releases) do.
 
 The installer keeps one Prism instance or launcher profile and moves it
 between the built versions in place, in the game folder the install is in.
@@ -328,6 +346,14 @@ component names, the Prism component and launcher profiles, the installer's
 labels, and the `config.minecraftVersion` a benchmark records. NVIDIA's
 `versionRange` for 26.4 reads `[26.4,26.4.1]`, in agreement with
 `acceptedVersions`; the fork's JAR metadata does not use it.
+
+The 26.4 line is compiled, tested, and launched against 26.4.1 alone, and
+nothing checks its JAR against 26.4's own client, so code that 26.4 compiles
+may name only classes, members, and mixin targets that 26.4 has as 26.4.1 has
+them. The developer tools launch the line on 26.4.1, where Fabric Loader
+refuses Distant Horizons 3.4.1, so the capture of Distant Horizons on 26.4
+shows in game only in an instance on Minecraft 26.4 set up outside the tools,
+such as one the release installer kept there.
 
 Converging the port onto the shared `renderer-core/` is the next project; until
 then, these rules hold:
@@ -1483,4 +1509,7 @@ graphics preset; machine-local choices belong in ignored
 benchmark contracts.
 
 Keep implementation plans and task checklists outside the repository. Source
-and maintained guides are the durable record, not planning scaffolding.
+and maintained guides are the durable record, not planning scaffolding. A
+change that a player, a map author, or a contributor would notice adds a line
+under `## Unreleased` in [CHANGELOG.md](CHANGELOG.md); internal refactoring
+does not.
