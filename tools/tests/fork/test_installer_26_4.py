@@ -347,10 +347,18 @@ LINE_JAR = ["26.4", "26.4.1"]
         ({"fabric-loader-26.4": managed(EARLIER_RELEASE)}, LINE_JAR, EARLIER_RELEASE),
         ({"fabric-loader-26.4": managed(EARLIER_RELEASE), "fabric-loader-26.4.1": managed(RELEASE)}, LINE_JAR, RELEASE),
         ({"fabric-loader-26.4.1": {"name": PROFILE_NAME, "type": "custom"}}, LINE_JAR, RELEASE),
-        ({"fabric-loader-26.4.1": managed(RELEASE, name="My RTX")}, LINE_JAR, EARLIER_RELEASE),
+        ({"fabric-loader-26.4.1": managed(RELEASE, name="My RTX")}, LINE_JAR, RELEASE),
+        ({"5e1f": managed(EARLIER_RELEASE, name="My Fabric"), "9c2d": managed(RELEASE, name="")}, LINE_JAR, RELEASE),
+        (
+            {"fabric-loader-26.4": managed(EARLIER_RELEASE), "5e1f": managed(RELEASE, name="My Fabric")},
+            LINE_JAR,
+            EARLIER_RELEASE,
+        ),
+        ({"5e1f": managed("26.3", name="My Fabric")}, LINE_JAR, EARLIER_RELEASE),
         ({"fabric-loader-26.4.1": managed(RELEASE, gameDir="%APPDATA%\\RTX")}, LINE_JAR, EARLIER_RELEASE),
         ({"fabric-loader-26.4.1": managed(RELEASE)}, "26.3", "26.3"),
         ({"fabric-loader-26.4.1": managed(RELEASE)}, None, ""),
+        ({"5e1f": managed(RELEASE, name="My Fabric")}, None, ""),
         ({}, LINE_JAR, EARLIER_RELEASE),
     ],
     ids=[
@@ -359,9 +367,13 @@ LINE_JAR = ["26.4", "26.4.1"]
         "the-newer-of-two",
         "key-alone",
         "renamed-by-the-player",
+        "the-newer-of-the-players",
+        "the-installers-before-the-players",
+        "the-players-for-another-minecraft",
         "other-game-folder",
         "jar-for-another-line",
         "no-mod",
+        "the-players-without-the-mod",
         "no-profile",
     ],
 )
@@ -369,8 +381,11 @@ def test_a_microsoft_launcher_install_is_on_the_release_its_profile_starts(
     bundle: Bundle, computer: Computer, profiles: dict[str, Any], jar: str | list[str] | None, installed: str
 ):
     # The line's JAR runs on 26.4 and 26.4.1 alike, so the installer's profile in that game folder says which of them
-    # the install starts. A profile the player renamed, or one that runs from another folder, is not the installer's
-    # for this folder, and one for a release the JAR does not run on does not start it: the JAR says, its first release.
+    # the install starts. Without one, as when the player renamed or deleted it, a profile of any name that runs from
+    # that folder and starts the line's Fabric Loader for a release the JAR runs on says it, the newest of them: Fabric
+    # Loader loads the mod whichever profile starts it. A profile that runs from another folder, or that starts another
+    # Minecraft, does not start the mod there, and without the mod only the installer's profile says anything: then the
+    # JAR says, its first release.
     computer.add_microsoft_launcher(profiles)
     if jar is not None:
         write_mod_jar(computer.game("Microsoft") / "mods" / INSTALLED_JAR, EARLIER_BUILD, jar)

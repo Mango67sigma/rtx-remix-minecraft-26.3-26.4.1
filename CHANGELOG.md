@@ -56,7 +56,10 @@ one by one in a launched game: they build, and the mod's tests pass.
   a vanilla 26.4.1 that shares the Microsoft launcher's game folder, and
   leaves them as they are. It never moves an install that is on 26.4.1 already
   back to 26.4: it warns that Fabric Loader will not start 26.4.1 with that
-  mod, as it warns about a mod made for another Minecraft version alone.
+  mod, as it warns about a mod made for another Minecraft version alone. In
+  the Microsoft launcher, an install is on the Minecraft its profile starts,
+  also one you renamed; with no such profile left, the installer sets it up
+  as a new one.
 - With Entity Culling, use its build for your Minecraft version: 1.11.3 on
   26.3, 1.12.3 on 26.4 and 26.4.1.
 - The Lighting settings page has a Held Lights group with an **Underwater

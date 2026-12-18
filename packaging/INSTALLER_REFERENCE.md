@@ -194,8 +194,16 @@ below it are that version's.
   that folder names it in its version, `fabric-loader-<loader>-<release>`, or
   else in its key, `fabric-loader-<release>`, and with two such profiles the
   newer release counts. Without such a profile for a release the mod JAR in
-  `mods\` runs on, it is the one that JAR says it is for, the first release it
-  depends on. Either counts for the version whose
+  `mods\` runs on, as when you renamed or deleted it, any profile that runs
+  from that folder and starts `fabric-loader-<loader>-<release>` for such a
+  release names it, the newest of them, since Fabric Loader loads the mod
+  from `mods\` whichever profile starts it. Without either, it is the one
+  that JAR says it is for, the first release it depends on; the JAR for 26.4
+  runs on 26.4 and 26.4.1 alike, so the installer then does not know which
+  of them the install starts, and treats the install as a new one where that
+  matters: for the other mods and for the worlds a newer Minecraft saved, as
+  below, and for a run without the mod, which installs the pack and the
+  world for 26.4.1. Each counts for the version whose
   line it is on, so an instance on Minecraft 26.4 starts the cursor on the
   item `Minecraft 26.4.1`. A Prism instance that has no mod in it any more,
   as after Uninstall, still counts, and its item says
@@ -296,7 +304,8 @@ pin, so Fabric API's `~26.4-` does not.
   3.4.1 in <folder> starts only on Minecraft 26.4. RTX Remix Renderer runs on
   Minecraft 26.4 and 26.4.1; run the installer again to move up once that mod
   has a build for Minecraft 26.4.1.` (`Installing for Minecraft 26.4, not
-  26.4.1` for a new install or one that moves from another version). The
+  26.4.1` for a new install, one that moves from another version, or one
+  whose release only its mod JAR says, which runs on both). The
   Prism instance's Minecraft, the Fabric installer's version and its
   `fabric-loader-26.4` profile, the profiles a move replaces, the JVM
   defaults, and the messages follow that release. The mod's component and

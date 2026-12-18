@@ -1893,16 +1893,22 @@ function Format-ModJarBuild {
 
 function Get-MsProfileRelease {
     <#
-      Fork: the Minecraft release that the installer's Fabric profile in the
-      Microsoft launcher starts in the game folder $McDir, or $null when no
-      such profile says. The installer's profile carries a name the installer
+      Fork: the Minecraft release that the Microsoft launcher starts in the
+      game folder $McDir, as its profiles say, or $null when none says. The
+      installer's Fabric profile says first: it carries a name the installer
       gives, runs from $McDir, and names its release in its lastVersionId,
       fabric-loader-<loader>-<release>, or else in its key,
       fabric-loader-<release>. $Accepted are the releases the mod JAR in that
       folder runs on, when it says: a profile that starts another Minecraft
-      does not start the mod. Of several such profiles the newest release
-      counts, so that a later run never takes a newer game's worlds for the
-      install's own.
+      does not start the mod. Where none of the installer's profiles says,
+      as when the player renamed or deleted it, a profile of any name that
+      runs from $McDir and launches fabric-loader-<loader>-<release> for one
+      of those releases starts the mod too, since Fabric Loader loads mods\
+      whichever profile starts it. Without $Accepted, as for a folder that
+      Uninstall took the mod out of, only the installer's profile counts. Of
+      several such profiles the newest release counts, so that a later run
+      never takes a newer game's worlds for the install's own, and a move
+      back to an older release is known as one.
     #>
     param([string]$McDir, [string[]]$Accepted)
     $lp = Get-MsLauncherProfilesPath
@@ -1916,33 +1922,44 @@ function Get-MsProfileRelease {
     }
     if (-not $json.PSObject.Properties['profiles'] -or $json.profiles -isnot [pscustomobject]) { return $null }
     $names = @($script:LOADER_PROVIDERS.fabric.MicrosoftProfileName, 'NVIDIA RTX Remix', 'RTX Remix')
-    $newest = $null
+    $filtered = @($Accepted).Count -gt 0
+    $installers = $null
+    $others = $null
     foreach ($property in $json.profiles.PSObject.Properties) {
         $entry = $property.Value
-        if ($entry -isnot [pscustomobject] -or -not $entry.PSObject.Properties['name'] -or [string]$entry.name -notin $names) { continue }
+        if ($entry -isnot [pscustomobject]) { continue }
         if ((Get-MsProfileEntryGameDir -Entry $entry).TrimEnd('\') -ne $folder) { continue }
         $launches = if ($entry.PSObject.Properties['lastVersionId']) { [string]$entry.lastVersionId } else { '' }
-        $release = if ($launches -cmatch '^fabric-loader-[^-]+-(.+)$') { $Matches[1] }
-            elseif ($property.Name -cmatch '^fabric-loader-(.+)$') { $Matches[1] }
-            else { $null }
-        if (-not $release -or (@($Accepted).Count -gt 0 -and $Accepted -cnotcontains $release)) { continue }
-        if (-not $newest -or (Test-MinecraftVersionNewer -Version $release -Than $newest)) { $newest = $release }
+        $launched = if ($launches -cmatch '^fabric-loader-[^-]+-(.+)$') { $Matches[1] } else { $null }
+        if ($entry.PSObject.Properties['name'] -and [string]$entry.name -in $names) {
+            $release = if ($launched) { $launched }
+                elseif ($property.Name -cmatch '^fabric-loader-(.+)$') { $Matches[1] }
+                else { $null }
+            if (-not $release -or ($filtered -and $Accepted -cnotcontains $release)) { continue }
+            if (-not $installers -or (Test-MinecraftVersionNewer -Version $release -Than $installers)) { $installers = $release }
+        } elseif ($filtered -and $launched -and $Accepted -ccontains $launched) {
+            if (-not $others -or (Test-MinecraftVersionNewer -Version $launched -Than $others)) { $others = $launched }
+        }
     }
-    return $newest
+    if ($installers) { return $installers }
+    return $others
 }
 
-function Get-GameFolderMinecraftVersion {
+function Get-GameFolderInstall {
     <#
-      Fork: the Minecraft version of the RTX Remix install in the game folder
-      $McDir, or $null when the folder holds none or nothing says. A Prism
-      instance names the Minecraft it starts in the mmc-pack.json beside its
-      game folder, with or without the mod in it. In the Microsoft launcher,
-      the installer's profile that starts the mod in mods\ names it
+      Fork: the Minecraft release of the RTX Remix install in the game
+      folder $McDir: Release, or $null when the folder holds none or nothing
+      says, and Known, whether what says it also says that the install starts
+      that release. A Prism instance names the Minecraft it starts in the
+      mmc-pack.json beside its game folder, with or without the mod in it. In
+      the Microsoft launcher, a profile that starts the mod in mods\ names it
       (Get-MsProfileRelease): a JAR runs on every release of its line, and
       the profile says which one the install starts. Otherwise the mod JAR in
       mods\ says which game it is for (Get-ModJarBuild), the first release it
-      depends on. None of these needs a selected version, so the version
-      question can propose the installed one.
+      depends on, and the install starts that one only where the JAR runs on
+      no other: for the JAR of the line 26.4, which runs on 26.4 and 26.4.1,
+      Known is $false. None of these needs a selected version, so the
+      version question can propose the installed one.
     #>
     param([string]$McDir, [ValidateSet('Prism', 'Microsoft')] [string]$Launcher)
     if ($Launcher -eq 'Prism') {
@@ -1952,7 +1969,7 @@ function Get-GameFolderMinecraftVersion {
                 $json = [IO.File]::ReadAllText($pack, [Text.UTF8Encoding]::new($false)) | ConvertFrom-Json -ErrorAction Stop
                 $version = @($json.components | Where-Object { $_.uid -eq 'net.minecraft' } |
                     ForEach-Object { [string]$_.version })[0]
-                if ($version) { return $version }
+                if ($version) { return [pscustomobject]@{ Release = $version; Known = $true } }
             } catch {
                 Write-Trace "Could not read the Minecraft version from ${pack}: $($_.Exception.Message)"
             }
@@ -1960,14 +1977,22 @@ function Get-GameFolderMinecraftVersion {
     }
     $jars = @(Get-ChildItem -LiteralPath (Join-Path $McDir 'mods') -File -Filter 'rtx-remix-renderer-*.jar' -ErrorAction SilentlyContinue)
     $builds = @($jars | ForEach-Object { Get-ModJarBuild -Path $_.FullName } | Where-Object { $_ -and $_.Minecraft })
+    $accepted = @($builds | ForEach-Object { $_.Releases } | Select-Object -Unique)
     if ($Launcher -eq 'Microsoft' -and $jars.Count -gt 0) {
-        $accepted = @($builds | ForEach-Object { $_.Releases } | Select-Object -Unique)
         $release = Get-MsProfileRelease -McDir $McDir -Accepted $accepted
-        if ($release) { return $release }
+        if ($release) { return [pscustomobject]@{ Release = $release; Known = $true } }
     }
     $versions = @($builds | ForEach-Object Minecraft | Select-Object -Unique)
-    if ($versions.Count -eq 1) { return $versions[0] }
-    return $null
+    if ($versions.Count -eq 1) { return [pscustomobject]@{ Release = $versions[0]; Known = $accepted.Count -le 1 } }
+    return [pscustomobject]@{ Release = $null; Known = $false }
+}
+
+function Get-GameFolderMinecraftVersion {
+    # Fork: the Minecraft release of the RTX Remix install in the game folder
+    # $McDir, or $null when the folder holds none or nothing says
+    # (Get-GameFolderInstall).
+    param([string]$McDir, [ValidateSet('Prism', 'Microsoft')] [string]$Launcher)
+    return (Get-GameFolderInstall -McDir $McDir -Launcher $Launcher).Release
 }
 
 function Get-InstalledMinecraftVersions {
@@ -5652,10 +5677,13 @@ function Select-ReleaseForOtherMods {
       Loader from starting that one, as Distant Horizons 3.4.1, made for
       26.4 alone, does with 26.4.1. Then a release among the accepted ones
       that every pinning mod names, and that is not older than the Minecraft
-      the install already has (Get-GameFolderMinecraftVersion; a new install
-      has none), is installed instead (Set-MinecraftRelease), and one line
-      says so. An install is never moved back to an older release this way,
-      which would skip the warning about the worlds the newer one saved
+      the install already starts (Get-GameFolderInstall), is installed
+      instead (Set-MinecraftRelease), and one line says so. A new install
+      has no release yet, and neither has one whose release only its mod JAR
+      says, which runs on every release of the line and so does not say
+      which one the install starts: both are set up as new, and said so. An
+      install is never moved back to an older release this way, which would
+      skip the warning about the worlds the newer one saved
       (Confirm-MinecraftVersionMove), and never to a release outside the
       accepted ones. A Microsoft launcher game folder without the mod, as
       Uninstall leaves it, counts as on the release the installer's profile
@@ -5673,9 +5701,10 @@ function Select-ReleaseForOtherMods {
     if ($minecraft.PSObject.Properties['acceptedVersions'] -and @($minecraft.acceptedVersions).Count -gt 0) {
         $accepted = @($minecraft.acceptedVersions | ForEach-Object { [string]$_ })
     }
-    $installed = Get-GameFolderMinecraftVersion -McDir $McDir -Launcher $Launcher
+    $reading = Get-GameFolderInstall -McDir $McDir -Launcher $Launcher
+    $installed = if ($reading.Known) { $reading.Release } else { $null }
     $profileOnly = $false
-    if (-not $installed -and $Launcher -eq 'Microsoft') {
+    if (-not $reading.Release -and $Launcher -eq 'Microsoft') {
         $installed = Get-MsProfileRelease -McDir $McDir
         $profileOnly = [bool]$installed
     }
@@ -5722,7 +5751,7 @@ function Confirm-MinecraftVersionMove {
       means for the game folder $McDir, before anything in it changes.
 
       An install already there may be for another Minecraft version
-      (Get-GameFolderMinecraftVersion); this run then moves it. A move to a
+      (Get-GameFolderInstall); this run then moves it. A move to a
       newer Minecraft says that the game upgrades each world when it first
       opens it and that the older game cannot safely open it afterwards. A
       move back to an older Minecraft warns that the worlds a newer one has
@@ -5730,7 +5759,9 @@ function Confirm-MinecraftVersionMove {
       unattended run was told the version and goes on. A move back with no
       such world has nothing to lose and does not ask. A new install into a
       folder that already holds such worlds, as the Microsoft launcher's own
-      can, only names them. The installer changes no world either way.
+      can, only names them, and so does an install of the selected version's
+      line whose release only its mod JAR says, which runs on every release
+      of the line. The installer changes no world either way.
       An install on an earlier release of the selected version's line, such
       as Minecraft 26.4 where the version 26.4 installs 26.4.1, is the same
       install and goes on to the release without a word: nothing is lost,
@@ -5746,7 +5777,12 @@ function Confirm-MinecraftVersionMove {
     param([string]$McDir, [ValidateSet('Prism', 'Microsoft')] [string]$Launcher, [switch]$Unattended)
     Select-ReleaseForOtherMods -McDir $McDir -Launcher $Launcher
     $selected = $script:MC_VERSION
-    $installed = Get-GameFolderMinecraftVersion -McDir $McDir -Launcher $Launcher
+    $reading = Get-GameFolderInstall -McDir $McDir -Launcher $Launcher
+    $installed = $reading.Release
+    # Where only the mod JAR of the selected line says, which runs on every
+    # release of it, the installer does not know which one the install
+    # starts, and says what a new install says.
+    if (-not $reading.Known -and (Get-MinecraftLine -Version $installed) -ceq $script:MC_LINE) { $installed = $null }
     if (-not $installed) {
         Write-WorldsFromNewerMinecraft -McDir $McDir
         return
@@ -5908,18 +5944,22 @@ function Invoke-InstallOrUpgrade {
         # download carries it.
         # The install's version is the catalog version whose release line its
         # Minecraft is on.
-        $installedVersion = Get-GameFolderMinecraftVersion -McDir $mcDir -Launcher $launcher
+        $reading = Get-GameFolderInstall -McDir $mcDir -Launcher $launcher
+        $installedVersion = $reading.Release
         $installedLine = Get-MinecraftLine -Version $installedVersion
-        if ($installedLine -and $installedLine -cne $script:MC_LINE -and
+        $otherLine = $installedLine -and $installedLine -cne $script:MC_LINE -and
             $script:AVAILABLE_MINECRAFT_VERSIONS -ccontains $installedLine -and
-            $script:PROJECT_CATALOG[$installedLine].Loaders.Contains($selectedLoader.ToLowerInvariant())) {
-            Write-Info "This game folder holds an install for Minecraft $installedVersion, which only RTX Remix Renderer's steps move, so the pack and the world are installed for Minecraft $installedVersion."
-            Set-MinecraftVersion -VersionId $installedLine
-        }
+            $script:PROJECT_CATALOG[$installedLine].Loaders.Contains($selectedLoader.ToLowerInvariant())
+        if ($otherLine) { Set-MinecraftVersion -VersionId $installedLine }
         # An install kept on another release of the line, for the player's
-        # other mods, stays on it too.
-        if ($installedLine -ceq $script:MC_LINE -and $installedVersion -cne $script:MC_VERSION) {
+        # other mods, stays on it too, where something says that the install
+        # starts that release: the mod JAR alone runs on every release of the
+        # line, and then the line's own counts.
+        if ($reading.Known -and $installedLine -ceq $script:MC_LINE -and $installedVersion -cne $script:MC_VERSION) {
             Set-MinecraftRelease -Release $installedVersion
+        }
+        if ($otherLine) {
+            Write-Info "This game folder holds an install for Minecraft $($script:MC_VERSION), which only RTX Remix Renderer's steps move, so the pack and the world are installed for Minecraft $($script:MC_VERSION)."
         }
     }
 

@@ -17,8 +17,9 @@ earlier than the one the line installs, and cannot safely open the worlds 26.4.1
 catalog's data version for the line, 5141, tells apart from 26.4's own: the run names them, and what lets the install
 move up to 26.4.1, which opens them.
 
-The Microsoft launcher's install is on the release its installer-named profile starts, which test_installer_26_4.py
-covers; here it decides that an install on 26.4.1 is never kept on 26.4."""
+The Microsoft launcher's install is on the release that a profile starting it in its game folder names, the
+installer's before any other, which test_installer_26_4.py covers; here it decides that an install on 26.4.1 is
+never kept on 26.4, and that one whose release only its JAR says, which runs on both, is set up as a new one."""
 
 import json
 import os
@@ -451,6 +452,79 @@ def test_a_microsoft_launcher_install_on_26_4_1_is_not_kept_on_26_4(bundle: Bund
     assert "This install is on Minecraft 26.4.1, and the installer does not move it back to 26.4" in output
     assert "Keeping this install" not in output
     assert list(computer.microsoft_profiles()) == [f"fabric-loader-{RELEASE}"]
+
+
+RENAMED = {"name": "My RTX", "type": "custom", "lastVersionId": f"fabric-loader-{LOADER}-{RELEASE}"}
+
+
+def play_the_line_on_26_4_1_without_the_installers_profile(computer: Computer, profiles: dict[str, Any]) -> Path:
+    """An install of the line in the Microsoft launcher's own game folder that 26.4.1 has started and saved a world in,
+    with the launcher profiles `profiles` in place of the installer's: one the player renamed, or none. Returns the
+    game folder."""
+    computer.add_microsoft_launcher(profiles)
+    game = computer.game("Microsoft")
+    (game / "versions" / f"fabric-loader-{LOADER}-{RELEASE}").mkdir(parents=True)
+    write_mod_jar(game / "mods" / INSTALLED_JAR, EARLIER_BUILD, ["26.4", "26.4.1"])
+    (game / "mods" / FABRIC_API).write_bytes(b"fabric api for the line")
+    write_world(game / "saves", "Played On 26.4.1", 5141)
+    return game
+
+
+def test_an_install_a_renamed_profile_starts_on_26_4_1_is_not_kept_on_26_4(bundle: Bundle, computer: Computer):
+    # The player renamed the installer's profile, which still starts 26.4.1, and added Distant Horizons.
+    game = play_the_line_on_26_4_1_without_the_installers_profile(computer, {f"fabric-loader-{RELEASE}": RENAMED})
+    calls = computer.add_fabric_installer()
+    add_distant_horizons(game)
+
+    output = upgrade(bundle, computer, launcher="Microsoft")
+
+    # The renamed profile says the install is on 26.4.1, not the JAR, which runs on 26.4 as well.
+    assert "Keeping this install" not in output and "Installing for Minecraft" not in output
+    assert "This install is on Minecraft 26.4.1, and the installer does not move it back to 26.4" in output
+    assert not calls.exists()
+    assert list(computer.microsoft_profiles()) == [f"fabric-loader-{RELEASE}"]
+    assert computer.microsoft_profiles()[f"fabric-loader-{RELEASE}"]["name"] == "My RTX"
+
+
+def test_an_install_whose_profile_the_player_deleted_is_set_up_for_26_4_as_a_new_one(
+    bundle: Bundle, computer: Computer
+):
+    game = play_the_line_on_26_4_1_without_the_installers_profile(computer, {})
+    calls = computer.add_fabric_installer()
+    add_distant_horizons(game)
+
+    output = upgrade(bundle, computer, launcher="Microsoft")
+
+    # Only the JAR, which runs on 26.4 and 26.4.1, says anything, so the installer does not know which of them the
+    # install starts: it says what a new install says, worlds included.
+    mods = game / "mods"
+    assert keep_line(mods, f"Installing for Minecraft {KEPT}, not {RELEASE}") in output
+    assert "Keeping this install" not in output
+    assert newer_worlds_line(game / "saves", "Played On 26.4.1") in output
+    assert opens_them_line(mods) in output
+    [call] = calls.read_text(encoding="utf-8-sig").splitlines()
+    assert call.endswith(f" client -mcversion {KEPT} -loader {LOADER}")
+    assert list(computer.microsoft_profiles()) == [f"fabric-loader-{KEPT}"]
+
+
+@pytest.mark.parametrize("profiles", [{f"fabric-loader-{RELEASE}": RENAMED}, {}], ids=["renamed-profile", "no-profile"])
+def test_without_the_mod_a_renamed_profile_or_none_has_the_pack_and_the_world_installed_for_26_4_1(
+    bundle: Bundle, computer: Computer, profiles: dict[str, Any]
+):
+    # The renamed profile starts 26.4.1; without it nothing says which release the line's JAR is started on.
+    game = play_the_line_on_26_4_1_without_the_installers_profile(computer, profiles)
+    write_world(game / "saves", WORLD, 5141)
+
+    output = upgrade(bundle, computer, minecraft="26.3", launcher="Microsoft", mod="Skip", world="Install")
+
+    assert (
+        "This game folder holds an install for Minecraft 26.4.1, which only RTX Remix Renderer's steps move, so the "
+        "pack and the world are installed for Minecraft 26.4.1."
+    ) in output
+    # 26.4.1 saved the Showcase World there, which it opens.
+    saves = game / "saves"
+    assert f"Kept the {WORLD} world already in {saves}. For a fresh copy, rename or delete that folder" in output
+    assert "newer Minecraft" not in output
 
 
 def install_again_after_uninstall(bundle: Bundle, computer: Computer, release: str) -> tuple[str, dict[str, Any]]:
