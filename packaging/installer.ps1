@@ -4814,8 +4814,10 @@ function Get-ArtPackDroppedFor {
     $listed = @()
     $line = [regex]::Match($text, '(?m)^resourcePacks:[^\r\n]*')
     if ($line.Success) {
+        # A foreach statement, as in Set-ArtPackOption: Windows PowerShell's
+        # ConvertFrom-Json passes a list down a pipeline as one object.
         try {
-            $listed = @(ConvertFrom-Json $line.Value.Substring('resourcePacks:'.Length) -ErrorAction Stop | ForEach-Object { [string]$_ })
+            foreach ($pack in (ConvertFrom-Json $line.Value.Substring('resourcePacks:'.Length) -ErrorAction Stop)) { $listed += [string]$pack }
         } catch {
             return $null
         }

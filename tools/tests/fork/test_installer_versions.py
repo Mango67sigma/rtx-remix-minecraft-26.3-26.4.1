@@ -1024,6 +1024,26 @@ def test_a_pack_turned_off_in_a_minecraft_that_accepts_it_stays_off(
     assert (computer.game() / "options.txt").read_bytes() == options
 
 
+def test_a_pack_the_player_kept_on_in_a_newer_minecraft_is_replaced_and_stays_on(
+    tmp_path: Path, bundle: Bundle, computer: Computer
+):
+    # The pack an earlier release installed, made for 26.3 alone, which the player kept on in 26.4.1 when it said the
+    # pack was made for another version: 26.4.1 lists it beside vanilla, and as incompatible.
+    earlier = write_bundle(tmp_path / "earlier", "26.3", pack_formats=(97, 97))
+    install(earlier, computer, "26.3", art_pack="Install")
+    listed = resource_packs("vanilla", f"file/{PACK}")
+    incompatible = f'incompatibleResourcePacks:["file/{PACK}"]'
+    options = f"version:5141\r\nfov:0.5\r\n{listed}\r\n{incompatible}\r\n".encode()
+    (computer.game() / "options.txt").write_bytes(options)
+
+    output = install(bundle, computer, "26.4", mode="Upgrade", art_pack="Install")
+
+    # The game never turned it off, so the run says nothing about turning it on again.
+    assert f"Installed {PACK}" in output
+    assert "had turned off" not in output and "stays off" not in output
+    assert (computer.game() / "options.txt").read_bytes() == options
+
+
 # --- Uninstall and Export, for an install of either version -----------------------------------------------------------
 
 
