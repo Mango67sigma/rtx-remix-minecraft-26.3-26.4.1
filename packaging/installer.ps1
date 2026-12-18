@@ -2068,8 +2068,10 @@ function Test-MsProfileOfOtherVersion {
       takes over: named as the installer names it, and under the loader's
       key or version id of another built version, or, for Fabric, under
       fabric-loader-<release> or launching fabric-loader-<loader>-<release>
-      for another release of the selected version's line, such as
-      fabric-loader-26.4 where the line installs 26.4.1.
+      for a release of a built version's line other than the one this run
+      installs: fabric-loader-26.4 where the line 26.4 installs 26.4.1, and
+      where an install its other mods kept on 26.4
+      (Select-ReleaseForOtherMods) moves to 26.3.
     #>
     param([string]$Key, $Entry, [Parameter(Mandatory)] $Provider)
     if ($Entry -isnot [pscustomobject]) { return $false }
@@ -2085,8 +2087,9 @@ function Test-MsProfileOfOtherVersion {
         if ($Key -cmatch '^fabric-loader-(.+)$') { $Matches[1] }
         if ($launches -cmatch '^fabric-loader-[^-]+-(.+)$') { $Matches[1] }
     )
+    $lines = @($script:MC_LINE) + @(Get-OtherBuiltVersions)
     return @($releases | Where-Object {
-        $_ -cne $script:MC_VERSION -and (Get-MinecraftLine -Version $_) -ceq $script:MC_LINE
+        $_ -cne $script:MC_VERSION -and $lines -ccontains (Get-MinecraftLine -Version $_)
     }).Count -gt 0
 }
 
@@ -4252,12 +4255,14 @@ function Move-MsProfilesOfOtherVersions {
       install. The Fabric installer names a profile for the Minecraft release
       it starts, so a profile it made for another release of the selected
       version's line, fabric-loader-26.4 where the version 26.4 installs
-      26.4.1, gives way the same way. $InstallFolder is the game folder the
-      install is in, as the run found it before anything changed (MsMoveGameDir):
-      where the player gave the older profile a folder of its own, the install
-      is there, and a new profile, which has none, takes that folder as it
-      takes the other settings, so the install moves where it is and one
-      profile is left.
+      26.4.1, gives way the same way, and so does one for any release of
+      another built version's line, such as the fabric-loader-26.4 of an
+      install its other mods kept on 26.4 that moves to 26.3. $InstallFolder
+      is the game folder the install is in, as the run found it before
+      anything changed (MsMoveGameDir): where the player gave the older
+      profile a folder of its own, the install is there, and a new profile,
+      which has none, takes that folder as it takes the other settings, so
+      the install moves where it is and one profile is left.
     #>
     # Not $GameDir: variable names are case-insensitive, and $gameDir below
     # is the folder the selected version's profile runs from.

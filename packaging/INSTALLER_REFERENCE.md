@@ -403,8 +403,10 @@ had would now start the other Minecraft over the target's mod, so the new
 profile takes over from it: it gets the settings it lacks from the old one,
 such as JVM arguments you set there, and the old one is removed. One
 `NVIDIA RTX Remix for Minecraft` profile is left, for the chosen version. Only
-the installer's own profile goes: one for the other version's Fabric Loader,
-or another release of the chosen version's line,
+the installer's own profile goes: one for the other version's Fabric Loader
+on any release of its line, such as the `fabric-loader-26.4` of an install
+its other mods kept on 26.4 that moves to 26.3, or one for another release of
+the chosen version's line,
 that still carries the installer's name and runs from the same game folder. A
 profile you renamed is yours and stays.
 

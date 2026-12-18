@@ -40,6 +40,7 @@ from .installer_bundle import (
     read_pack,
     resource_packs,
     run,
+    run_script,
     tree,
     write_bundle,
     write_mod_jar,
@@ -357,6 +358,82 @@ def test_a_microsoft_launcher_install_on_26_4_1_is_not_kept_on_26_4(bundle: Bund
     assert "This install is on Minecraft 26.4.1, and the installer does not move it back to 26.4" in output
     assert "Keeping this install" not in output
     assert list(computer.microsoft_profiles()) == [f"fabric-loader-{RELEASE}"]
+
+
+def keep_in_the_microsoft_launcher(computer: Computer, folder: Path | None = None) -> dict[str, Any]:
+    """An install of the line in the Microsoft launcher that Distant Horizons kept on 26.4, as a run of the installer
+    leaves it once the player has taken Distant Horizons out: the installer's profile for 26.4, with the memory the
+    player gave it, its version entry, and the line's mod, its Fabric API and a world 26.4 saved in the launcher's own
+    game folder or in `folder`, which the player gave the profile. Returns the profile."""
+    profile = {
+        "name": PROFILE_NAME,
+        "type": "custom",
+        "lastVersionId": f"fabric-loader-{LOADER}-{KEPT}",
+        "javaArgs": "-Xmx6G -XX:+UseG1GC",
+    } | ({"gameDir": str(folder)} if folder else {})
+    computer.add_microsoft_launcher({f"fabric-loader-{KEPT}": profile})
+    (computer.game("Microsoft") / "versions" / f"fabric-loader-{LOADER}-{KEPT}").mkdir(parents=True)
+    game = folder or computer.game("Microsoft")
+    write_mod_jar(game / "mods" / INSTALLED_JAR, EARLIER_BUILD, ["26.4", "26.4.1"])
+    (game / "mods" / FABRIC_API).write_bytes(b"fabric api for the line")
+    write_world(game / "saves", "My World", DATA_VERSION_26_4)
+    return profile
+
+
+@pytest.mark.parametrize("own_folder", [False, True], ids=["launchers-folder", "folder-of-its-own"])
+def test_an_install_kept_on_26_4_moves_to_26_3_with_its_profile(
+    bundle: Bundle, computer: Computer, tmp_path: Path, own_folder: bool
+):
+    folder = tmp_path / "RTX" if own_folder else None
+    profile = keep_in_the_microsoft_launcher(computer, folder)
+    calls = computer.add_fabric_installer()
+    game = folder or computer.game("Microsoft")
+
+    output = upgrade(bundle, computer, minecraft="26.3", launcher="Microsoft")
+
+    # The move back is said for the install where its profile runs it, and the Fabric installer sets 26.3 up.
+    assert "Moving this install from Minecraft 26.4 back to Minecraft 26.3." in output
+    assert f"Saved by a newer Minecraft, in {game / 'saves'}: 'My World'." in output
+    [call] = calls.read_text(encoding="utf-8-sig").splitlines()
+    assert call.endswith(f" client -mcversion 26.3 -loader {LOADER}")
+    # The profile for 26.4 is the installer's, and gives way: one profile is left, with what the player gave it.
+    where = f" and runs from its game folder, {folder}" if folder else ""
+    assert (
+        f"Moved the Microsoft launcher profile to Minecraft 26.3: 'fabric-loader-26.3' takes over from "
+        f"fabric-loader-{KEPT}{where}."
+    ) in output
+    assert computer.microsoft_profiles() == {
+        "fabric-loader-26.3": profile | {"lastVersionId": f"fabric-loader-{LOADER}-26.3"}
+    }
+    # The mod for 26.3 and its Fabric API take the line's place in that folder.
+    assert names(game / "mods") == sorted([bundle.fabric_api("26.3"), INSTALLED_JAR])
+    assert read_mod_jar(game / "mods" / INSTALLED_JAR)["depends"]["minecraft"] == bundle.dependency("26.3")
+    if folder:
+        launchers = computer.game("Microsoft")
+        assert names(launchers) == ["launcher_profiles.json", "launcher_profiles.json.bak", "versions"]
+
+
+def test_uninstall_named_for_26_3_finds_an_install_kept_on_26_4_in_a_folder_of_its_own(
+    bundle: Bundle, computer: Computer, tmp_path: Path
+):
+    folder = tmp_path / "RTX"
+    keep_in_the_microsoft_launcher(computer, folder)
+
+    result = run_script(
+        bundle,
+        computer,
+        mode="Uninstall",
+        unattended=True,
+        acknowledge_data_loss=True,
+        launcher="Microsoft",
+        minecraft_version="26.3",
+        mod_loader="Fabric",
+    )
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert f"({folder})" in result.stdout
+    assert "Uninstall complete." in result.stdout
+    assert names(folder / "mods") == []
 
 
 # --- Which mods pin Minecraft -----------------------------------------------------------------------------------------
