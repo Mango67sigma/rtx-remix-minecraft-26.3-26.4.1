@@ -23,7 +23,8 @@ The Microsoft launcher's install is on the release that a profile starting it in
 installer's before any other, which test_installer_26_4.py covers; one whose release only its JAR says, which runs on
 both, is set up as a new one. Where a profile the player renamed runs the install from a game folder of its own, a move
 back to 26.4 installs into that folder, and the profile the Fabric installer registers for 26.4 runs from it beside the
-renamed one."""
+renamed one, which the run names, before any other profile in that folder, and says will not start there beside
+Distant Horizons 3.4.1."""
 
 import json
 import os
@@ -641,15 +642,26 @@ def test_an_install_a_renamed_profile_starts_on_26_4_1_is_not_kept_on_26_4(bundl
     assert computer.microsoft_profiles()[f"fabric-loader-{RELEASE}"]["name"] == "My RTX"
 
 
+@pytest.mark.parametrize("vanilla_first", [False, True], ids=["renamed-profile-alone", "vanilla-profile-listed-first"])
 def test_an_install_a_renamed_profile_runs_from_a_folder_of_its_own_moves_back_to_26_4_in_that_folder(
-    bundle: Bundle, computer: Computer, tmp_path: Path
+    bundle: Bundle, computer: Computer, tmp_path: Path, vanilla_first: bool
 ):
     # The player renamed the installer's profile for 26.4.1, gave it a game folder of its own and put Distant Horizons
-    # in that folder's mods/. The launcher's own folder holds no install, and a world a vanilla 26.4.1 saved.
+    # in that folder's mods/. The launcher's own folder holds no install, and a world a vanilla 26.4.1 saved. A vanilla
+    # profile of the player's may run from that folder too, listed before the renamed one.
     folder = tmp_path / "RTX"
     renamed = RENAMED | {"gameDir": str(folder), "javaArgs": "-Xmx6G"}
     vanilla = {"name": "", "type": "latest-release", "lastVersionId": "latest-release"}
-    computer.add_microsoft_launcher({f"fabric-loader-{RELEASE}": renamed, "vanilla": vanilla})
+    before: dict[str, Any] = {f"fabric-loader-{RELEASE}": renamed, "vanilla": vanilla}
+    if vanilla_first:
+        in_folder = {
+            "name": "Vanilla in RTX",
+            "type": "custom",
+            "lastVersionId": "latest-release",
+            "gameDir": str(folder),
+        }
+        before = {"vanilla-in-rtx": in_folder} | before
+    computer.add_microsoft_launcher(before)
     calls = computer.add_fabric_installer()
     launchers = computer.game("Microsoft")
     (launchers / "versions" / f"fabric-loader-{LOADER}-{RELEASE}").mkdir(parents=True)
@@ -670,14 +682,16 @@ def test_an_install_a_renamed_profile_runs_from_a_folder_of_its_own_moves_back_t
     [call] = calls.read_text(encoding="utf-8-sig").splitlines()
     assert call.endswith(f" client -mcversion {KEPT} -loader {LOADER}")
     # The profile the Fabric installer registered for 26.4 takes that folder, and the renamed one, which is the
-    # player's, stays beside it as it is.
+    # player's, stays beside it as it is, on 26.4.1, which Distant Horizons 3.4.1 keeps from starting. The run names
+    # the renamed profile, the one that starts the mod there, not another one that runs from that folder.
     assert (
         f"Moved the Microsoft launcher profile to Minecraft {KEPT}: 'fabric-loader-{KEPT}' runs from {folder}, the "
-        "game folder of 'My RTX', which is your own profile and stays as it is."
+        f"game folder of 'My RTX', which is your own profile and stays as it is, on Minecraft {RELEASE}, so it will "
+        "not start while Distant Horizons 3.4.1 is in that folder."
     ) in output
     profiles = computer.microsoft_profiles()
-    assert sorted(profiles) == sorted([f"fabric-loader-{RELEASE}", "vanilla", f"fabric-loader-{KEPT}"])
-    assert (profiles[f"fabric-loader-{RELEASE}"], profiles["vanilla"]) == (renamed, vanilla)
+    assert sorted(profiles) == sorted([*before, f"fabric-loader-{KEPT}"])
+    assert {key: profiles[key] for key in before} == before
     added = profiles[f"fabric-loader-{KEPT}"]
     assert (added["name"], added["lastVersionId"]) == (PROFILE_NAME, f"fabric-loader-{LOADER}-{KEPT}")
     assert added["gameDir"] == str(folder)

@@ -4342,7 +4342,13 @@ function Move-MsProfilesOfOtherVersions {
       the same, and the mod goes into the folder whose mods and worlds the
       run checked; the other profile stays beside it as it is. Only a profile
       just registered does: one the selected release already had may run an
-      install of its own where it is, and keeps that folder.
+      install of its own where it is, and keeps that folder. The profile
+      left beside it is the one there that starts Fabric Loader for a
+      release the line's JAR runs on, as Get-MsProfileRelease reads one,
+      before any other that runs from that folder, such as a vanilla one;
+      where a mod in that folder leaves out the release it starts, as
+      Distant Horizons 3.4.1 leaves out 26.4.1, the run says that it will
+      not start.
     #>
     # Not $GameDir: variable names are case-insensitive, and $gameDir below
     # is the folder the selected version's profile runs from.
@@ -4379,8 +4385,20 @@ function Move-MsProfilesOfOtherVersions {
             Test-MsProfileOfOtherVersion -Key $_.Name -Entry $_.Value -Provider $selectedProvider
         } | Select-Object -First 1)
         if ($source.Count -eq 0 -and $NewProfile -and $key -ceq $selectedProvider.MicrosoftProfileKey -and $there.Count -gt 0) {
-            $source = @($there[0])
-            $beside = $there[0]
+            # The profile that runs the install there starts Fabric Loader for
+            # a release the line's JAR runs on; another profile in that
+            # folder, such as a vanilla one, may be listed before it.
+            $minecraft = $script:PROJECT_CATALOG[$script:MC_LINE].State.minecraft
+            $accepted = @([string]$minecraft.version)
+            if ($minecraft.PSObject.Properties['acceptedVersions'] -and @($minecraft.acceptedVersions).Count -gt 0) {
+                $accepted = @($minecraft.acceptedVersions | ForEach-Object { [string]$_ })
+            }
+            $starting = @($there | Where-Object {
+                $_.Value.PSObject.Properties['lastVersionId'] -and
+                    [string]$_.Value.lastVersionId -cmatch '^fabric-loader-[^-]+-(.+)$' -and $accepted -ccontains $Matches[1]
+            })
+            $beside = if ($starting.Count -gt 0) { $starting[0] } else { $there[0] }
+            $source = @($beside)
         }
         if ($source.Count -eq 1) {
             $current.Value | Add-Member -NotePropertyName gameDir -NotePropertyValue $source[0].Value.gameDir -Force
@@ -4409,7 +4427,19 @@ function Move-MsProfilesOfOtherVersions {
         $name = if ($beside.Value.PSObject.Properties['name'] -and -not [string]::IsNullOrWhiteSpace([string]$beside.Value.name)) {
             [string]$beside.Value.name
         } else { $beside.Name }
-        $what += "runs from $adopted, the game folder of '$name', which is your own profile and stays as it is"
+        $stays = 'stays as it is'
+        # A mod in that folder that leaves out the release the profile starts,
+        # as Distant Horizons 3.4.1 leaves out 26.4.1, keeps it from starting.
+        $launches = if ($beside.Value.PSObject.Properties['lastVersionId']) { [string]$beside.Value.lastVersionId } else { '' }
+        if ($launches -cmatch '^fabric-loader-[^-]+-(.+)$') {
+            $launched = $Matches[1]
+            $blocking = @(Get-MinecraftPinningMods -McDir $installDir | Where-Object { -not (Test-ModNamesRelease -Mod $_ -Release $launched) })
+            if ($blocking.Count -gt 0) {
+                $verb = if ($blocking.Count -eq 1) { 'is' } else { 'are' }
+                $stays += ", on Minecraft $launched, so it will not start while $(Join-Series -Items @($blocking | ForEach-Object { $_.Name })) $verb in that folder"
+            }
+        }
+        $what += "runs from $adopted, the game folder of '$name', which is your own profile and $stays"
     } elseif ($adopted) {
         $what += "runs from its game folder, $adopted"
     }

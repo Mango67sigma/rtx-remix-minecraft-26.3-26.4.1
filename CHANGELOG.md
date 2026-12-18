@@ -74,7 +74,8 @@ one by one in a launched game: they build, and the mod's tests pass.
   new one. Where a profile you renamed runs the install from a game folder
   you gave it, a move back to 26.4 checks and installs into that folder, and
   the installer's profile for 26.4 runs from it beside yours, which stays as
-  it is.
+  it is, on 26.4.1: the installer says that yours will not start while
+  Distant Horizons 3.4.1 is in that folder.
 - With Entity Culling, use its build for your Minecraft version: 1.11.3 on
   26.3, 1.12.3 on 26.4 and 26.4.1. When the installer moves an install
   between versions, it leaves Entity Culling in `mods\` and does not name it,
