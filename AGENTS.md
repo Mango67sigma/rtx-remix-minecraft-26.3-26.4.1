@@ -187,8 +187,9 @@ Gradle configures one version per invocation, so `.\tools\rtx.bat release`
 (`--dry-run` prints the invocations) runs
 `.\gradlew.bat releaseComponents "-PmcVersion=26.4"`, which builds, tests, and
 packages 26.4's JAR and thin component and records in
-`versions/26.4/fabric/build/release-components.json` the commit, the state of
-the tracked files, and the SHA-256 of each piece, and then
+`versions/26.4/fabric/build/release-components.json` the commit and the state
+of the tracked files, read before the build starts, and the SHA-256 of each
+piece, and then
 `.\gradlew.bat stageReleaseAssets` for the default version
 (`gradle/release-versions.gradle`). `verifyReleaseComponents`
 (`packaging/verify-release-components.ps1`) stops the assembly, naming the

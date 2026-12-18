@@ -444,14 +444,18 @@ It runs `.\gradlew.bat releaseComponents "-PmcVersion=26.4"` and then
 `releaseComponents` builds and tests the selected version, packages its
 self-contained JAR and thin installer component, and records beside them, in
 `versions/<version>/fabric/build/release-components.json`, the commit and
-tracked-file state they were built from and the SHA-256 of each.
+tracked-file state they were built from and the SHA-256 of each. It reads the
+commit and tree before any task runs, and fails if the checkout has moved on
+by the time it records them, as after a pull or an edit during the build.
 `stageReleaseAssets`, `releaseArchive`, and `stageReleaseArchive` run it for
 their own version and then `verifyReleaseComponents`
 (`packaging/verify-release-components.ps1`), which fails, naming each piece
 and the `releaseComponents` invocation that rebuilds it, unless every built
 version's record is there, comes from the checkout's current commit and
-tracked-file state, and matches the files beside it. A piece rebuilt later by
-a plain `package` no longer matches its record and is refused too. Once the
+tracked-file state, records a build version of that commit (its short hash,
+with `-dirty` exactly when the tree has changes), and matches the files beside
+it. A piece rebuilt later by a plain `package` no longer matches its record and
+is refused too. Once the
 bundle's runtime is staged, the same script compares it with the runtime
 payload (`native/` and `packaging/licenses/`) of every version's
 self-contained JAR, because the bundle carries the runtime once for every

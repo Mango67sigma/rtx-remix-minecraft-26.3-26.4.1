@@ -13,8 +13,9 @@
     build/release-components.json, the commit and tracked-file state they were built from and the SHA-256 of each.
 
     This script fails, naming every piece that is wrong, unless each version's record is there, names the expected
-    files, was made from -Commit and -TreeState, and still matches the files beside it. With -RuntimeDirectory it also
-    compares that runtime, the one an installer bundle carries, with the runtime payload (native/ and
+    files, was made from -Commit and -TreeState, records a build version of that commit and tree (its short commit
+    hash, and -dirty exactly when the tree has changes), and still matches the files beside it. With -RuntimeDirectory
+    it also compares that runtime, the one an installer bundle carries, with the runtime payload (native/ and
     packaging/licenses/) of every version's self-contained JAR, and fails unless they are all the same.
 
 .PARAMETER ProjectRoot
@@ -173,6 +174,11 @@ foreach ($versionId in $releaseVersionIds) {
             $versionProblems += "$piece has not been built for a release: $($loader.module)/build/$RECORD_FILE is missing."
         } else {
             $record = Get-Content -LiteralPath $recordPath -Raw -Encoding utf8 | ConvertFrom-Json
+            # The build version ends in the short commit hash, and -dirty for a tree with changes; the mod version
+            # before it may hold dashes of its own.
+            $build = [regex]::Match([string]$record.buildVersion, '-(?<hash>[0-9a-f]{7,})(?<dirty>-dirty)?$')
+            $buildOfSource = $build.Success -and $Commit.StartsWith($build.Groups['hash'].Value, [StringComparison]::Ordinal) -and
+                $build.Groups['dirty'].Success -eq ($TreeState -cne 'clean')
             if ($record.minecraftVersion -cne $minecraft -or $record.loader -cne $loaderId -or $record.modVersion -cne $modVersion) {
                 $versionProblems += "${piece}: $($loader.module)/build/$RECORD_FILE records Minecraft $($record.minecraftVersion) " +
                     "($($record.loader)) of mod version $($record.modVersion), not Minecraft $minecraft ($loaderId) of $modVersion."
@@ -182,6 +188,9 @@ foreach ($versionId in $releaseVersionIds) {
             } elseif ($record.tree -cne $TreeState) {
                 $versionProblems += "$piece was built from other changes to the tracked files than the checkout holds now " +
                     "(build $($record.buildVersion))."
+            } elseif (-not $buildOfSource) {
+                $versionProblems += "$piece records build $($record.buildVersion), which is not a build of commit $Commit " +
+                    "with $(if ($TreeState -ceq 'clean') { 'a clean tree' } else { 'changes to the tracked files' })."
             } else {
                 foreach ($key in $files.Keys) {
                     $file = $files[$key]

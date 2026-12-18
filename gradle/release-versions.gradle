@@ -11,7 +11,8 @@
 // pieces are built by an invocation of that version: releaseComponents
 // builds and verifies them and records beside them, in the loader module's
 // build/release-components.json, the commit and the tracked-file state they
-// were built from and the SHA-256 of each piece. The invocation that assembles
+// were built from, read before the build starts, and the SHA-256 of each
+// piece. The invocation that assembles
 // the release, through the release tasks of the root build.gradle, runs
 // releaseComponents for its own version and takes every other version's
 // pieces from that version's build directory once verifyReleaseComponents has
@@ -108,6 +109,13 @@ def releaseSourceState = {
      tree: diff.length == 0 ? 'clean' : MessageDigest.getInstance('SHA-256').digest(diff).encodeHex().toString()]
 }
 
+// The source state the selected version's release pieces are built from,
+// read once the task graph is ready and before any task runs. Read when
+// releaseComponents records the pieces, after they were compiled, tested and
+// packaged, it would name a commit or tree the checkout moved to meanwhile,
+// such as by a pull or an edit, for pieces built from the earlier one.
+def releaseSourceAtStart = null
+
 // Runs packaging/verify-release-components.ps1 and fails with what it found.
 // With a runtime directory it also compares that runtime with the payload of
 // every version's self-contained JAR.
@@ -159,7 +167,18 @@ def releaseComponentsTask = tasks.register('releaseComponents') {
     dependsOn selectedReleaseComponents.collect { "${it.projectPath}:verifyInstallerThinJar" }
     outputs.upToDateWhen { false }
     doLast {
-        def source = releaseSourceState()
+        def source = releaseSourceAtStart
+        def now = releaseSourceState()
+        if (source == null || now != source) {
+            def describe = { state ->
+                state == null ? 'an unknown state' :
+                        "commit ${state.commit} (${state.tree == 'clean' ? 'clean tree' : 'tree with changes'})"
+            }
+            throw new GradleException(
+                    "The checkout changed while Minecraft ${selectedVersionId}'s release pieces were built: it was " +
+                    "on ${describe(source)} and is on ${describe(now)} now. Build them again with " +
+                    ".\\gradlew.bat releaseComponents \"-PmcVersion=${selectedVersionId}\".")
+        }
         selectedReleaseComponents.each { component ->
             def stamp = [
                     minecraftVersion: component.minecraftVersion,
@@ -188,9 +207,13 @@ tasks.register('verifyReleaseComponents') {
 }
 
 gradle.taskGraph.whenReady { graph ->
-    if (sharedArchProperty && graph.allTasks.any { it.project == rootProject && it.name == 'releaseComponents' }) {
+    def recording = graph.allTasks.any { it.project == rootProject && it.name == 'releaseComponents' }
+    if (sharedArchProperty && recording) {
         throw new GradleException(
                 "A release carries the universal JARs and cannot be built with -Parch=${sharedArchProperty}. " +
                 'Omit -Parch for releaseComponents.')
+    }
+    if (recording) {
+        releaseSourceAtStart = releaseSourceState()
     }
 }

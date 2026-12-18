@@ -498,7 +498,8 @@ prints what it would run. A release carries every Minecraft version in
 `builtVersions`, 26.3 and 26.4, and Gradle configures one version per
 invocation, so the command runs
 `.\gradlew.bat releaseComponents "-PmcVersion=26.4"`, which builds, tests and
-packages 26.4's pieces and records the commit and tree they come from, and then
+packages 26.4's pieces and records the commit and tree they come from, read
+before the build starts, and then
 `.\gradlew.bat stageReleaseAssets "-PmcVersion=26.3"`. Run alone,
 `releaseArchive` or `stageReleaseAssets` fails, naming the invocation to run,
 unless every other built version's pieces are there and were built from the

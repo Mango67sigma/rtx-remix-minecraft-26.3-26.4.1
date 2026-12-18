@@ -180,6 +180,49 @@ def test_a_missing_piece_is_named(built: tuple[Path, dict[str, Any], dict[str, P
     assert f"Minecraft 26.4.1 (fabric): the {what} {jar.name} is missing." in message
 
 
+def restamp_build(piece: Piece, build: str) -> None:
+    """Make the record of `piece` name another build version."""
+    record = json.loads(piece.record.read_text(encoding="utf-8"))
+    record["buildVersion"] = build
+    piece.record.write_text(json.dumps(record), encoding="utf-8")
+
+
+@windows
+def test_a_record_whose_build_names_another_commit_is_refused(built: tuple[Path, dict[str, Any], dict[str, Piece]]):
+    root, state, pieces = built
+    # The build version carries the commit and tree it was taken from; the record has to agree with it.
+    restamp_build(pieces["26.4"], f"{state['mod']['version']}-202612200900-fedcba9")
+
+    message = refusal(verify(root))
+
+    assert (
+        f"Minecraft 26.4.1 (fabric) records build {state['mod']['version']}-202612200900-fedcba9, which is not a build "
+        f"of commit {COMMIT} with a clean tree."
+    ) in message
+    assert "Minecraft 26.3 (fabric)" not in message
+
+
+@windows
+@pytest.mark.parametrize(("suffix", "passes"), [("", False), ("-dirty", True)], ids=["without-dirty", "dirty"])
+def test_a_build_from_a_tree_with_changes_is_marked_dirty(
+    built: tuple[Path, dict[str, Any], dict[str, Piece]], suffix: str, passes: bool
+):
+    root, state, pieces = built
+    changed = "c" * 64
+    # A mod version may carry dashes of its own; the hash and -dirty are read from the end.
+    for piece in pieces.values():
+        piece.stamp(tree=changed)
+        restamp_build(piece, f"{state['mod']['version']}-beta.1-202612200900-0123456{suffix}")
+
+    result = verify(root, tree=changed)
+
+    if passes:
+        assert result.returncode == 0, result.stdout + result.stderr
+    else:
+        assert "which is not a build of commit" in refusal(result)
+        assert "with changes to the tracked files." in refusal(result)
+
+
 @windows
 def test_a_record_of_another_mod_version_is_refused(built: tuple[Path, dict[str, Any], dict[str, Piece]]):
     root, _, pieces = built
@@ -328,8 +371,18 @@ def test_the_release_tasks_take_every_other_versions_pieces_once_they_are_checke
     assert "from(component.packagedJar)" in assets.group(1)
     # The bundle's name states the versions it carries, from the catalog.
     assert 'archiveBaseName.set("rtx-remix-renderer-${releaseMinecraftVersions.collect' in archive.group(1)
-    # Each version's pieces are recorded by an invocation of that version, after its tests and package checks.
+    # Each version's pieces are recorded by an invocation of that version, after its tests and package checks, for
+    # the commit and tree it read before any task ran, and the record is refused if the checkout moved meanwhile.
     assert "tasks.register('releaseComponents')" in script
+    assert "releaseSourceAtStart = releaseSourceState()" in script
+    when_ready = script[script.index("gradle.taskGraph.whenReady") :]
+    assert "releaseSourceAtStart = releaseSourceState()" in when_ready
+    assert "def source = releaseSourceAtStart" in script
+    assert "if (source == null || now != source) {" in script
+    assert "The checkout changed while Minecraft ${selectedVersionId}'s release pieces were built" in script
+    # The check itself reads the checkout afresh.
+    check = re.search(r"(?ms)^ext\.checkReleaseComponents = \{(.+?)^\}", script)
+    assert check is not None and "def source = releaseSourceState()" in check.group(1)
     assert '"${it.projectPath}:package"' in script
     assert '"${it.projectPath}:verifyInstallerThinJar"' in script
     assert "tasks.register('verifyReleaseComponents')" in script
