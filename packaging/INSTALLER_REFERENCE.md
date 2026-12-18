@@ -406,8 +406,22 @@ such as JVM arguments you set there, and the old one is removed. One
 the installer's own profile goes: one for the other version's Fabric Loader,
 or another release of the chosen version's line,
 that still carries the installer's name and runs from the same game folder. A
-profile you renamed, or gave a game folder of its own, is yours and stays. In
-the shared `mods` folder, the Fabric API the catalog pins for the other built
+profile you renamed is yours and stays.
+
+A game folder you gave the installer's profile moves with the install. Where
+the chosen version has no profile yet, the installer looks for the install in
+the folder of the installer's profile of the other version, and moves that
+install there: the move's warnings, the Fabric API, the mod, the pack, and the
+world go into that folder, and the new profile, which the Fabric installer
+registers without a game folder, takes that one, so one profile is left,
+running from it, and `%APPDATA%\.minecraft` gets only the version entry. Where
+the installer's profiles of other versions run installs from more than one
+folder, it cannot tell which install to move: it warns, names the folders,
+and uses `%APPDATA%\.minecraft`. Uninstall, and a run without the mod, find
+the install the same way, and so does the version question. A profile of
+another version in a folder that holds no install stays.
+
+In the shared `mods` folder, the Fabric API the catalog pins for the other built
 version, `fabric-api-0.165.0+26.3.jar` or `fabric-api-0.169.5+26.4.1.jar`, is
 removed once the target's is in place; any other `fabric-api-*.jar` there is
 left alone, since another Fabric profile may use it. That includes an earlier
@@ -451,8 +465,9 @@ code `2`.
 
 With the mod unticked, nothing sets up a launcher, so the pack and the world go
 into the game folder an earlier install made for the launcher you pick: the
-RTX Remix Prism instance's `.minecraft`, or `%APPDATA%\.minecraft` for the
-Microsoft launcher. If that folder does not exist, the run installs nothing,
+RTX Remix Prism instance's `.minecraft`, or for the Microsoft launcher the
+game folder of its RTX Remix profile, `%APPDATA%\.minecraft` unless you gave
+the profile another. If that folder does not exist, the run installs nothing,
 says to install RTX Remix Renderer first, and exits with code `1`.
 
 A failure in the mod's steps stops the run with exit code `1`. The pack and

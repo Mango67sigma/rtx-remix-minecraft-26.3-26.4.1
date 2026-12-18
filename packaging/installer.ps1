@@ -1990,12 +1990,44 @@ function Get-InstalledMinecraftVersions {
         }
     }
     if ($state.HasMs) {
-        $version = Get-GameFolderMinecraftVersion -McDir (Get-McDirForLauncher -Launcher Microsoft) -Launcher Microsoft
-        if ($version) {
-            $found += [pscustomobject]@{ Version = $version; Place = 'the Microsoft launcher'; HasMod = $true }
+        # The launcher's own game folder, and any other folder a profile the
+        # installer named runs from (Get-MsInstallerProfileFolders).
+        foreach ($folder in @(Get-MsInstallerProfileFolders)) {
+            $version = Get-GameFolderMinecraftVersion -McDir $folder -Launcher Microsoft
+            if ($version -and @($found | Where-Object { $_.Version -ceq $version -and $_.Place -eq 'the Microsoft launcher' }).Count -eq 0) {
+                $found += [pscustomobject]@{ Version = $version; Place = 'the Microsoft launcher'; HasMod = $true }
+            }
         }
     }
     return $found
+}
+
+function Get-MsInstallerProfileFolders {
+    <#
+      Fork: the game folders an RTX Remix install in the Microsoft launcher
+      can be in before a version is selected: the launcher's own .minecraft,
+      and the folder of each profile named as the installer names a loader's
+      profile, which the player may have given one of its own.
+    #>
+    $default = Join-Path $env:APPDATA '.minecraft'
+    $folders = @($default)
+    $lp = Get-MsLauncherProfilesPath
+    if (-not (Test-Path -LiteralPath $lp -PathType Leaf)) { return $folders }
+    try {
+        $json = [IO.File]::ReadAllText($lp, [Text.UTF8Encoding]::new($false)) | ConvertFrom-Json -ErrorAction Stop
+    } catch {
+        Write-Trace "Could not read the Microsoft launcher profiles: $($_.Exception.Message)"
+        return $folders
+    }
+    if (-not $json.PSObject.Properties['profiles'] -or $json.profiles -isnot [pscustomobject]) { return $folders }
+    $names = @($script:LOADER_PROVIDERS.Values | ForEach-Object { $_.MicrosoftProfileName }) + @('NVIDIA RTX Remix', 'RTX Remix')
+    foreach ($property in $json.profiles.PSObject.Properties) {
+        $entry = $property.Value
+        if ($entry -isnot [pscustomobject] -or -not $entry.PSObject.Properties['name'] -or [string]$entry.name -notin $names) { continue }
+        $folder = Get-MsProfileEntryGameDir -Entry $entry
+        if (@($folders | Where-Object { $_.TrimEnd('\') -eq $folder.TrimEnd('\') }).Count -eq 0) { $folders += $folder }
+    }
+    return $folders
 }
 
 function Get-PrismLoader {
@@ -2028,6 +2060,83 @@ function Get-MsProfileKey {
     return $provider.MicrosoftProfileKey
 }
 
+function Test-MsProfileOfOtherVersion {
+    <#
+      Fork: whether the Microsoft launcher profile $Entry, under the key
+      $Key, is the installer's profile of another version than the selected
+      one for the loader $Provider, which a move to the selected version
+      takes over: named as the installer names it, and under the loader's
+      key or version id of another built version, or, for Fabric, under
+      fabric-loader-<release> or launching fabric-loader-<loader>-<release>
+      for another release of the selected version's line, such as
+      fabric-loader-26.4 where the line installs 26.4.1.
+    #>
+    param([string]$Key, $Entry, [Parameter(Mandatory)] $Provider)
+    if ($Entry -isnot [pscustomobject]) { return $false }
+    $name = if ($Entry.PSObject.Properties['name']) { [string]$Entry.name } else { '' }
+    if ($name -notin @($Provider.MicrosoftProfileName, 'NVIDIA RTX Remix', 'RTX Remix')) { return $false }
+    $launches = if ($Entry.PSObject.Properties['lastVersionId']) { [string]$Entry.lastVersionId } else { '' }
+    $others = @(Get-OtherBuiltVersions | ForEach-Object { $script:PROJECT_CATALOG[$_].Loaders[$Provider.Id] } |
+        Where-Object { $_ })
+    if (@($others | Where-Object { $Key -eq $_.MicrosoftProfileKey -or $launches -eq $_.VersionId }).Count -gt 0) { return $true }
+    if ($Provider.MicrosoftKind -ne 'Fabric') { return $false }
+    # fabric-loader-<release>, launching fabric-loader-<loader>-<release>.
+    $releases = @(
+        if ($Key -cmatch '^fabric-loader-(.+)$') { $Matches[1] }
+        if ($launches -cmatch '^fabric-loader-[^-]+-(.+)$') { $Matches[1] }
+    )
+    return @($releases | Where-Object {
+        $_ -cne $script:MC_VERSION -and (Get-MinecraftLine -Version $_) -ceq $script:MC_LINE
+    }).Count -gt 0
+}
+
+function Get-MsOtherVersionInstalls {
+    <#
+      Fork: the game folders that the installer's Microsoft launcher
+      profiles of other versions than the selected one run from
+      (Test-MsProfileOfOtherVersion) and that hold an RTX Remix install
+      (Get-GameFolderMinecraftVersion), one entry for each folder: Folder,
+      its full path, and GameDir, the gameDir the profile names it by, or
+      $null for the launcher's own .minecraft.
+    #>
+    param([Parameter(Mandatory)] $Provider, $Profiles)
+    if ($Profiles -isnot [pscustomobject]) { return @() }
+    $found = [ordered]@{}
+    foreach ($property in $Profiles.PSObject.Properties) {
+        if (-not (Test-MsProfileOfOtherVersion -Key $property.Name -Entry $property.Value -Provider $Provider)) { continue }
+        $folder = Get-MsProfileEntryGameDir -Entry $property.Value
+        $id = $folder.TrimEnd('\').ToLowerInvariant()
+        if ($found.Contains($id) -or -not (Get-GameFolderMinecraftVersion -McDir $folder -Launcher Microsoft)) { continue }
+        $gameDir = $null
+        if ($property.Value.PSObject.Properties['gameDir'] -and -not [string]::IsNullOrWhiteSpace([string]$property.Value.gameDir)) {
+            $gameDir = [string]$property.Value.gameDir
+        }
+        $found[$id] = [pscustomobject]@{ Folder = $folder; GameDir = $gameDir }
+    }
+    return @($found.Values)
+}
+
+function Get-MsMovedInstallFolder {
+    <#
+      Fork: the game folder of the install that a move to the selected
+      version takes over in the Microsoft launcher, which has no profile of
+      that version yet: the folder an installer's profile of another version
+      runs from (Get-MsOtherVersionInstalls), when exactly one such folder
+      holds an install, as when the player gave that profile a game folder of
+      its own. Otherwise $Default, the launcher's own .minecraft. Where
+      several folders hold one, the installer cannot tell which install to
+      move, and says so once.
+    #>
+    param([Parameter(Mandatory)] [string]$ModLoader, $Profiles, [Parameter(Mandatory)] [string]$Default)
+    $installs = @(Get-MsOtherVersionInstalls -Provider (Get-LoaderProvider -ModLoader $ModLoader) -Profiles $Profiles)
+    if ($installs.Count -eq 1) { return $installs[0].Folder }
+    if ($installs.Count -gt 1 -and -not $script:MsMovedInstallWarned) {
+        $script:MsMovedInstallWarned = $true
+        Write-Warn "RTX Remix profiles of other Minecraft versions run installs in $(Join-Series -Items @($installs | ForEach-Object Folder)), so the installer cannot tell which one to move, and uses $Default. Remove the RTX Remix Renderer JAR from the mods folder of the install you no longer play, or rename its profile in the launcher, and run the installer again."
+    }
+    return $Default
+}
+
 function Get-MsProfileGameDir {
     param([Parameter(Mandatory)] [string]$ModLoader)
     $default = Join-Path $env:APPDATA '.minecraft'
@@ -2037,7 +2146,12 @@ function Get-MsProfileGameDir {
         $json = [IO.File]::ReadAllText($lp, [Text.UTF8Encoding]::new($false)) | ConvertFrom-Json -ErrorAction Stop
         if (-not $json.PSObject.Properties['profiles'] -or -not $json.profiles) { return $default }
         $key = Get-MsProfileKey -ModLoader $ModLoader -Profiles $json.profiles
-        if (-not $json.profiles.PSObject.Properties[$key]) { return $default }
+        # Fork: the selected version has no profile yet, as before a move to
+        # it. The install the move takes over may run from a folder the
+        # player gave the installer's profile of the other version.
+        if (-not $json.profiles.PSObject.Properties[$key]) {
+            return Get-MsMovedInstallFolder -ModLoader $ModLoader -Profiles $json.profiles -Default $default
+        }
         $profile = $json.profiles.$key
         if ($profile.PSObject.Properties['gameDir'] -and -not [string]::IsNullOrWhiteSpace($profile.gameDir)) {
             return [IO.Path]::GetFullPath([Environment]::ExpandEnvironmentVariables([string]$profile.gameDir))
@@ -4131,15 +4245,23 @@ function Move-MsProfilesOfOtherVersions {
       would now start the other game over the selected version's mod. That
       older profile hands the settings the new one lacks over to it, such as
       its JVM arguments, and is removed. Only a profile the installer manages
-      goes: one under the loader's key or version id of another built
-      version, named as the installer names it, that runs from the same game
-      folder. A profile the player renamed, or one with a game folder of its
-      own, is theirs and stays. The Fabric installer names a profile for the
-      Minecraft release it starts, so a profile it made for another release
-      of the selected version's line, fabric-loader-26.4 where the version
-      26.4 installs 26.4.1, gives way the same way.
+      goes (Test-MsProfileOfOtherVersion): one under the loader's key or
+      version id of another built version, named as the installer names it,
+      that runs from the same game folder. A profile the player renamed is
+      theirs and stays, and so is one that runs from another folder than the
+      install. The Fabric installer names a profile for the Minecraft release
+      it starts, so a profile it made for another release of the selected
+      version's line, fabric-loader-26.4 where the version 26.4 installs
+      26.4.1, gives way the same way. $InstallFolder is the game folder the
+      install is in, as the run found it before anything changed (MsMoveGameDir):
+      where the player gave the older profile a folder of its own, the install
+      is there, and a new profile, which has none, takes that folder as it
+      takes the other settings, so the install moves where it is and one
+      profile is left.
     #>
-    param([Parameter(Mandatory)] [string]$SelectedModLoader)
+    # Not $GameDir: variable names are case-insensitive, and $gameDir below
+    # is the folder the selected version's profile runs from.
+    param([Parameter(Mandatory)] [string]$SelectedModLoader, [string]$InstallFolder = $script:MsMoveGameDir)
     $selectedProvider = Get-LoaderProvider -ModLoader $SelectedModLoader
     $others = @(Get-OtherBuiltVersions | ForEach-Object { $script:PROJECT_CATALOG[$_].Loaders[$selectedProvider.Id] } |
         Where-Object { $_ })
@@ -4157,29 +4279,28 @@ function Move-MsProfilesOfOtherVersions {
     $key = Get-MsProfileKey -ModLoader $selectedProvider.DisplayName -Profiles $json.profiles
     $current = $json.profiles.PSObject.Properties[$key]
     if (-not $current) { return }
-    $gameDir = Get-MsProfileEntryGameDir -Entry $current.Value
-    $managedNames = @($selectedProvider.MicrosoftProfileName, 'NVIDIA RTX Remix', 'RTX Remix')
+    $gameDir = (Get-MsProfileEntryGameDir -Entry $current.Value).TrimEnd('\')
+    $adopted = $null
+    $ownFolder = $current.Value.PSObject.Properties['gameDir'] -and -not [string]::IsNullOrWhiteSpace([string]$current.Value.gameDir)
+    $installDir = if ($InstallFolder) { [IO.Path]::GetFullPath($InstallFolder).TrimEnd('\') } else { $null }
+    if ($installDir -and -not $ownFolder -and $installDir -ne $gameDir) {
+        $source = @($json.profiles.PSObject.Properties | Where-Object {
+            $_.Name -ne $key -and (Test-MsProfileOfOtherVersion -Key $_.Name -Entry $_.Value -Provider $selectedProvider) -and
+                $_.Value.PSObject.Properties['gameDir'] -and
+                (Get-MsProfileEntryGameDir -Entry $_.Value).TrimEnd('\') -eq $installDir
+        } | Select-Object -First 1)
+        if ($source.Count -eq 1) {
+            $current.Value | Add-Member -NotePropertyName gameDir -NotePropertyValue $source[0].Value.gameDir -Force
+            $gameDir = $installDir
+            $adopted = $InstallFolder
+        }
+    }
     $removed = @()
     foreach ($property in @($json.profiles.PSObject.Properties)) {
         $entry = $property.Value
         if ($property.Name -eq $key -or -not $entry) { continue }
-        $name = if ($entry.PSObject.Properties['name']) { [string]$entry.name } else { '' }
-        $launches = if ($entry.PSObject.Properties['lastVersionId']) { [string]$entry.lastVersionId } else { '' }
-        $ofOtherVersion = @($others | Where-Object {
-            $property.Name -eq $_.MicrosoftProfileKey -or $launches -eq $_.VersionId
-        }).Count -gt 0
-        if (-not $ofOtherVersion -and $otherReleases) {
-            # Fork: fabric-loader-<release>, launching fabric-loader-<loader>-<release>.
-            $releases = @(
-                if ($property.Name -cmatch '^fabric-loader-(.+)$') { $Matches[1] }
-                if ($launches -cmatch '^fabric-loader-[^-]+-(.+)$') { $Matches[1] }
-            )
-            $ofOtherVersion = @($releases | Where-Object {
-                $_ -cne $script:MC_VERSION -and (Get-MinecraftLine -Version $_) -ceq $script:MC_LINE
-            }).Count -gt 0
-        }
-        if (-not $ofOtherVersion -or $name -notin $managedNames -or
-            (Get-MsProfileEntryGameDir -Entry $entry) -ne $gameDir) { continue }
+        if (-not (Test-MsProfileOfOtherVersion -Key $property.Name -Entry $entry -Provider $selectedProvider) -or
+            (Get-MsProfileEntryGameDir -Entry $entry).TrimEnd('\') -ne $gameDir) { continue }
         foreach ($setting in $entry.PSObject.Properties) {
             if ($setting.Name -in @('lastVersionId', 'created', 'lastUsed') -or
                 $current.Value.PSObject.Properties[$setting.Name]) { continue }
@@ -4188,9 +4309,10 @@ function Move-MsProfilesOfOtherVersions {
         [void]$json.profiles.PSObject.Properties.Remove($property.Name)
         $removed += $property.Name
     }
-    if ($removed.Count -eq 0) { return }
+    if ($removed.Count -eq 0 -and -not $adopted) { return }
     Write-FileAtomic -Path $lp -Content ($json | ConvertTo-Json -Depth 32) -Backup
-    Write-Info "Moved the Microsoft launcher profile to Minecraft $($script:MC_VERSION): '$key' takes over from $($removed -join ', ')."
+    $where = if ($adopted) { " and runs from its game folder, $adopted" } else { '' }
+    Write-Info "Moved the Microsoft launcher profile to Minecraft $($script:MC_VERSION): '$key' takes over from $($removed -join ', ')$where."
 }
 
 function Set-MsLauncherProfileName {
@@ -5503,6 +5625,9 @@ function Invoke-InstallOrUpgrade {
             Get-McDirForLauncher -Launcher Microsoft -ModLoader $selectedLoader
         }
         Confirm-MinecraftVersionMove -McDir $moveMcDir -Launcher $launcher -Unattended:$Unattended
+        # The folder the install is in, which a move in the Microsoft launcher
+        # keeps when the player gave its profile one (Move-MsProfilesOfOtherVersions).
+        $script:MsMoveGameDir = if ($launcher -eq 'Microsoft') { $moveMcDir } else { $null }
         if ($launcher -eq 'Microsoft' -and -not $Unattended) { Wait-MinecraftLauncherClosed }
 
         # Java handling matrix (same as install.bat original):

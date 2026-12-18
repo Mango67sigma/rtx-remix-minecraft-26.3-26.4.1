@@ -677,9 +677,11 @@ Move-MsProfilesOfOtherVersions -SelectedModLoader Fabric
 """
 
 
-def test_a_profile_with_a_game_folder_of_its_own_or_a_name_of_the_players_stays(
+def test_a_profile_in_another_game_folder_than_the_install_or_with_a_name_of_the_players_stays(
     bundle: Bundle, computer: Computer, tmp_path: Path
 ):
+    # None of the other game folders holds an install, and the run found none there: a profile in one is not the one a
+    # move takes over (test_a_move_keeps_the_game_folder_the_player_gave_the_profile).
     separate = {"name": PROFILE_NAME, "lastVersionId": version_id(bundle, "26.3"), "gameDir": str(tmp_path / "own")}
     renamed = {"name": "RTX on 26.3", "lastVersionId": version_id(bundle, "26.3")}
     # The same for a profile of the line's release before its hotfix, 26.4.
@@ -704,6 +706,118 @@ def test_a_profile_with_a_game_folder_of_its_own_or_a_name_of_the_players_stays(
 
     assert "Moved the Microsoft launcher profile" not in output
     assert path.read_bytes() == before
+
+
+def install_in_a_folder_of_its_own(bundle: Bundle, computer: Computer, folder: Path, minecraft: str) -> dict[str, Any]:
+    """An install for `minecraft` in the Microsoft launcher whose profile the player gave the game folder `folder`, as
+    a run of the installer for that version leaves it: the mod, its Fabric API and a world there, and the version entry
+    in the launcher's own folder beside the profiles. Returns the profile."""
+    profile = {
+        "name": PROFILE_NAME,
+        "type": "custom",
+        "lastVersionId": version_id(bundle, minecraft),
+        "gameDir": str(folder),
+        "javaArgs": "-Xmx6G -XX:+UseG1GC",
+    }
+    computer.add_microsoft_launcher({f"fabric-loader-{RELEASE[minecraft]}": profile})
+    (computer.game("Microsoft") / "versions" / version_id(bundle, minecraft)).mkdir(parents=True)
+    write_mod_jar(folder / "mods" / INSTALLED_JAR, bundle.build, bundle.dependency(minecraft))
+    (folder / "mods" / bundle.fabric_api(minecraft)).write_bytes(b"pinned")
+    write_world(folder / "saves", "My World", bundle.data_version(minecraft))
+    return profile
+
+
+@pytest.mark.parametrize(("origin", "target"), MOVES)
+def test_a_move_keeps_the_game_folder_the_player_gave_the_profile(
+    bundle: Bundle, computer: Computer, microsoft: Path, tmp_path: Path, origin: str, target: str
+):
+    folder = tmp_path / "RTX"
+    profile = install_in_a_folder_of_its_own(bundle, computer, folder, origin)
+
+    output = install(bundle, computer, target, mode="Upgrade", launcher="Microsoft")
+
+    # The move is said, and done, for the install in that folder.
+    direction = "to" if origin == "26.3" else "back to"
+    assert f"Moving this install from Minecraft {RELEASE[origin]} {direction} Minecraft {RELEASE[target]}." in output
+    assert (
+        f"Moved the Microsoft launcher profile to Minecraft {RELEASE[target]}: 'fabric-loader-{RELEASE[target]}' takes "
+        f"over from fabric-loader-{RELEASE[origin]} and runs from its game folder, {folder}."
+    ) in output
+    # One profile is left, running from that folder, with what the player gave the first one.
+    assert computer.microsoft_profiles() == {
+        f"fabric-loader-{RELEASE[target]}": profile | {"lastVersionId": version_id(bundle, target)}
+    }
+    assert names(folder / "mods") == sorted([bundle.fabric_api(target), INSTALLED_JAR])
+    assert f"Replacing stale Fabric API: {bundle.fabric_api(origin)}" in output
+    assert read_mod_jar(folder / "mods" / INSTALLED_JAR)["depends"]["minecraft"] == bundle.dependency(target)
+    # The launcher's own game folder, the player's everyday one, gets nothing but the version entry and the profiles.
+    game = computer.game("Microsoft")
+    assert names(game) == ["launcher_profiles.json", "launcher_profiles.json.bak", "versions"]
+    assert names(game / "versions") == sorted([version_id(bundle, origin), version_id(bundle, target)])
+
+
+def test_the_version_question_and_uninstall_find_an_install_in_a_folder_of_its_own(
+    bundle: Bundle, computer: Computer, microsoft: Path, tmp_path: Path
+):
+    folder = tmp_path / "RTX"
+    install_in_a_folder_of_its_own(bundle, computer, folder, "26.3")
+
+    question, _ = version_question(bundle, computer)
+
+    assert question[1] == "Cursor: 26.3"
+    assert "Item: Minecraft 26.3 | Fabric; installed in the Microsoft launcher | disabled=False" in question
+
+    # Named for the other version, which has no profile yet, Uninstall finds the install where its profile runs it.
+    result = run_script(
+        bundle,
+        computer,
+        mode="Uninstall",
+        unattended=True,
+        acknowledge_data_loss=True,
+        launcher="Microsoft",
+        minecraft_version="26.4",
+        mod_loader="Fabric",
+    )
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert f"({folder})" in result.stdout
+    assert "Uninstall complete." in result.stdout
+    assert names(folder / "mods") == []
+
+
+WHERE_TO_MOVE = r"""
+Set-MinecraftVersion -VersionId '26.4'
+foreach ($try in 1, 2) { Write-Host "Folder: $(Get-McDirForLauncher -Launcher Microsoft -ModLoader Fabric)" }
+"""
+
+
+def test_installs_in_several_folders_of_other_versions_are_named_and_none_is_guessed(
+    bundle: Bundle, computer: Computer, tmp_path: Path
+):
+    first, second = tmp_path / "RTX 26.3", tmp_path / "RTX 26.4"
+    profiles = {
+        "fabric-loader-26.3": {
+            "name": PROFILE_NAME,
+            "lastVersionId": version_id(bundle, "26.3"),
+            "gameDir": str(first),
+        },
+        "fabric-loader-26.4": {
+            "name": PROFILE_NAME,
+            "lastVersionId": "fabric-loader-0.20.1-26.4",
+            "gameDir": str(second),
+        },
+    }
+    computer.add_microsoft_launcher(profiles)
+    write_mod_jar(first / "mods" / INSTALLED_JAR, bundle.build, "26.3")
+    write_mod_jar(second / "mods" / INSTALLED_JAR, bundle.build, bundle.dependency("26.4"))
+
+    output = passed(run(bundle, computer, code=WHERE_TO_MOVE))
+
+    folders = [line.removeprefix("Folder: ") for line in output.splitlines() if line.startswith("Folder: ")]
+    assert folders == [str(computer.game("Microsoft"))] * 2
+    warning = " ".join(output.split())
+    assert f"run installs in {first} and {second}, so the installer cannot tell which one to move" in warning
+    assert warning.count("cannot tell which one to move") == 1
 
 
 @pytest.mark.parametrize("minecraft", VERSIONS)

@@ -37,7 +37,8 @@ one by one in a launched game: they build, and the mod's tests pass.
   install back to 26.3 the installer names the worlds a newer Minecraft has
   saved and asks first; it never changes a world. An install made for 26.4
   goes on to 26.4.1 without a question, unless its other mods keep it on
-  26.4, as below.
+  26.4, as below. In the Microsoft launcher, an install whose profile you gave
+  a game folder of its own moves in that folder, and one profile is left.
 - Distant Horizons 3.4.1 is supported on Minecraft 26.4, as 3.3.4 is on 26.3,
   and its far terrain is path traced as on 26.3. While path tracing is on,
   the mod has Distant Horizons build that terrain from whole blocks, as 3.3.4
