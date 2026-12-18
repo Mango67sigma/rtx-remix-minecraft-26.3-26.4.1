@@ -4837,16 +4837,24 @@ function Get-ArtPackFormatProblem {
 function Get-ArtPackDroppedFor {
     <#
       Fork: whether a newer Minecraft than the installed Materials packs
-      $Packs were made for turned them off in the game folder $McDir, and if
-      so what they were made for, as the end of a sentence such as
-      "Minecraft 26.3 alone"; $null otherwise. options.txt starts with
-      version:, the data version of the Minecraft that last wrote it, and
-      that game dropped from it a pack whose formats leave its own out. Where
-      options.txt lists no Materials pack, and the game that wrote it last is
-      newer than every built version whose resource pack format a pack
-      declares (Get-ArtPackFormats), the game turned the pack off, not the
-      player. A pack turned off in a game that accepts it, options that say
-      nothing, or a pack whose formats cannot be read, give $null.
+      $Packs were made for has saved the options of the game folder $McDir
+      while no Materials pack was on, so that it may have turned the pack
+      off, not the player: $null, or Made, what the pack was made for, as a
+      sentence ends with it, such as "Minecraft 26.3 alone", and SavedBy,
+      the Minecraft that last saved the options, such as "Minecraft 26.4.1"
+      where the catalog names its data version, or else "a newer
+      Minecraft". options.txt starts with version:, the data version of the
+      Minecraft that last wrote it, and that game drops from it a pack whose
+      formats leave its own out without a trace in the file, so a pack it
+      turned off cannot be told from one the player turned off and it then
+      saved. Where options.txt lists no Materials pack, and the game that
+      wrote it last is newer than every built version whose resource pack
+      format a pack declares (Get-ArtPackFormats), or, for a pack no built
+      version accepts, no older than the oldest built version, the pack is
+      taken for one that game turned off. A pack turned off in a game that
+      accepts it, options an older Minecraft than every built version
+      wrote, such as NVIDIA's 1.21.1, options that say nothing, or a pack
+      whose formats cannot be read, give $null.
     #>
     param([string]$McDir, [object[]]$Packs)
     $path = Join-Path $McDir 'options.txt'
@@ -4867,21 +4875,32 @@ function Get-ArtPackDroppedFor {
     }
     if (@($listed | Where-Object { $_.StartsWith('file/') -and $_.Substring(5) -match $script:ART_PACK_PATTERN }).Count -gt 0) { return $null }
     $wroteIt = [int]$written.Groups[1].Value
+    $built = @($script:BUILT_MINECRAFT_VERSIONS | ForEach-Object { $script:PROJECT_CATALOG[$_] })
+    $oldestBuilt = [int]($built | ForEach-Object { [int]$_.State.minecraft.dataVersion } | Measure-Object -Minimum).Minimum
+    $named = @($script:PROJECT_CATALOG.Values | Where-Object { [int]$_.State.minecraft.dataVersion -eq $wroteIt } |
+        ForEach-Object { $_.Release })
+    $savedBy = if ($named.Count -eq 1) { "Minecraft $($named[0])" } else { 'a newer Minecraft' }
     foreach ($pack in $Packs) {
         $declared = Get-ArtPackFormats -Path $pack.FullName
         if ($null -eq $declared) { continue }
-        $accepting = @($script:BUILT_MINECRAFT_VERSIONS | ForEach-Object { $script:PROJECT_CATALOG[$_] } | Where-Object {
+        $accepting = @($built | Where-Object {
             $minecraft = $_.State.minecraft
             $minecraft.PSObject.Properties['resourcePackFormat'] -and $minecraft.resourcePackFormat -is [int] -and
                 $minecraft.resourcePackFormat -ge $declared.Min -and $minecraft.resourcePackFormat -le $declared.Max
         })
+        if ($accepting.Count -eq 0) {
+            # Made for no version this release builds, as NVIDIA's pack for
+            # 1.21.1: only options a built version or a newer game saved say
+            # anything about it.
+            if ($wroteIt -lt $oldestBuilt) { continue }
+            return [pscustomobject]@{ Made = 'another Minecraft version'; SavedBy = $savedBy }
+        }
         $newest = 0
         foreach ($version in $accepting) { $newest = [Math]::Max($newest, [int]$version.State.minecraft.dataVersion) }
         if ($wroteIt -le $newest) { continue }
         $releases = @($accepting | ForEach-Object { $_.Release })
-        if ($releases.Count -eq 0) { return 'another Minecraft version' }
-        if ($releases.Count -eq 1) { return "Minecraft $($releases[0]) alone" }
-        return "Minecraft $(Join-Series -Items $releases)"
+        $made = if ($releases.Count -eq 1) { "Minecraft $($releases[0]) alone" } else { "Minecraft $(Join-Series -Items $releases)" }
+        return [pscustomobject]@{ Made = $made; SavedBy = $savedBy }
     }
     return $null
 }
@@ -4970,8 +4989,10 @@ function Install-ArtPack {
       only when the player ticked the pack, so it never asks. Returns one of:
         Installed  no pack was in resourcepacks\; this one is, turned on
         Updated    an installed pack was replaced in place, and stays on or
-                   off as it was, unless a newer Minecraft had turned it off
-                   (Get-ArtPackDroppedFor): then it is on again
+                   off as it was, unless a newer Minecraft than it was made
+                   for saved the options while it was off, which may have
+                   turned it off (Get-ArtPackDroppedFor): then it is on
+                   again
         Missing    the download carries no pack
         Failed     the pack could not be copied, or an older one removed,
                    as while the game holds it; or the pack declares formats
@@ -4998,11 +5019,13 @@ function Install-ArtPack {
     }
     $installed = @(Get-InstalledArtPacks -McDir $McDir)
     $enable = $installed.Count -eq 0
-    # Fork: a pack made for one Minecraft version alone is one a newer game
-    # turns off at its next start. That is not the player turning it off,
-    # and the pack replacing it is made for the newer game too. Read before
-    # the old pack is replaced, which may share its name.
-    $droppedFor = if ($enable) { $null } else { Get-ArtPackDroppedFor -McDir $McDir -Packs $installed }
+    # Fork: a pack made for older resource pack formats alone is one a newer
+    # game turns off at its next start, and the pack replacing it is made for
+    # the newer game too. Once that game has saved the options, the pack it
+    # turned off cannot be told from one the player turned off, and is taken
+    # for the game's doing (Get-ArtPackDroppedFor). Read before the old pack
+    # is replaced, which may share its name.
+    $dropped = if ($enable) { $null } else { Get-ArtPackDroppedFor -McDir $McDir -Packs $installed }
     $dir = Join-Path $McDir 'resourcepacks'
     $finalPath = Join-Path $dir $name
     $stagedPath = "$finalPath.new"
@@ -5030,13 +5053,14 @@ function Install-ArtPack {
             return 'Failed'
         }
     }
-    $on = Set-ArtPackOption -McDir $McDir -PackName $name -Enable:($enable -or [bool]$droppedFor) -BuiltInResourcePack $BuiltInResourcePack
+    $on = Set-ArtPackOption -McDir $McDir -PackName $name -Enable:($enable -or [bool]$dropped) -BuiltInResourcePack $BuiltInResourcePack
     if ($enable) {
         Write-Info "Installed and turned on $name"
         return 'Installed'
     }
-    if ($droppedFor -and $on) {
-        Write-Info "Installed and turned on ${name}: Minecraft had turned off the earlier pack, made for $droppedFor."
+    if ($dropped -and $on) {
+        # What the installer knows, not that the game turned the pack off.
+        Write-Info "Installed and turned on ${name}: the earlier pack was made for $($dropped.Made), and options.txt was last saved by $($dropped.SavedBy), which turns off a pack made for older resource pack formats."
         return 'Updated'
     }
     Write-Info "Installed $name"

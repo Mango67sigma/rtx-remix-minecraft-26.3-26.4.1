@@ -982,24 +982,31 @@ def turn_the_pack_off(computer: Computer, data_version: int) -> bytes:
     return options
 
 
-@pytest.mark.parametrize("minecraft", VERSIONS)
+@pytest.mark.parametrize(
+    ("minecraft", "data_version", "saved_by"),
+    [("26.3", 5141, "Minecraft 26.4.1"), ("26.4", 5141, "Minecraft 26.4.1"), ("26.4", 5136, "a newer Minecraft")],
+    ids=["staying-on-26.3", "moving-to-26.4.1", "options-of-26.4"],
+)
 def test_a_pack_a_newer_minecraft_turned_off_for_its_format_is_turned_on_again(
-    tmp_path: Path, bundle: Bundle, computer: Computer, minecraft: str
+    tmp_path: Path, bundle: Bundle, computer: Computer, minecraft: str, data_version: int, saved_by: str
 ):
-    # The pack an earlier release installed, made for 26.3 alone, which 26.4.1 then dropped from options.txt when it
-    # started: as in a game folder shared with a vanilla 26.4.1, or after a move to 26.4.1 with the pack unticked.
+    # The pack an earlier release installed, made for 26.3 alone, which 26.4.1, or 26.4, whose data version the catalog
+    # does not declare, then dropped from options.txt when it started: as in a game folder shared with a vanilla
+    # 26.4.1, or after a move to 26.4.1 with the pack unticked. The game leaves no trace of that in the file, so the
+    # installer says only what it knows.
     earlier = write_bundle(tmp_path / "earlier", "26.3", pack_formats=(97, 97))
     install(earlier, computer, "26.3", art_pack="Install")
-    turn_the_pack_off(computer, 5141)
+    turn_the_pack_off(computer, data_version)
 
     output = install(bundle, computer, minecraft, mode="Upgrade", art_pack="Install")
 
     assert (
-        f"Installed and turned on {PACK}: Minecraft had turned off the earlier pack, made for Minecraft 26.3 alone."
+        f"Installed and turned on {PACK}: the earlier pack was made for Minecraft 26.3 alone, and options.txt was last "
+        f"saved by {saved_by}, which turns off a pack made for older resource pack formats."
     ) in output
     assert "stays off" not in output
     assert (computer.game() / "options.txt").read_bytes().decode() == (
-        f"version:5141\r\nfov:0.5\r\n{resource_packs('vanilla', f'file/{PACK}')}\r\n"
+        f"version:{data_version}\r\nfov:0.5\r\n{resource_packs('vanilla', f'file/{PACK}')}\r\n"
     )
 
 
@@ -1020,8 +1027,39 @@ def test_a_pack_turned_off_in_a_minecraft_that_accepts_it_stays_off(
 
     assert f"Installed {PACK}" in output
     assert "RTX Remix Materials stays off, as you left it. Turn it on in Options, Resource Packs." in output
-    assert "had turned off" not in output
+    assert "Installed and turned on" not in output
     assert (computer.game() / "options.txt").read_bytes() == options
+
+
+@pytest.mark.parametrize(
+    ("data_version", "turned_on"), [(3955, False), (5023, True)], ids=["options-of-1.21.1", "options-of-26.3"]
+)
+def test_a_pack_no_built_version_accepts_is_turned_on_again_only_after_one_saved_the_options(
+    bundle: Bundle, computer: Computer, data_version: int, turned_on: bool
+):
+    # NVIDIA's 1.21.1 install in Prism with its own RTX Remix Materials, which declares 1.21.1's resource pack format,
+    # 34, alone: no version this release builds accepts it. The player turned it off in 1.21.1, which accepts it and
+    # saved the options at its data version, 3955. Options 26.3 saved, 5023, may be its doing.
+    game = computer.game()
+    write_pack(computer, prism_saved_pack("1.21.1", "0.16.5", "3.3.3"))
+    write_mod_jar(game / "mods" / "rtx-remix-renderer-0.1.0-mc1.21.1-fabric.jar", "0.1.0", "1.21.1")
+    (game / "resourcepacks").mkdir(parents=True)
+    (game / "resourcepacks" / PACK).write_bytes(installer_bundle.pack_bytes((34, 34)))
+    options = turn_the_pack_off(computer, data_version)
+
+    output = install(bundle, computer, "26.3", mode="Upgrade", art_pack="Install")
+
+    if turned_on:
+        assert (
+            f"Installed and turned on {PACK}: the earlier pack was made for another Minecraft version, and options.txt "
+            "was last saved by Minecraft 26.3, which turns off a pack made for older resource pack formats."
+        ) in output
+        assert f"file/{PACK}" in (game / "options.txt").read_text(encoding="utf-8")
+    else:
+        assert f"Installed {PACK}" in output
+        assert "RTX Remix Materials stays off, as you left it. Turn it on in Options, Resource Packs." in output
+        assert "Installed and turned on" not in output
+        assert (game / "options.txt").read_bytes() == options
 
 
 def test_a_pack_the_player_kept_on_in_a_newer_minecraft_is_replaced_and_stays_on(
@@ -1040,7 +1078,7 @@ def test_a_pack_the_player_kept_on_in_a_newer_minecraft_is_replaced_and_stays_on
 
     # The game never turned it off, so the run says nothing about turning it on again.
     assert f"Installed {PACK}" in output
-    assert "had turned off" not in output and "stays off" not in output
+    assert "Installed and turned on" not in output and "stays off" not in output
     assert (computer.game() / "options.txt").read_bytes() == options
 
 

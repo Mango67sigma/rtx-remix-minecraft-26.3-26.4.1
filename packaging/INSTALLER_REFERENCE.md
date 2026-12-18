@@ -519,16 +519,26 @@ Minecraft version chosen for the run:
 - **A pack already installed** is replaced with the archive's, and older
   versions are removed. Its entry in `resourcePacks` is renamed in place, so a
   pack you turned off stays off, and the installer says where to turn it on.
-  The exception is a pack a newer Minecraft turned off, as 26.4 and 26.4.1 do
-  with the pack an earlier release installed, made for 26.3 alone.
+  The exception is a pack a newer Minecraft may have turned off, as 26.4 and
+  26.4.1 do with the pack an earlier release installed, made for 26.3 alone.
   `options.txt` begins with `version:`, the data version of the Minecraft
-  that last wrote it. Where it lists no RTX Remix Materials pack, and that
+  that last wrote it, and a game that turns a pack off leaves no other trace
+  of it there. Where the file lists no RTX Remix Materials pack, and that
   game is newer than every version this release builds whose resource pack
-  format the installed pack declares, the game dropped the pack, and the new
-  one is turned on as for a new install: `Installed and turned on <pack>:
-  Minecraft had turned off the earlier pack, made for Minecraft 26.3 alone.`
-  A pack turned off in a Minecraft that accepts it, or one whose formats or
-  options do not say, stays off.
+  format the installed pack declares, or, for a pack none of them accepts,
+  such as NVIDIA's for 1.21.1, no older than the oldest of them, the new pack
+  is turned on as for a new install: `Installed and turned on <pack>: the
+  earlier pack was made for Minecraft 26.3 alone, and options.txt was last
+  saved by Minecraft 26.4.1, which turns off a pack made for older resource
+  pack formats.` It names the Minecraft that saved the file where the catalog
+  declares its data version, and says `a newer Minecraft` otherwise. Once a
+  newer Minecraft has saved `options.txt`, the installer cannot tell a pack
+  you turned off from one the game turned off, so it turns the pack on in
+  both cases. A pack turned off in a Minecraft that accepts it stays off as
+  long as no newer one has saved the options, and so does one turned off in
+  a Minecraft older than every version this release builds, such as NVIDIA's
+  1.21.1, whose options begin with `version:3955`, or one whose formats or
+  options do not say.
 - **No pack installed:** the new pack is turned on just above the selected
   loader's built-in resources, which hold the mod's baseline, and below your
   own packs, so they still override it. A target whose options list names no

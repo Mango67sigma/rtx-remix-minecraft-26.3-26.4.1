@@ -105,8 +105,12 @@ one by one in a launched game: they build, and the mod's tests pass.
   release installed declares 26.3's alone, and 26.4 turns it off: keep RTX
   Remix Materials ticked when you move an install to 26.4.1, and the
   installer warns when it leaves such a pack in place. Where 26.4 or 26.4.1
-  has already turned the earlier pack off, the installer turns the new one on
-  again in its place; a pack you turned off yourself stays off.
+  has saved the options while the earlier pack was off, the installer turns
+  the new one on again in its place. Minecraft turns such a pack off without
+  a trace in `options.txt`, so the installer cannot tell that from a pack you
+  turned off yourself, and turns the new one on either way; one you turned
+  off in a Minecraft that accepts it stays off until a newer one saves the
+  options.
 - On Minecraft 26.4, whose Default graphics setting tries Vulkan first, the
   mod starts the game on OpenGL on every launch unless the launcher names a
   graphics backend, as RTX Remix needs. On 26.3 that still changes only a
