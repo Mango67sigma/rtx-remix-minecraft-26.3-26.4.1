@@ -12,7 +12,8 @@ JAR names, or a source checkout, resolves to it. This checkout's catalog also de
 reference version (RTXREMIX_MINECRAFT_VERSION, which tests/conftest.py sets), without builtVersions and declaring
 NVIDIA's win64 and arm64, and points RTXREMIX_PROJECT_STATE at it. The installer itself has no test hook; the fork's
 installer tests use the real catalog, or a copy that builds both of the fork's versions (installer_bundle.py), and
-select their version explicitly."""
+select their version explicitly, apart from test_installer_reference_catalog.py, which runs the fork's checks of the
+Materials pack in Install-ArtPack under this catalog (`write_reference_catalog`)."""
 
 import json
 import os

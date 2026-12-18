@@ -1314,8 +1314,9 @@ diluting the sampler's candidate pool.
   `install.bat` does, most of them in a scratch bundle and computer that
   `tools/tests/fork/installer_bundle.py` lays out, where only what a test
   cannot have, such as the network and the console, is replaced.
-  `tools/tests/fork/test_installer_reference_catalog.py` runs what the fork
-  added under the cut-down catalog.
+  `tools/tests/fork/test_installer_reference_catalog.py` runs only the
+  fork's checks of the Materials pack in `Install-ArtPack` under the cut-down
+  catalog.
 
 ## Integrated JNI Wrapper
 

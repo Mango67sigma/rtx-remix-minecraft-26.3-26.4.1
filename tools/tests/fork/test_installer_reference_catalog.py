@@ -1,13 +1,15 @@
 # SPDX-FileCopyrightText: Copyright (c) 2026 the rtx-remix-minecraft-26.3 contributors.
 # SPDX-License-Identifier: Apache-2.0
 
-"""What the fork's additions to packaging/installer.ps1 do under NVIDIA's own catalog, which declares 1.21.1 alone and
-names no resource pack format for it, run under Windows PowerShell 5.1 as packaging/install.bat runs it.
+"""What the checks of the Materials pack that the fork added to Install-ArtPack, in packaging/installer.ps1, do under
+NVIDIA's own catalog, which declares 1.21.1 alone and names no resource pack format for it, run under Windows
+PowerShell 5.1 as packaging/install.bat runs the installer.
 
 NVIDIA's installer tests run against that catalog, this checkout's cut down to 1.21.1 (installer_reference.py), and
-cover little of what the fork added: their RTX Remix Materials pack is an empty zip that declares no formats. These
-tests give the installer what a player's 1.21.1 install holds, and check that the fork's additions leave NVIDIA's
-behaviour as it was."""
+cover little of what the fork added: their RTX Remix Materials pack is an empty zip that declares no formats. The test
+gives the installer what a player's 1.21.1 install holds and checks that a pack the player turned off in 1.21.1 stays
+off, as NVIDIA's installer leaves it. It also pins when the fork's check turns the pack on again, which NVIDIA's
+installer never does: once a newer Minecraft has saved the options."""
 
 import os
 import subprocess
