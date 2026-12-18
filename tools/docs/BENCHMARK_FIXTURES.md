@@ -184,12 +184,17 @@ named `rtx-remix` receive a `.rtx-remix-world-pack` marker in the staged copy so
 later Gradle setup and main-menu staging preserve them even if they retain
 baseline metadata. The source fixture is unchanged.
 
-`worldSanitizer.stripEntitiesOnStage` deletes `<gameDir>/saves/rtx-benchmark/entities`
-from the staged copy, leaving the source fixture untouched. It removes saved
-mobs, dropped items, item frames, boats, and minecarts, but not terrain chunks
-or block entities. Use it per-world for worlds with corrupt entity-region files;
-it is a stability workaround, not a substitute for testing entity rendering.
-The one-off equivalent is `--strip-entities` on `run` or `world launch`.
+`worldSanitizer.stripEntitiesOnStage` deletes the overworld's saved entities
+from the staged copy, leaving the source fixture untouched: the save's
+`entities/` folder, `<gameDir>/saves/rtx-benchmark/entities`, in a save still
+in the 1.21.1 layout, and `dimensions/minecraft/overworld/entities` in a save
+Minecraft 26.3 or 26.4 has written, such as a fixture written back with
+`world update`. The switch removes saved mobs, dropped items, item frames,
+boats, and minecarts, but not terrain chunks or block entities, and it leaves
+the Nether's and the End's entities alone. Use it per-world for worlds with
+corrupt entity-region files; it is a stability workaround, not a substitute
+for testing entity rendering. The one-off equivalent is `--strip-entities` on
+`run` or `world launch`.
 
 ## Authoring And Updating
 

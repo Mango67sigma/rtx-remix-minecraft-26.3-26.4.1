@@ -2509,6 +2509,12 @@ def stage_resource_packs(
     return enabled
 
 
+# Fork: where a save keeps the overworld's entities. A save in the 1.21.1 layout keeps them in entities/ at its root.
+# Minecraft 26.3 and 26.4 keep each dimension's under dimensions/<namespace>/<dimension>/ and move a 1.21.1 save's there
+# when they open it, so a fixture written back from either has the overworld's in the second folder.
+OVERWORLD_ENTITY_DIRS = (Path("entities"), Path("dimensions", "minecraft", "overworld", "entities"))
+
+
 def sanitize_staged_world(config: dict, selection: BenchmarkSelection, world_dst: Path) -> list[dict[str, object]]:
     actions: list[dict[str, object]] = []
 
@@ -2535,20 +2541,22 @@ def sanitize_staged_world(config: dict, selection: BenchmarkSelection, world_dst
         )
 
     if strip_entities_on_stage(config):
-        entities_dir = world_dst / "entities"
-        if entities_dir.exists():
-            file_count = sum(1 for path in entities_dir.rglob("*") if path.is_file())
-            byte_count = sum(path.stat().st_size for path in entities_dir.rglob("*") if path.is_file())
-            shutil.rmtree(entities_dir)
-            actions.append(
-                {
-                    "action": "stripEntities",
-                    "path": str(entities_dir),
-                    "filesRemoved": file_count,
-                    "bytesRemoved": byte_count,
-                    "reason": "Saved entity storage was removed from the staged copy only.",
-                }
-            )
+        # Fork: in either save layout (OVERWORLD_ENTITY_DIRS).
+        for entities in OVERWORLD_ENTITY_DIRS:
+            entities_dir = world_dst / entities
+            if entities_dir.exists():
+                file_count = sum(1 for path in entities_dir.rglob("*") if path.is_file())
+                byte_count = sum(path.stat().st_size for path in entities_dir.rglob("*") if path.is_file())
+                shutil.rmtree(entities_dir)
+                actions.append(
+                    {
+                        "action": "stripEntities",
+                        "path": str(entities_dir),
+                        "filesRemoved": file_count,
+                        "bytesRemoved": byte_count,
+                        "reason": "Saved entity storage was removed from the staged copy only.",
+                    }
+                )
 
     if actions:
         bench_dir = util.RUN_DIR / "benchmark"

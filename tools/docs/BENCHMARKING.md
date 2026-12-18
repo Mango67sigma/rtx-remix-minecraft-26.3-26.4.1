@@ -167,7 +167,7 @@ first decides the run.
 | `run --dry-run` | Resolve the plan without fetching, building, staging, or launching |
 | `run --ci` | CI run counts and Tracy drain behavior |
 | `run --resource-pack SPEC` | Override the pack pin for one run |
-| `run --strip-entities` | Drop saved entities from the staged copy |
+| `run --strip-entities` | Drop the overworld's saved entities from the staged copy, in either save layout ([Per-World Config](BENCHMARK_FIXTURES.md#per-world-config)) |
 | `run --minecraft-version V` | Measure another built Minecraft version, in its own instance; every command takes the flag |
 | `launch` / `world launch <world>` | Start Minecraft for interactive play |
 | `prism signin` | Open the selected Prism profile to sign in to a Microsoft account that owns Minecraft |

@@ -7,7 +7,11 @@ A fixture under tools/assets/worlds is shared by every version. A launch copies 
 instance and the game opens that copy, so launching one version never changes the world another version stages. The
 one command that writes a save back, `world update`, takes it from the selected version's instance, and a world a
 later Minecraft has saved no longer opens in an earlier one, so the command says which versions the fixture is lost
-to."""
+to.
+
+A fixture written back that way is in the save layout of Minecraft 26.3 and 26.4, which keeps each dimension's
+entities under dimensions/ where a save in the 1.21.1 layout keeps the overworld's in entities/ at its root. Stripping
+saved entities from the staged copy removes the overworld's in either layout."""
 
 import json
 from pathlib import Path
@@ -174,3 +178,67 @@ def test_the_fixture_a_trigger_names_is_the_shared_one_for_every_version(portabl
     assert triggers[DEFAULT] == triggers[LATER]
     assert triggers[LATER]["cameraCanonicalDirectory"] == str(fixture / "cameras")
     assert triggers[LATER]["shotSetDirectory"] == str(assets / "shots")
+
+
+# Where a save keeps each dimension's entities, in the layout of 1.21.1 and in the one 26.3 and 26.4 move it to when
+# they open it.
+ENTITY_FOLDERS = {
+    "1.21.1": {"overworld": "entities", "the_nether": "DIM-1/entities", "the_end": "DIM1/entities"},
+    "26.3 and 26.4": {
+        "overworld": "dimensions/minecraft/overworld/entities",
+        "the_nether": "dimensions/minecraft/the_nether/entities",
+        "the_end": "dimensions/minecraft/the_end/entities",
+    },
+}
+
+
+def stage_entities(data_dir: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, layout: str, config: dict) -> Path:
+    """Stage, with `config`, a fixture whose save holds an entity region in each dimension's folder of `layout`, into
+    the default version's instance. Returns the staged copy."""
+    assets = tmp_path / "assets"
+    fixture = write_fixture(assets)
+    for folder in ENTITY_FOLDERS[layout].values():
+        (fixture / "world" / folder).mkdir(parents=True)
+        (fixture / "world" / folder / "r.0.0.mca").write_bytes(b"entity region")
+    monkeypatch.setattr(util, "ASSETS_DIR", assets)
+    monkeypatch.setenv("RTXREMIX_MINECRAFT_VERSION", DEFAULT)
+    client.active()
+    selection = runner.BenchmarkSelection(
+        world="DemoWorld",
+        camera="simple",
+        world_dir=fixture,
+        world_path=fixture / "world",
+        cameras_dir=fixture / "cameras",
+        camera_path=fixture / "cameras" / "simple.json",
+    )
+    runner.install_fixtures(config, selection)
+    return instance(data_dir, DEFAULT) / "saves" / "rtx-benchmark"
+
+
+@pytest.mark.parametrize("layout", ENTITY_FOLDERS)
+def test_stripping_entities_removes_the_overworlds_from_the_staged_copy_in_either_save_layout(
+    portable_prism_data, tmp_path, monkeypatch, layout
+):
+    folders = ENTITY_FOLDERS[layout]
+    config = {"render": {}, "worldSanitizer": {"stripEntitiesOnStage": True}}
+
+    staged = stage_entities(portable_prism_data, tmp_path, monkeypatch, layout, config)
+
+    assert not (staged / folders["overworld"]).exists()
+    # As in a save in the 1.21.1 layout, the other dimensions keep theirs.
+    assert (staged / folders["the_nether"] / "r.0.0.mca").is_file()
+    assert (staged / folders["the_end"] / "r.0.0.mca").is_file()
+    fixture = tmp_path / "assets" / "worlds" / "DemoWorld" / "world"
+    assert all((fixture / folder / "r.0.0.mca").is_file() for folder in folders.values())
+    report = instance(portable_prism_data, DEFAULT) / "benchmark" / "world-sanitize.json"
+    actions = json.loads(report.read_text(encoding="utf-8"))["actions"]
+    assert [(action["action"], Path(action["path"])) for action in actions] == [
+        ("stripEntities", staged / folders["overworld"])
+    ]
+
+
+@pytest.mark.parametrize("layout", ENTITY_FOLDERS)
+def test_without_the_switch_the_staged_copy_keeps_its_entities(portable_prism_data, tmp_path, monkeypatch, layout):
+    staged = stage_entities(portable_prism_data, tmp_path, monkeypatch, layout, {"render": {}})
+
+    assert all((staged / folder / "r.0.0.mca").is_file() for folder in ENTITY_FOLDERS[layout].values())

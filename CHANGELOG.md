@@ -209,6 +209,11 @@ one by one in a launched game: they build, and the mod's tests pass.
   releases, `doctor` fails for a version the checkout does not build, and a
   packaged install takes the newest packaged JAR and prints the build it
   holds.
+- `--strip-entities` and a fixture's `worldSanitizer.stripEntitiesOnStage`
+  also remove the overworld's saved entities from a save Minecraft 26.3 or
+  26.4 has written, which keeps them in
+  `dimensions/minecraft/overworld/entities`. They used to remove only the
+  root `entities/` folder of a save in the 1.21.1 layout.
 - CI runs as one build workflow: the build and tests of every built Minecraft
   version, 26.3 and 26.4, each version's universal JAR's packaging and
   verification, which checks each bridge DLL against its symbols, and the
