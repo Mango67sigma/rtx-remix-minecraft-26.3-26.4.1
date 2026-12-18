@@ -5530,9 +5530,12 @@ function Select-ReleaseForOtherMods {
       says so. An install is never moved back to an older release this way,
       which would skip the warning about the worlds the newer one saved
       (Confirm-MinecraftVersionMove), and never to a release outside the
-      accepted ones. Without such a release one warning names the mods and
-      the releases they start on, and the run goes on, interactive or not:
-      the player decides what to do with those mods.
+      accepted ones. A Microsoft launcher game folder without the mod, as
+      Uninstall leaves it, counts as on the release the installer's profile
+      for it still starts there (Get-MsProfileRelease), since that release
+      may have saved its worlds. Without such a release one warning names
+      the mods and the releases they start on, and the run goes on,
+      interactive or not: the player decides what to do with those mods.
     #>
     param([string]$McDir, [ValidateSet('Prism', 'Microsoft')] [string]$Launcher)
     $pinning = @(Get-MinecraftPinningMods -McDir $McDir)
@@ -5544,6 +5547,11 @@ function Select-ReleaseForOtherMods {
         $accepted = @($minecraft.acceptedVersions | ForEach-Object { [string]$_ })
     }
     $installed = Get-GameFolderMinecraftVersion -McDir $McDir -Launcher $Launcher
+    $profileOnly = $false
+    if (-not $installed -and $Launcher -eq 'Microsoft') {
+        $installed = Get-MsProfileRelease -McDir $McDir
+        $profileOnly = [bool]$installed
+    }
     $keep = $null
     $back = $null
     foreach ($candidate in $accepted) {
@@ -5558,7 +5566,7 @@ function Select-ReleaseForOtherMods {
     $release = $script:MC_VERSION
     $one = $blocking.Count -eq 1
     if ($keep) {
-        $lead = if ($installed -and (Get-ReleaseName -Release $installed) -ceq (Get-ReleaseName -Release $keep)) {
+        $lead = if ($installed -and -not $profileOnly -and (Get-ReleaseName -Release $installed) -ceq (Get-ReleaseName -Release $keep)) {
             "Keeping this install on Minecraft $keep"
         } else {
             "Installing for Minecraft $keep, not $release"
@@ -5571,7 +5579,12 @@ function Select-ReleaseForOtherMods {
     $it = if ($one) { 'it' } else { 'them' }
     $stays = if ($one) { 'it stays' } else { 'they stay' }
     $why = if ($back) {
-        " This install is on Minecraft $installed, and the installer does not move it back to $($back): Minecraft $back cannot safely open a world that $installed has saved."
+        $on = if ($profileOnly) {
+            "The RTX Remix profile in the Microsoft launcher starts Minecraft $installed in this game folder"
+        } else {
+            "This install is on Minecraft $installed"
+        }
+        " $on, and the installer does not move it back to $($back): Minecraft $back cannot safely open a world that $installed has saved."
     } else { '' }
     Write-Warn "$(Format-PinningMods -Mods $blocking), so Fabric Loader will not start Minecraft $release with $it while $stays in $mods.$why Remove $it from that folder, or replace $it with a build for Minecraft $release."
 }

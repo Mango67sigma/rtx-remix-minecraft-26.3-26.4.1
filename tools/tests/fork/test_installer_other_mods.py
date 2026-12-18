@@ -360,6 +360,64 @@ def test_a_microsoft_launcher_install_on_26_4_1_is_not_kept_on_26_4(bundle: Bund
     assert list(computer.microsoft_profiles()) == [f"fabric-loader-{RELEASE}"]
 
 
+def install_again_after_uninstall(bundle: Bundle, computer: Computer, release: str) -> tuple[str, dict[str, Any]]:
+    """Install the line in the Microsoft launcher, unattended, into its game folder as Uninstall left an install on
+    `release`: the installer's profile for that release and its version entry stay, with a world that release saved,
+    the mod is gone, and Distant Horizons is in mods/. Returns the output and the profile as it was."""
+    left = {
+        "name": PROFILE_NAME,
+        "type": "custom",
+        "lastVersionId": f"fabric-loader-{LOADER}-{release}",
+        "javaArgs": "-Xmx6G",
+    }
+    computer.add_microsoft_launcher({f"fabric-loader-{release}": left})
+    game = computer.game("Microsoft")
+    (game / "versions" / f"fabric-loader-{LOADER}-{release}").mkdir(parents=True)
+    write_world(game / "saves", "My World", 5141 if release == RELEASE else DATA_VERSION_26_4)
+    add_distant_horizons(game)
+    result = run(
+        bundle,
+        computer,
+        mode="Install",
+        unattended=True,
+        minecraft_version=LINE,
+        launcher="Microsoft",
+        mod_loader="Fabric",
+    )
+    return passed(result), left
+
+
+def test_the_profile_an_uninstall_left_on_26_4_1_is_not_moved_back_to_26_4(bundle: Bundle, computer: Computer):
+    calls = computer.add_fabric_installer()
+
+    output, left = install_again_after_uninstall(bundle, computer, RELEASE)
+
+    # The profile says 26.4.1 ran in that folder and may have saved its worlds, so the run is no new install on 26.4.
+    mods = computer.game("Microsoft") / "mods"
+    assert (
+        f"Distant Horizons 3.4.1 starts only on Minecraft 26.4, so Fabric Loader will not start Minecraft 26.4.1 "
+        f"with it while it stays in {mods}. The RTX Remix profile in the Microsoft launcher starts Minecraft 26.4.1 "
+        "in this game folder, and the installer does not move it back to 26.4: Minecraft 26.4 cannot safely open a "
+        "world that 26.4.1 has saved."
+    ) in output
+    assert "Installing for Minecraft" not in output and "Moved the Microsoft launcher profile" not in output
+    assert not calls.exists()
+    assert computer.microsoft_profiles() == {f"fabric-loader-{RELEASE}": left}
+    assert names(mods) == sorted([DISTANT_HORIZONS, FABRIC_API, INSTALLED_JAR])
+
+
+def test_the_profile_an_uninstall_left_on_26_4_sets_the_install_up_for_26_4_again(bundle: Bundle, computer: Computer):
+    calls = computer.add_fabric_installer()
+
+    output, left = install_again_after_uninstall(bundle, computer, KEPT)
+
+    # No install was there to keep, so the line is said as for a new install, and the profile for 26.4 serves it.
+    assert keep_line(computer.game("Microsoft") / "mods", f"Installing for Minecraft {KEPT}, not {RELEASE}") in output
+    assert "Fabric Loader will not start" not in output
+    assert not calls.exists()
+    assert computer.microsoft_profiles() == {f"fabric-loader-{KEPT}": left}
+
+
 def keep_in_the_microsoft_launcher(computer: Computer, folder: Path | None = None) -> dict[str, Any]:
     """An install of the line in the Microsoft launcher that Distant Horizons kept on 26.4, as a run of the installer
     leaves it once the player has taken Distant Horizons out: the installer's profile for 26.4, with the memory the

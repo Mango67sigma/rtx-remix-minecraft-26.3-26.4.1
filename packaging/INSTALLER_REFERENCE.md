@@ -310,7 +310,10 @@ pin, so Fabric API's `~26.4-` does not.
   Minecraft 26.4.1 with it while it stays in <folder>.`, and goes on with the
   chosen release. It never moves an install back to an older release this
   way, since that would skip the warning about the worlds the newer one has
-  saved. An unattended run does the same, and neither asks.
+  saved. In the Microsoft launcher, a game folder that Uninstall took the mod
+  out of is on the release the installer's profile still starts there, which
+  may have saved its worlds, so a profile left on 26.4.1 is not moved back to
+  26.4 either. An unattended run does the same, and neither asks.
 
 The catalog declares the data version of the release a version installs
 alone, 5141 for 26.4.1. For an install kept on 26.4, the checks for worlds a
