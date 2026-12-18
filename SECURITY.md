@@ -13,8 +13,11 @@ to NVIDIA, which does not maintain this repository.
 Please include the following information:
 
 - The `RTX Remix Renderer v<version> initializing` line near the top of
-  `logs\latest.log`, whose version carries the build stamp and commit (or, for
-  a JAR installed by hand, its file name)
+  `logs\latest.log`, whose version carries the build stamp and commit. No file
+  name identifies the build: the installer names the mod
+  `rtx-remix-renderer-fabric.jar`, and a JAR installed by hand keeps the
+  release's name, which gives only the mod version, Minecraft version, and
+  loader
 - The Minecraft version, 26.3, 26.4, or 26.4.1
 - Type of vulnerability and its impact
 - Instructions to reproduce the vulnerability, and proof-of-concept or exploit

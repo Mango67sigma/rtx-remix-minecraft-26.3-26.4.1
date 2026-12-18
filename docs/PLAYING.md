@@ -49,10 +49,13 @@ and there are bugs yet to be found. Two things to know before a long session:
   path tracing is on, as 3.3.4 does. While path tracing is on, its settings show
   LOD shading and transparency as set by RTX Remix; turning path tracing off
   gives them back. It needs more
-  memory than the mod alone: give the game a 6 GB heap, `-Xmx6G`, in place of
-  the 2 GB the installer sets, or its terrain generation stalls the game in
-  garbage collection. With Entity Culling installed, 1.11.3 on 26.3 or 1.12.3
-  on 26.4 and 26.4.1, what it hides from view
+  memory than the mod alone: give the game a 6 GB heap in place of the 2 GB
+  the installer sets, or its terrain generation stalls the game in garbage
+  collection. In Prism, raise the maximum in the Memory group of the
+  instance's Java settings to 6144 MiB; Prism refuses to launch with `-Xmx` in
+  the JVM arguments. In the Microsoft launcher, change `-Xmx2G` to `-Xmx6G` in
+  the profile's JVM arguments. With Entity Culling installed, 1.11.3 on 26.3
+  or 1.12.3 on 26.4 and 26.4.1, what it hides from view
   still casts shadows and shows in reflections, held in the pose it was last seen
   in; a hidden Copper Beacon keeps only its light and its mount.
 - **Scope.** It targets Minecraft 26.3, 26.4, and 26.4.1 only. Blocks, mobs,
@@ -186,7 +189,10 @@ Minecraft 26.3, or 0.169.4+26.4 or newer on 26.4 and 26.4.1.
    `NVIDIA RTX Demo` folder.
 4. Optionally give the instance the JVM arguments the installer would set:
    a 2 GB heap with G1GC, listed as `RECOMMENDED_JVM_ARGS` in
-   [`packaging/installer.ps1`](../packaging/installer.ps1).
+   [`packaging/installer.ps1`](../packaging/installer.ps1). In Prism, set the
+   heap as the maximum in the Memory group of the instance's Java settings,
+   2048 MiB, and put only the other arguments in the JVM arguments, because
+   Prism refuses to launch with `-Xmx` there.
 
 Upgrade, Repair, and Uninstall do not know about a manual install. To update,
 replace the JAR and the pack. To remove the mod, delete the JAR and the files
@@ -295,7 +301,7 @@ has the details.
 | Blocks look flat or plastic, like paper cutouts | Check that RTX Remix Materials is on in Options, Resource Packs; run `install.bat` again with it ticked to add it. Then disable other resource packs to check whether one overrides its textures or sidecars. |
 | The game closes during startup, and `latest.log` says `NVIDIA driver is below the minimum supported by RTX Remix; closing Minecraft` | Update your NVIDIA driver from the NVIDIA app or <https://www.nvidia.com/en-us/drivers/>, then relaunch. The mod closes Minecraft when the driver is too old for the runtime. |
 | `/rtx status` reports `Renderer Initialized: false` | Look for `Failed to initialize RTX Remix renderer` in `logs\latest.log` and read the error that follows. If it names a conf file, check that file; an existing file that fails to load is not automatically replaced. Include the logs when reporting the failure. |
-| The game looks like ordinary Minecraft, and `latest.log` says `RTX Remix needs the OpenGL graphics backend` | The game started on Vulkan. The mod picks OpenGL by itself unless the launcher profile adds `--graphicsBackend` to the game arguments; remove that argument and relaunch. If there is none, OpenGL failed to start; report it with the log. |
+| The game looks like ordinary Minecraft, and `latest.log` says `RTX Remix needs the OpenGL graphics backend, but Minecraft is running on Vulkan` | The game started on Vulkan. The mod picks OpenGL by itself unless the launcher profile adds `--graphicsBackend` to the game arguments; remove that argument and relaunch. If there is none, OpenGL failed to start; report it with the log. The line `RTX Remix needs the OpenGL graphics backend; forcing it` is normal: the mod logs it whenever the launcher names no graphics backend. |
 | On a laptop: the game runs but looks like ordinary Minecraft, or is extremely slow | The display is being driven by the built-in graphics chip. In Windows Settings, Display, Graphics, add `javaw.exe` and set it to High performance, then relaunch. |
 | Windows SmartScreen warns about the Prism Launcher download | Prism Launcher is open-source and is not signed by Microsoft. Choose More info, then Run anyway. You can also install it yourself from <https://prismlauncher.org>, start Prism once, then re-run `install.bat`, which detects it. |
 | The installer does not find your Prism Launcher, such as a portable copy | At the launcher question, choose Use a Prism I already have and enter the folder holding `prismlauncher.exe`. Later runs remember that Prism. |

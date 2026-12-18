@@ -764,9 +764,9 @@ and the instance could not launch before the run either.
 | Flag | Values | Purpose |
 |---|---|---|
 | `-Mode` | `Install`, `Upgrade`, `Repair`, `Uninstall`, `Export` | The operation. Omit for the menu |
-| `-Launcher` | `Prism`, `Microsoft` | Skip the launcher question. Required in `-Unattended` when both are present |
+| `-Launcher` | `Prism`, `Microsoft`, `Both` | Skip the launcher question. Required in `-Unattended` when both launchers are present. `Both` is valid only with `-Mode Uninstall`: it removes the mod from both launchers in one run, and an unattended uninstall with it may leave out `-ModLoader` |
 | `-MinecraftVersion` | A Minecraft version declared by `project-state.json` that the bundle carries (`26.3` or `26.4` for this release), or the release a version installs (`26.4.1` for 26.4) | Select the Minecraft target, and skip the version question. Naming another version than the installed one moves the install. Required for every unattended operation |
-| `-ModLoader` | A loader display name declared by `project-state.json` (`Fabric` for this release's 26.3 and 26.4 targets) | Select the mod loader and packaged JAR. Required for every unattended operation |
+| `-ModLoader` | A loader display name declared by `project-state.json` (`Fabric` for this release's 26.3 and 26.4 targets) | Select the mod loader and packaged JAR. Required for every unattended operation except an uninstall with `-Launcher Both` |
 | `-Unattended` | switch | No prompts, and the launcher is not opened afterwards. Errors instead of questions |
 | `-AcknowledgeDataLoss` | switch | Required alongside `-Unattended -Mode Uninstall` |
 | `-OutputPath` | path ending in `.zip` | Target archive for `-Mode Export`. Required in an unattended export |

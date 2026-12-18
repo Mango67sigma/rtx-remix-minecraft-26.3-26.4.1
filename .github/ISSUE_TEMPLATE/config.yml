@@ -3,9 +3,10 @@ contact_links:
   - name: RTX Remix runtime bug
     url: https://github.com/NVIDIAGameWorks/rtx-remix/issues/new?template=runtime_bug_report.yml
     about: >-
-      Denoiser, DLSS, or frame-generation artifacts, Remix's own menus (Alt+X
-      and RTX Remix Graphics Settings), or a problem that also happens in
-      another RTX Remix game. Not sure which it is? Use the bug report here.
+      Denoiser, DLSS, or frame-generation artifacts, Remix's own menus
+      (Left Alt+X and RTX Remix Graphics Settings), or a problem that also
+      happens in another RTX Remix game. Not sure which it is? Use the bug
+      report here.
   - name: RTX Remix runtime feature request
     url: https://github.com/NVIDIAGameWorks/rtx-remix/issues/new?template=runtime_feature_report.yml
     about: >-

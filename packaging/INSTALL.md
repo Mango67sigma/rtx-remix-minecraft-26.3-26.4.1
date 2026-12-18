@@ -275,7 +275,7 @@ version.
 The RTX Remix runtime also opens its First Use Guide over the title screen at
 each launch, until you choose **Never Show This Again** in it. While the guide
 is open, Minecraft receives no keyboard or mouse input, so the title screen
-ignores clicks. Close the guide, or press Alt+X, to continue.
+ignores clicks. Close the guide, or press Left Alt+X, to continue.
 
 The guide also asks whether RTX Remix may send NVIDIA basic session information
 and crash reports. Both boxes start checked, and closing the guide keeps them as
@@ -319,8 +319,12 @@ which it reads from inside the two JARs because the installed file keeps one
 name, and replaces the mod and its supporting files in the
 launcher that already has them. When the installed mod is already the
 archive's build, it preselects Repair, which reinstalls the same files.
-Launcher, Fabric, and other options are
-preserved. To install into the other launcher instead, choose Install.
+Upgrade and Repair keep the install in its launcher, with its other mods, its
+worlds, and your settings, apart from JVM arguments you agree to replace. They
+set Fabric Loader to the release's version, 0.20.1, and in Prism the
+instance's Fabric API to the release's, removing any other Fabric API version
+from its `mods` folder. To install into the other launcher instead, choose
+Install.
 
 An install made by an earlier release of this port is for Minecraft 26.3 and
 stays on it that way. Choosing Minecraft 26.4.1 at the version question
@@ -443,7 +447,7 @@ if you are wiping it anyway.
 |---|---|
 | The installer says it is running as another account, not as the one signed in to this desktop | It was started with another account's rights, such as an administrator's through Run as administrator, and would install into that account's folders. Close that window and start `install.bat` by double-clicking it |
 | `The installer is running as administrator and cannot tell which account is signed in to this desktop.` | Start `install.bat` by double-clicking it. If Windows starts every program as administrator, run the `runas /trustlevel:0x20000` command the installer prints, in Command Prompt |
-| `More than one mod JAR is in` the `components\fabric` folder, and Install is greyed out | A newer download was extracted over an older one, so the folder holds two components for one Minecraft version. Extract the download into an empty folder and run `install.bat` from there |
+| `More than one component JAR is in` the `components` folder, and Install is greyed out (a run started with `-Mode` says `More than one mod JAR is in` the `components\fabric` folder instead) | A newer download was extracted over an older one, so the folder holds two components for one Minecraft version. Extract the download into an empty folder and run `install.bat` from there |
 | The installer does not ask for the Minecraft version, or offers one version only | The folder holds one version's component. Download the release's installer bundle again and extract all of it into an empty folder |
 | `Move this install back to Minecraft 26.3?` | The install is for Minecraft 26.4 or 26.4.1 and you chose 26.3. The worlds the installer lists were saved by a newer Minecraft, and 26.3 cannot safely open them. Answer No to keep the install where it is, or Yes to move it: the worlds stay in `saves\` untouched either way. See Minecraft 26.3 Or 26.4 |
 | `Move this install back to Minecraft 26.4?` | The install is on Minecraft 26.4.1, and a mod in `mods\`, such as Distant Horizons 3.4.1, starts only on 26.4. The worlds the installer lists were saved by 26.4.1 or a newer Minecraft, and 26.4 cannot safely open them. Answer Yes to move the install back to 26.4 for that mod, or No to keep it on 26.4.1, where Fabric Loader does not start with that mod: the worlds stay in `saves\` untouched either way, and the rest of the run goes on |
@@ -481,7 +485,7 @@ Open an issue at <https://github.com/Mango67sigma/rtx-remix-minecraft-26.3/issue
 for anything about the mod: what
 is in the world and how it looks, the settings screen, `/rtx` commands and
 keys, lighting profiles, the installer, and crashes. Denoiser, DLSS, or
-frame-generation artifacts, Remix's own menus (Alt+X and RTX Remix Graphics
+frame-generation artifacts, Remix's own menus (Left Alt+X and RTX Remix Graphics
 Settings), and anything that also happens in another RTX Remix game belong to
 the runtime. Report those at
 <https://github.com/NVIDIAGameWorks/rtx-remix/issues/new?template=runtime_bug_report.yml>,
