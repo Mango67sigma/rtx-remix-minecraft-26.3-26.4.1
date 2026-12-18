@@ -6,8 +6,8 @@ target and its loader catalog. Minecraft 1.21.1 currently contains Fabric,
 Forge, and NeoForge.
 
 > **Fork note.** This guide is NVIDIA's and describes NVIDIA's targets. This
-> checkout is the unofficial Minecraft 26.3 port, which builds 26.3 on Fabric
-> only and departs from this design in stated ways; see
+> checkout is the unofficial port to Minecraft 26.3 and 26.4, which builds
+> both on Fabric only and departs from this design in stated ways; see
 > [This Fork: The 26.3 Port](#this-fork-the-263-port) at the end.
 
 ## Ownership
@@ -267,9 +267,10 @@ Where the versions differ, the difference goes in the first place that holds
 it: one source for both, when the API both versions share serves and the
 change is neutral for 26.3; a seam, a small class with the same name and
 methods in both trees that holds only the expressions that differ; or, when
-most of a file differs, a whole-file variant. A class 26.4 overrides keeps the
-non-private signatures of 26.3's, which `tools/tests/fork/test_source_inheritance.py`
-checks. [AGENTS.md](../AGENTS.md#source-inheritance) lists what 26.4 holds
+most of a file differs, a whole-file variant. A non-mixin class 26.4 overrides
+keeps the non-private signatures of 26.3's, apart from an `@Override`;
+`tools/tests/fork/test_source_inheritance.py` checks that.
+[AGENTS.md](../AGENTS.md#source-inheritance) lists what 26.4 holds
 today, and
 [CONTRIBUTING.md](../CONTRIBUTING.md#differences-between-the-minecraft-versions)
 how to add to it.

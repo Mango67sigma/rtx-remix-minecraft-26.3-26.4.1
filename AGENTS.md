@@ -336,9 +336,11 @@ then, these rules hold:
 - Upstream's Python tests run against 1.21.1 as their ambient reference target
   (`tools/tests/conftest.py`) and stay as close to byte-identical as possible;
   every assertion about the fork's own versions goes in a file under
-  `tools/tests/fork/`: `*_26_3.py` for 26.3, `*_26_4.py` for 26.4, and
-  `test_source_inheritance.py` for the rules that hold for any version with a
-  `sourceBase`.
+  `tools/tests/fork/`: `*_26_3.py` for 26.3, `*_26_4.py` for 26.4, and a file
+  named for neither for a rule that holds for any version, such as
+  `test_source_inheritance.py` for the rules of any version with a
+  `sourceBase` and `test_release_assembly.py` for the release of whichever
+  versions the catalog builds.
 
 Do not add source preprocessors or runtime version switches.
 
@@ -401,10 +403,14 @@ A difference between the versions goes in the first place that holds it:
    per-quad allocation, no extra render pass (the atlas lookups through
    `AtlasManager`, `Math.clamp` for `Mth.clamp`, `VanillaStarField` reading
    `DefaultVertexFormat.POSITION`).
-2. A seam: a small final class with the same name and methods in both trees,
-   26.3's under `versions/26.3/` and 26.4's at the same path under
+2. A seam: a small class with the same name and methods in both trees, 26.3's
+   under `versions/26.3/` and 26.4's at the same path under
    `versions/26.4/minecraft/main/java/`, holding only the expressions that
-   differ while the logic that calls it stays shared.
+   differ while the logic that calls it stays shared. A seam is a final class,
+   or, where the difference is in a vanilla supertype, a thin base class the
+   mod's classes extend in place of that supertype
+   (`block/FullySyncedBlockEntity`, `block/InputSlot`,
+   `screen/PanelContainerScreen`).
 3. A whole-file 26.4 variant, only when most of the file differs.
 
 `test_source_inheritance.py` requires a non-mixin class 26.4 overrides to
@@ -750,7 +756,7 @@ the far terrain it builds beyond Minecraft's render distance is path traced
 instead of drawn by it.
 Distant Horizons stays the authority on which sections exist, at what detail, and
 whether they are drawn; the mod mirrors each as one retained instance
-(`lod/`). Only `lod/dh/` and the second mixin config's
+(`lod/`). Only `lod/dh/` and the Distant Horizons mixin config's
 `mixin/distanthorizons/` name its types, and `DistantHorizonsSupport` decides for
 both the mixin plugin and the renderer. `LodRenderSectionMixin` copies a
 section's quads at the head of `LodRenderSection.uploadToGpuAsync`, before
@@ -899,7 +905,8 @@ within the `MAX_ENTITIES` budget, and replays the pose recorded on its first
 culled frame under a transform taken fresh each frame: refreshed every 120 sweep
 frames, and only while the sweep reaches it on every frame (`RemixEntityPass`). It
 cancels `BlockEntityRenderDispatcher.tryExtractRenderState` at its head, where no
-RETURN injector sees the cancel, so the third mixin config, applied only while
+RETURN injector sees the cancel, so the Entity Culling mixin config,
+`rtx-remix-renderer.entityculling.mixins.json`, applied only while
 `EntityCullingMixinPlugin` finds the mod and its switch on, wraps the method
 (`mixin/entityculling/`): a block entity left without a state although vanilla's
 own early returns pass keeps its retained parts as last captured
@@ -1045,11 +1052,16 @@ diluting the sampler's candidate pool.
   `tools/tests/fork/test_source_inheritance.py`).
 - Every injector of either version is required (`defaultRequire` 1 in every
   config) apart from the profiling-phase injectors marked `require = 0`, so an
-  anchor a Minecraft version lacks fails that version's `MixinApplicationTest`
-  and its launch. A hook whose anchor differs between the versions is a mixin
-  of each version, a same-name variant or one in that version's own config,
-  never an injector made optional so that it matches on one version and
-  silently misses on the other (`MinecraftTextureTickMixin`).
+  anchor a Minecraft version lacks fails a launch of that version that applies
+  the config. One in the shared or the version config also fails that
+  version's `MixinApplicationTest`, and one in the Distant Horizons config its
+  `DistantHorizonsMixinApplicationTest`. No test applies the Entity Culling
+  config, whose wrap of `BlockEntityRenderDispatcher.tryExtractRenderState`
+  fails only a launch with Entity Culling installed. A hook whose anchor
+  differs between the versions is a mixin of each version, a same-name variant
+  or one in that version's own config, never an injector made optional so
+  that it matches on one version and silently misses on the other
+  (`MinecraftTextureTickMixin`).
 - Nothing outside `lod/dh/` and `mixin/distanthorizons/` names a Distant
   Horizons type, and `DistantHorizonsSupport` gates the hooks and the capture
   together, so without the version's supported Distant Horizons installed,
@@ -1374,8 +1386,10 @@ to a file 26.4 inherits changes both. To run a subset, filter the module task,
 root `test` task accepts no `--tests`. A test tagged `@Tag("fabric")` runs
 instead in `fabricTest`, which `test` depends on: a second JVM under Fabric
 Loader's JUnit runner, where the game's classes load through Knot with the
-access widener and every mixin in effect and the game's registries can be
-bootstrapped. `MixinApplicationTest`, `FluidIdentityTest`, and
+access widener and the mixins in effect and the game's registries can be
+bootstrapped. The Distant Horizons and Entity Culling configs are not in
+effect there, because their plugins apply them only with those mods
+installed. `MixinApplicationTest`, `FluidIdentityTest`, and
 `CopperBeaconContentTest` are three of them; on 26.4, `DynamicTextureHooksTest`
 runs vanilla's own skin, icon, map, glyph-page, and reload code with the
 texture hooks applied, and the 26.4 copy of `RemixSubmitNodeCollectorGlintTest`
