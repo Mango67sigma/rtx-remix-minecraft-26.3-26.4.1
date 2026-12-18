@@ -34,7 +34,9 @@ Three areas have had less attention than the rest:
   only with path tracing off. Distant Horizons has no build for Minecraft
   26.4.1 yet, so use it on Minecraft 26.4: put it in the install's `mods\`
   folder and run the installer again, which sets the install up for 26.4,
-  moving one on 26.4.1 back after it asks about the worlds 26.4.1 has saved.
+  also one already on 26.4.1. Where 26.4.1 has saved worlds in that install,
+  which 26.4 cannot safely open, it names them and asks before it moves the
+  install back, and an unattended run leaves the install on 26.4.1.
 - **A full playthrough.** Blocks, mobs, dimensions, and situations the showcase
   never reaches have had less care, and some will look wrong or run slowly.
 - **Other versions.** This port targets Minecraft 26.3, 26.4, and its hotfix
