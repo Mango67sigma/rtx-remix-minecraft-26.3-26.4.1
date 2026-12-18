@@ -224,23 +224,24 @@ see below.
   choosing Minecraft 26.4.1. Before it changes anything, the installer reads
   every mod directly in that folder. Where one starts only on releases that
   leave 26.4.1 out, it sets the install up for 26.4 instead, which the mod for
-  26.4 and its Fabric API run on too, and says so: `Keeping this install on
-  Minecraft 26.4: Distant Horizons 3.4.1 in <folder> starts only on
-  Minecraft 26.4.` An
-  install already on 26.4.1 moves back to 26.4 the way a move back to 26.3
-  does, and the run says `Moving this install back to Minecraft 26.4`. With
-  no world in `saves\` that 26.4.1 or a newer Minecraft has saved, nothing is
-  lost and nothing is asked. Where there are such worlds, which 26.4 cannot
-  safely open, the installer names them and asks **Move this install back to
-  Minecraft 26.4?** No keeps the install on 26.4.1, warns that Fabric Loader
-  will not start 26.4.1 with that mod, and installs the rest as asked; an
-  unattended run does the same without asking. The worlds stay as they are
-  either way. Run the installer again once those mods have a build for
-  26.4.1, and it moves the install on. Distant Horizons 3.3.4, made for 26.3
-  alone, is named in the same kind of warning when it is left in an install
-  you move to 26.4.1; with it still beside 3.4.1, no Minecraft starts both,
-  and the installer warns and sets up 26.4.1. A Fabric instance of your own
-  that you keep on 26.4 can still take the mod by hand, as
+  26.4 and its Fabric API run on too, and says so. For a new install, or one
+  that moves from 26.3, that is `Installing for Minecraft 26.4, not 26.4.1:
+  Distant Horizons 3.4.1 in <folder> starts only on Minecraft 26.4.`; for one
+  already on 26.4 the line begins `Keeping this install on Minecraft 26.4`
+  instead. An install already on 26.4.1 moves back to 26.4 the way a move
+  back to 26.3 does, and the run says `Moving this install back to Minecraft
+  26.4`. With no world in `saves\` that 26.4.1 or a newer Minecraft has saved,
+  nothing is lost and nothing is asked. Where there are such worlds, which
+  26.4 cannot safely open, the installer names them and asks **Move this
+  install back to Minecraft 26.4?** No keeps the install on 26.4.1, warns that
+  Fabric Loader will not start 26.4.1 with that mod, and installs the rest as
+  asked; an unattended run does the same without asking. The worlds stay as
+  they are either way. Run the installer again once those mods have a build
+  for 26.4.1, and it moves the install on. Distant Horizons 3.3.4, made for
+  26.3 alone, is named in the same kind of warning when it is left in an
+  install you move to 26.4.1; with it still beside 3.4.1, no Minecraft starts
+  both, and the installer warns and sets up 26.4.1. A Fabric instance of your
+  own that you keep on 26.4 can still take the mod by hand, as
   <https://github.com/Mango67sigma/rtx-remix-minecraft-26.3/blob/main/docs/PLAYING.md#installing-without-the-installer>
   describes; the mod's standalone JAR for 26.4 runs on 26.4.
 
@@ -461,7 +462,7 @@ if you are wiping it anyway.
 | `Move this install back to Minecraft 26.4?` | The install is on Minecraft 26.4.1, and a mod in `mods\`, such as Distant Horizons 3.4.1, starts only on 26.4. The worlds the installer lists were saved by 26.4.1 or a newer Minecraft, and 26.4 cannot safely open them. Answer Yes to move the install back to 26.4 for that mod, or No to keep it on 26.4.1, where Fabric Loader does not start with that mod: the worlds stay in `saves\` untouched either way, and the rest of the run goes on |
 | Minecraft 26.4.1 does not start, and Fabric Loader names Distant Horizons | Distant Horizons 3.4.1 starts only on Minecraft 26.4. With it in `mods\`, run `install.bat` again: the installer sets the install up for 26.4, and moves one on 26.4.1 back to it, asking first where 26.4.1 has saved worlds there. It sees only the mods in `mods\` when it runs. If you answered No, or ran it unattended beside such worlds, remove Distant Horizons from `mods\` to play on 26.4.1 |
 | `Fabric Loader will not start Minecraft` ... `with it while it stays in` | A mod in that `mods\` folder names only other Minecraft releases than the one the installer set up, and the game does not start while it is there. Remove it, or replace it with its build for that Minecraft |
-| `Keeping this install on Minecraft 26.4` or `Moving this install back to Minecraft 26.4` | A mod in `mods\` starts only on 26.4, so the install stays on 26.4, or goes back to it, rather than run 26.4.1. The mod for 26.4 runs on 26.4 too. Run the installer again once those mods have a build for 26.4.1 |
+| `Installing for Minecraft 26.4, not 26.4.1`, `Keeping this install on Minecraft 26.4`, or `Moving this install back to Minecraft 26.4` | A mod in `mods\` starts only on 26.4, so the install is set up for 26.4, stays on it, or goes back to it, rather than run 26.4.1. The mod for 26.4 runs on 26.4 too. Run the installer again once those mods have a build for 26.4.1 |
 | `so the game turns it off`, about an installed RTX Remix Materials pack | The pack was installed by an earlier release, for one Minecraft version alone. Run the installer again with RTX Remix Materials ticked, or with `-ArtPack Install`, to replace it with this archive's, which it turns on again where a newer Minecraft has saved the options since the old one was turned off, whether the game or you turned it off |
 | `this download's pack is not made for Minecraft` | The archive's RTX Remix Materials pack does not declare the chosen version's resource pack format, so the game would turn it off. The mod is installed without the pack. Download the release's installer bundle again; if the message stays, report it |
 | Windows SmartScreen warns about the Prism Launcher download | Prism Launcher is open-source and is not signed by Microsoft. Choose More info, then Run anyway. You can also install it yourself from <https://prismlauncher.org>, start it once, then re-run `install.bat`, which detects it |
