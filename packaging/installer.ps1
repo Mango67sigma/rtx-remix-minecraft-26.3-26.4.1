@@ -455,6 +455,31 @@ function Get-PackagedVersionRoot {
     return $null
 }
 
+function Set-LoaderReleaseNames {
+    <#
+      Fork: names what a catalog loader entry $Entry of the version $VersionId
+      registers in a launcher for the Minecraft release $Release it starts:
+      VersionId, the launcher's version entry, and MicrosoftProfileKey, the
+      Microsoft launcher profile key, which the Fabric installer names for
+      the release. The catalog names them for the release the version
+      installs (New-LoaderCatalog), and a run that keeps an install on
+      another release of the line names them again (Set-MinecraftRelease).
+    #>
+    param([Parameter(Mandatory)] $Entry, [Parameter(Mandatory)] [string]$Release, [Parameter(Mandatory)] [string]$VersionId)
+    $loaderVersion = $Entry.LoaderVersion
+    $Entry.VersionId = switch ($Entry.VersionIdKind) {
+        'Fabric' { "fabric-loader-$loaderVersion-$Release" }
+        'Forge' { "$Release-forge-$loaderVersion" }
+        'NeoForge' { "neoforge-$loaderVersion" }
+        default { throw "Loader provider '$($Entry.Provider)' has unknown version ID kind '$($Entry.VersionIdKind)'." }
+    }
+    $Entry.MicrosoftProfileKey = if ($Entry.MicrosoftKind -eq 'Fabric') {
+        "fabric-loader-$Release"
+    } else {
+        "rtx-remix-$($Entry.Id)-$VersionId"
+    }
+}
+
 function New-LoaderCatalog {
     param(
         [Parameter(Mandatory)] [string]$VersionId,
@@ -606,17 +631,7 @@ function New-LoaderCatalog {
         $entry.Companion = $companion
         # Fork: the launcher's version entry and the Fabric installer's
         # profile key name the Minecraft release the loader starts.
-        $entry.VersionId = switch ($provider.VersionIdKind) {
-            'Fabric' { "fabric-loader-$loaderVersion-$release" }
-            'Forge' { "$release-forge-$loaderVersion" }
-            'NeoForge' { "neoforge-$loaderVersion" }
-            default { throw "Loader provider '$providerId' has unknown version ID kind '$($provider.VersionIdKind)'." }
-        }
-        $entry.MicrosoftProfileKey = if ($provider.MicrosoftKind -eq 'Fabric') {
-            "fabric-loader-$release"
-        } else {
-            "rtx-remix-$id-$VersionId"
-        }
+        Set-LoaderReleaseNames -Entry $entry -Release $release -VersionId $VersionId
         $catalog[$id] = [pscustomobject]$entry
     }
     if (-not $catalog.Contains($defaultLoaderId)) {
@@ -684,6 +699,43 @@ function Set-MinecraftVersion {
     $script:MANAGED_JDK_DIR = Join-Path $env:LOCALAPPDATA "RtxRemixMinecraft\jdk-$($minecraft.javaTarget)"
     $script:DEFAULT_LOADER_ID = $selected.DefaultLoaderId
     $script:LOADER_CATALOG = $selected.Loaders
+    # Fork: a run that kept another release of the line before names the
+    # selected version's entries for the release it installs again.
+    foreach ($loader in $selected.Loaders.Values) {
+        Set-LoaderReleaseNames -Entry $loader -Release $selected.Release -VersionId $VersionId
+    }
+}
+
+function Set-MinecraftRelease {
+    <#
+      Fork: makes Minecraft $Release, another release of the selected
+      version's line than the one it installs, the release this run
+      installs: MC_VERSION, and what each of the version's loaders names in
+      a launcher after it (Set-LoaderReleaseNames). Every later step reads
+      those, so the Prism instance's Minecraft, the Fabric installer's
+      version and profile, the profiles a move replaces, the JVM defaults
+      and the messages follow it. The packaged component, its Fabric API and
+      the catalog's data version stay the version's.
+    #>
+    param([Parameter(Mandatory)] [string]$Release)
+    if ($null -eq (Get-PatchOfRelease -Release $Release -Line $script:MC_LINE)) {
+        throw "Minecraft $Release is not a release of the line of Minecraft $($script:MC_LINE)."
+    }
+    # MC_DATA_VERSION stays the line's, the data version of the release the
+    # line installs, 5141 for 26.4.1. The catalog declares no other, and an
+    # earlier release of the line has a lower one. So the checks for worlds
+    # a newer Minecraft has saved name only worlds newer than the line's
+    # release, and miss one that a newer release of the line saved, such as
+    # 26.4.1's beside a kept 26.4: Minecraft itself warns before it opens
+    # such a world. Any lower number would be a guess that names the kept
+    # release's own worlds as newer, which is worse, and a release is kept
+    # only where the install is on no newer one (Select-ReleaseForOtherMods).
+    # A new options.txt is stamped with it too; a game that reads a newer
+    # stamp than its own leaves the options as they are and writes its own.
+    $script:MC_VERSION = $Release
+    foreach ($loader in $script:LOADER_CATALOG.Values) {
+        Set-LoaderReleaseNames -Entry $loader -Release $Release -VersionId $script:MC_LINE
+    }
 }
 
 function Get-OtherBuiltVersions {
@@ -1761,15 +1813,9 @@ function Get-DistModJar {
     return $candidates[0].FullName
 }
 
-function Get-ModJarBuild {
-    <#
-      Fork: what a mod JAR's fabric.mod.json says the JAR is: Version, the
-      mod version its build wrote there (the release's version, the build
-      time and the commit), and Minecraft, the game version it depends on.
-      The installed file has the same name for every build, so this is what
-      tells an installed build from the packaged one. $null for a JAR that
-      does not say: one that cannot be read, or another loader's.
-    #>
+function Read-FabricModJson {
+    # Fork: the fabric.mod.json of the JAR at $Path as an object, or $null
+    # for a JAR that holds none or cannot be read, such as another loader's.
     param([string]$Path)
     if (-not $Path -or -not (Test-Path -LiteralPath $Path -PathType Leaf)) { return $null }
     try {
@@ -1786,10 +1832,25 @@ function Get-ModJarBuild {
         }
         $metadata = $text | ConvertFrom-Json -ErrorAction Stop
     } catch {
-        Write-Trace "Could not read a mod version from ${Path}: $($_.Exception.Message)"
+        Write-Trace "Could not read fabric.mod.json from ${Path}: $($_.Exception.Message)"
         return $null
     }
     if ($metadata -isnot [pscustomobject]) { return $null }
+    return $metadata
+}
+
+function Get-ModJarBuild {
+    <#
+      Fork: what a mod JAR's fabric.mod.json says the JAR is: Version, the
+      mod version its build wrote there (the release's version, the build
+      time and the commit), and Minecraft, the game version it depends on.
+      The installed file has the same name for every build, so this is what
+      tells an installed build from the packaged one. $null for a JAR that
+      does not say: one that cannot be read, or another loader's.
+    #>
+    param([string]$Path)
+    $metadata = Read-FabricModJson -Path $Path
+    if ($null -eq $metadata) { return $null }
     # A placeholder the loader fills in when the game starts names no version.
     $version = [string]$metadata.version
     if ([string]::IsNullOrWhiteSpace($version) -or $version.Contains('${')) { return $null }
@@ -5172,6 +5233,149 @@ function Format-WorldNames {
     return $shown
 }
 
+function Join-Series {
+    # Fork: items as a sentence lists them: "a", "a and b", "a, b and c".
+    # -Clauses separates the last one with ", and", for items that are
+    # clauses of their own.
+    param([string[]]$Items, [switch]$Clauses)
+    $list = @($Items)
+    if ($list.Count -le 1) { return ($list -join '') }
+    $last = if ($Clauses) { ', and ' } else { ' and ' }
+    return (@($list | Select-Object -SkipLast 1) -join ', ') + $last + $list[-1]
+}
+
+function Get-ReleaseName {
+    # Fork: Minecraft $Release as releases are compared: without trailing .0
+    # numbers, which name the same release, so 26.4.0 is 26.4.
+    param([string]$Release)
+    return ($Release -replace '^(\d+\.\d+)(?:\.0)+$', '$1')
+}
+
+function Get-MinecraftPinningMods {
+    <#
+      Fork: the mods in the game folder $McDir that start only on releases
+      of Minecraft they name. Fabric Loader loads every JAR directly in
+      mods\, not in its subfolders, and does not start a Minecraft that one
+      of them leaves out. A mod pins Minecraft when depends.minecraft in its
+      fabric.mod.json is a version string, or a list of them, each naming
+      exactly one release: a bare version, or one prefixed with =. A range,
+      an x or * wildcard, an operator such as >=, <, ~ or ^, or predicates
+      joined by spaces does not pin. The mod's own JAR is not read, and a JAR
+      without a readable fabric.mod.json is skipped. Each is Name, its name
+      in fabric.mod.json or else its id, Version, and Releases, the releases
+      it names, as it names them.
+    #>
+    param([string]$McDir)
+    $found = @()
+    $jars = @(Get-ChildItem -LiteralPath (Join-Path $McDir 'mods') -File -Filter '*.jar' -ErrorAction SilentlyContinue |
+        Where-Object { $_.Extension -ceq '.jar' -and -not $_.Name.StartsWith('.') -and $_.Name -notlike 'rtx-remix-renderer-*.jar' })
+    foreach ($jar in $jars) {
+        $metadata = Read-FabricModJson -Path $jar.FullName
+        if ($null -eq $metadata -or -not $metadata.PSObject.Properties['depends'] -or
+            $metadata.depends -isnot [pscustomobject] -or -not $metadata.depends.PSObject.Properties['minecraft']) { continue }
+        $releases = @()
+        foreach ($predicate in @($metadata.depends.minecraft)) {
+            if ($predicate -is [string] -and $predicate.Trim() -match '^=?(\d+(?:\.\d+)+(?:-[0-9A-Za-z.-]+)?)$') {
+                $releases += $Matches[1]
+            } else {
+                $releases = @()
+                break
+            }
+        }
+        if ($releases.Count -eq 0) { continue }
+        $name = [string]$metadata.id
+        if ($metadata.PSObject.Properties['name'] -and -not [string]::IsNullOrWhiteSpace([string]$metadata.name)) {
+            $name = [string]$metadata.name
+        }
+        $found += [pscustomobject]@{ Name = "$name $([string]$metadata.version)".Trim(); Releases = $releases; File = $jar.Name }
+    }
+    return $found
+}
+
+function Test-ModNamesRelease {
+    # Fork: whether a mod Get-MinecraftPinningMods found names Minecraft $Release.
+    param([pscustomobject]$Mod, [string]$Release)
+    $wanted = Get-ReleaseName -Release $Release
+    return @($Mod.Releases | Where-Object { (Get-ReleaseName -Release $_) -ceq $wanted }).Count -gt 0
+}
+
+function Format-PinningMods {
+    # Fork: the mods $Mods and the releases each starts on, as a sentence
+    # names them, with the folder $Folder, when given, after the first name.
+    param([object[]]$Mods, [string]$Folder)
+    $where = if ($Folder) { " in $Folder" } else { '' }
+    $names = @($Mods | ForEach-Object { $_.Name })
+    $releases = @($Mods | ForEach-Object { Join-Series -Items $_.Releases })
+    if (@($releases | Select-Object -Unique).Count -eq 1) {
+        $verb = if ($names.Count -eq 1) { 'starts' } else { 'start' }
+        return "$(Join-Series -Items $names)$where $verb only on Minecraft $($releases[0])"
+    }
+    $clauses = @("$($names[0])$where starts only on Minecraft $($releases[0])")
+    for ($i = 1; $i -lt $names.Count; $i++) { $clauses += "$($names[$i]) only on Minecraft $($releases[$i])" }
+    return Join-Series -Items $clauses -Clauses
+}
+
+function Select-ReleaseForOtherMods {
+    <#
+      Fork: which release of the selected version's line this run installs,
+      given the other mods in the game folder $McDir, before anything in it
+      changes. The line installs its minecraft.version, and its JAR runs on
+      every release its minecraft.acceptedVersions lists. A mod that pins
+      Minecraft (Get-MinecraftPinningMods) to other releases keeps Fabric
+      Loader from starting that one, as Distant Horizons 3.4.1, made for
+      26.4 alone, does with 26.4.1. Then a release among the accepted ones
+      that every pinning mod names, and that is not older than the Minecraft
+      the install already has (Get-GameFolderMinecraftVersion; a new install
+      has none), is installed instead (Set-MinecraftRelease), and one line
+      says so. An install is never moved back to an older release this way,
+      which would skip the warning about the worlds the newer one saved
+      (Confirm-MinecraftVersionMove), and never to a release outside the
+      accepted ones. Without such a release one warning names the mods and
+      the releases they start on, and the run goes on, interactive or not:
+      the player decides what to do with those mods.
+    #>
+    param([string]$McDir, [ValidateSet('Prism', 'Microsoft')] [string]$Launcher)
+    $pinning = @(Get-MinecraftPinningMods -McDir $McDir)
+    $blocking = @($pinning | Where-Object { -not (Test-ModNamesRelease -Mod $_ -Release $script:MC_VERSION) })
+    if ($blocking.Count -eq 0) { return }
+    $minecraft = $script:PROJECT_CATALOG[$script:MC_LINE].State.minecraft
+    $accepted = @([string]$minecraft.version)
+    if ($minecraft.PSObject.Properties['acceptedVersions'] -and @($minecraft.acceptedVersions).Count -gt 0) {
+        $accepted = @($minecraft.acceptedVersions | ForEach-Object { [string]$_ })
+    }
+    $installed = Get-GameFolderMinecraftVersion -McDir $McDir -Launcher $Launcher
+    $keep = $null
+    $back = $null
+    foreach ($candidate in $accepted) {
+        if (@($pinning | Where-Object { -not (Test-ModNamesRelease -Mod $_ -Release $candidate) }).Count -gt 0) { continue }
+        if ($installed -and (Test-MinecraftVersionNewer -Version $installed -Than $candidate)) {
+            $back = $candidate
+        } elseif (-not $keep -or (Test-MinecraftVersionNewer -Version $candidate -Than $keep)) {
+            $keep = $candidate
+        }
+    }
+    $mods = Join-Path $McDir 'mods'
+    $release = $script:MC_VERSION
+    $one = $blocking.Count -eq 1
+    if ($keep) {
+        $lead = if ($installed -and (Get-ReleaseName -Release $installed) -ceq (Get-ReleaseName -Release $keep)) {
+            "Keeping this install on Minecraft $keep"
+        } else {
+            "Installing for Minecraft $keep, not $release"
+        }
+        $until = if ($one) { 'that mod has a build' } else { 'those mods have builds' }
+        Write-Info "${lead}: $(Format-PinningMods -Mods $blocking -Folder $mods). RTX Remix Renderer runs on Minecraft $(Join-Series -Items $accepted); run the installer again to move up once $until for Minecraft $release."
+        Set-MinecraftRelease -Release $keep
+        return
+    }
+    $it = if ($one) { 'it' } else { 'them' }
+    $stays = if ($one) { 'it stays' } else { 'they stay' }
+    $why = if ($back) {
+        " This install is on Minecraft $installed, and the installer does not move it back to $($back): Minecraft $back cannot safely open a world that $installed has saved."
+    } else { '' }
+    Write-Warn "$(Format-PinningMods -Mods $blocking), so Fabric Loader will not start Minecraft $release with $it while $stays in $mods.$why Remove $it from that folder, or replace $it with a build for Minecraft $release."
+}
+
 function Confirm-MinecraftVersionMove {
     <#
       Fork: says what installing the mod for the selected Minecraft version
@@ -5190,10 +5394,13 @@ function Confirm-MinecraftVersionMove {
       An install on an earlier release of the selected version's line, such
       as Minecraft 26.4 where the version 26.4 installs 26.4.1, is the same
       install and goes on to the release without a word: nothing is lost,
-      since the install does not go back.
+      since the install does not go back. First, though, the other mods in
+      the folder may keep it on a release of the line they start on
+      (Select-ReleaseForOtherMods), and what follows is said for that one.
       Throws 'Cancelled by user.' when the player declines.
     #>
     param([string]$McDir, [ValidateSet('Prism', 'Microsoft')] [string]$Launcher, [switch]$Unattended)
+    Select-ReleaseForOtherMods -McDir $McDir -Launcher $Launcher
     $selected = $script:MC_VERSION
     $installed = Get-GameFolderMinecraftVersion -McDir $McDir -Launcher $Launcher
     if ($installed -ceq $selected) { return }
@@ -5367,6 +5574,11 @@ function Invoke-InstallOrUpgrade {
             $script:PROJECT_CATALOG[$installedLine].Loaders.Contains($selectedLoader.ToLowerInvariant())) {
             Write-Info "This game folder holds an install for Minecraft $installedVersion, which only RTX Remix Renderer's steps move, so the pack and the world are installed for Minecraft $installedVersion."
             Set-MinecraftVersion -VersionId $installedLine
+        }
+        # An install kept on another release of the line, for the player's
+        # other mods, stays on it too.
+        if ($installedLine -ceq $script:MC_LINE -and $installedVersion -cne $script:MC_VERSION) {
+            Set-MinecraftRelease -Release $installedVersion
         }
     }
 
@@ -5597,9 +5809,23 @@ function Write-FinalInstructions {
         $shipped = if ($script:PROJECT_CATALOG.Contains($script:WORLD_MINECRAFT_VERSION)) {
             [int]$script:PROJECT_CATALOG[$script:WORLD_MINECRAFT_VERSION].State.minecraft.dataVersion
         } else { 0 }
-        if ($WorldDataVersion -gt 0 -and $WorldDataVersion -lt $script:MC_DATA_VERSION -and $WorldDataVersion -ne $shipped) {
+        # Fork: a release of the line kept for the player's other mods
+        # (Select-ReleaseForOtherMods) has a data version the catalog does not
+        # declare, below the line's. A world is older than it for certain only
+        # up to the data version of a release the catalog knows is older.
+        $olderUpTo = $script:MC_DATA_VERSION - 1
+        if ($script:MC_VERSION -cne $script:PROJECT_CATALOG[$script:MC_LINE].Release) {
+            $olderUpTo = 0
+            foreach ($version in $script:PROJECT_CATALOG.Values) {
+                $dataVersion = [int]$version.State.minecraft.dataVersion
+                if ($dataVersion -gt $olderUpTo -and (Test-MinecraftVersionNewer -Version $script:MC_VERSION -Than $version.Release)) {
+                    $olderUpTo = $dataVersion
+                }
+            }
+        }
+        if ($WorldDataVersion -gt 0 -and $WorldDataVersion -le $olderUpTo -and $WorldDataVersion -ne $shipped) {
             Write-Host "  $($script:ICON_INFO) The first time, Minecraft $($script:MC_VERSION) upgrades it from the older Minecraft that saved it."
-        } elseif ($WorldDataVersion -ne $script:MC_DATA_VERSION -and $script:MC_VERSION -ne $script:WORLD_MINECRAFT_VERSION) {
+        } elseif ($WorldDataVersion -in @(0, $shipped) -and $script:MC_VERSION -ne $script:WORLD_MINECRAFT_VERSION) {
             Write-Host "  $($script:ICON_INFO) The first time, Minecraft upgrades it from $($script:WORLD_MINECRAFT_VERSION): answer its backup question, then join."
         }
     }

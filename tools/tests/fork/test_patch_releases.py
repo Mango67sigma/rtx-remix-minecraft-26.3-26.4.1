@@ -15,6 +15,8 @@ that uses them."""
 import copy
 import json
 import os
+import shutil
+import subprocess
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -25,7 +27,7 @@ from rtx_tools import loader_registry
 from rtx_tools.loader_registry import ManifestError
 
 from . import ci
-from .installer_bundle import Computer, passed, run, write_bundle
+from .installer_bundle import POWERSHELL, Computer, passed, resource_packs, run, write_bundle
 from .target import CHECKOUT_PROJECT_STATE, FORK_TARGET, REPO_ROOT
 
 LINE = "26.4"
@@ -185,6 +187,34 @@ def test_the_installer_refuses_a_version_that_builds_against_another_minecraft(t
     assert "loaded" not in result.stdout
     error = " ".join((result.stdout + result.stderr).split())
     assert "versions.26.4 must declare minecraft.version (its key or a patch release of it)" in error
+
+
+@windows
+def test_the_migration_selects_a_line_by_any_release_its_jar_runs_on(tmp_path: Path):
+    # The installer passes the migration the release it installs, which may be an earlier one of the line that the
+    # player's other mods keep the install on: 26.4.1 where the line builds against 26.4.2.
+    checkout = tmp_path / "checkout"
+    (checkout / "packaging").mkdir(parents=True)
+    migration = shutil.copy2(REPO_ROOT / "packaging" / "migrate_resource_packs.ps1", checkout / "packaging")
+    state = with_releases("26.4.2", ["26.4", "26.4.1", "26.4.2"])
+    (checkout / "project-state.json").write_text(json.dumps(state), encoding="utf-8")
+    game = tmp_path / "game"
+    game.mkdir()
+
+    def migrate(named: str) -> subprocess.CompletedProcess[str]:
+        (game / "options.txt").write_bytes((resource_packs("fabric", "vanilla") + "\n").encode())
+        command = [*POWERSHELL, "-File", str(migration), "-McDir", str(game), "-LegacyPackName", "RtxRemix-LabPBR"]
+        command += ["-MinecraftVersion", named, "-ModLoader", "Fabric"]
+        return subprocess.run(command, capture_output=True, encoding="utf-8", errors="replace", check=False)
+
+    for named in (LINE, "26.4.1", "26.4.2"):
+        result = migrate(named)
+        assert result.returncode == 0, result.stdout + result.stderr
+        # The line lists no Fabric pack, whichever of its releases names it.
+        assert (game / "options.txt").read_bytes().decode() == resource_packs("vanilla") + "\n", named
+    refused = migrate("26.4.3")
+    assert refused.returncode != 0
+    assert "Minecraft version '26.4.3' has no loader catalog" in " ".join(refused.stderr.split())
 
 
 # --- The build writes the dependency from the catalog ------------------------------------------------------------

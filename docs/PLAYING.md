@@ -36,7 +36,11 @@ and there are bugs yet to be found. Two things to know before a long session:
   terrain is path traced beyond your render distance, up to a sixteenth of the
   graphics card's memory, nearest first. Distant Horizons has no build for
   Minecraft 26.4.1 yet: its 3.4.1 starts only on 26.4. The installer sets up
-  26.4.1, so to use it, add the mod to a Minecraft 26.4 instance by hand, as
+  26.4.1, unless the install's `mods\` folder holds such a mod: it then keeps
+  the install on 26.4, or sets a new one up for 26.4, and says so, and a later
+  run moves it on once the mod has a build for 26.4.1. It does not move an
+  install that is on 26.4.1 already back to 26.4, and warns instead. In a
+  Fabric instance of your own on 26.4, add the mod by hand, as
   [Installing Without The Installer](#installing-without-the-installer)
   describes. On 26.4 it builds its distant terrain from whole blocks while
   path tracing is on, as 3.3.4 does. While path tracing is on, its settings show
@@ -84,7 +88,9 @@ way back leaves the worlds 26.4.1 has saved behind. The installer moves an
 install between the versions in place, keeping your settings and worlds, and
 before a move back to 26.3 it names the worlds a newer Minecraft has saved and
 asks whether to go on. An install made for 26.4 goes on to 26.4.1 at its next
-upgrade without a question.
+upgrade without a question, unless a mod in its `mods\` folder starts only on
+26.4, such as Distant Horizons 3.4.1: the installer then keeps it on 26.4 and
+says so.
 [packaging/INSTALL.md](../packaging/INSTALL.md#minecraft-263-or-264) has the
 details.
 
@@ -292,7 +298,7 @@ has the details.
 | Very choppy at a high render distance | Lower Minecraft's render distance, or pick a lower tier in Options, RTX Remix Settings, RTX Remix Graphics Settings. |
 | The game will not start at all | Launch the **NVIDIA RTX Remix for Minecraft** profile rather than a plain Minecraft one, and confirm the launcher is set to Java 25. |
 | A crash, a black screen, or wrong rendering with other mods installed | Remove the other mods and try again. Mods that change rendering or chunk loading are the likely conflict. If one mod turns out to be the cause, say which in your report. |
-| Fabric Loader will not start Minecraft 26.4.1 and names Distant Horizons | Distant Horizons 3.4.1 starts only on Minecraft 26.4 and has no build for 26.4.1 yet. Remove it from `mods\`, or play it on a Minecraft 26.4 instance, which the mod runs on too. |
+| Fabric Loader will not start Minecraft 26.4.1 and names Distant Horizons | Distant Horizons 3.4.1 starts only on Minecraft 26.4 and has no build for 26.4.1 yet. The installer keeps an install that holds it on 26.4, but does not move one that is on 26.4.1 already back. Remove it from `mods\`, or play it on a Minecraft 26.4 instance, which the mod runs on too. |
 | Minecraft 26.3 warns that a world was saved by a newer version | Minecraft 26.4 or 26.4.1 has opened that world, and 26.3 cannot safely open it again. Do not open it in 26.3; move the install back to 26.4.1 with the installer to play it. |
 
 If none of that helps, the log is the next thing to look at. It is at
@@ -344,7 +350,8 @@ following:
 
 Download the new installer bundle, extract it, and run `install.bat` again.
 Press Enter at the version question to stay on your Minecraft version, where
-the cursor starts; an install made for Minecraft 26.4 is brought up to 26.4.1.
+the cursor starts; an install made for Minecraft 26.4 is brought up to 26.4.1
+unless a mod in its `mods\` folder starts only on 26.4.
 The installer then preselects Upgrade, which updates the launcher that already
 has the mod; choose Install to use the other launcher. Your worlds, settings, and any lighting
 profiles you have edited are kept, profiles you never changed take the new

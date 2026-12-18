@@ -214,7 +214,13 @@ release supports x64 only. The installer installs the mod as
 Prism instance or launcher profile and moves it between the built versions:
 an install still on Minecraft 26.4 counts as the 26.4 line's and goes on to
 26.4.1 without a question, while a move back to 26.3 names the worlds a newer
-Minecraft has saved and asks first. `build`, `test`, `package`, and
+Minecraft has saved and asks first. Before anything changes, the other mods
+in the game folder's `mods/` may keep it on an earlier release of the line:
+one whose `depends.minecraft` names exact releases that leave out the one
+the line installs, as Distant Horizons 3.4.1-26.4 does, keeps the install on
+a release of `acceptedVersions` every such mod names, never one older than
+the install's own, and every launcher name, message, and step follows that
+release (`Select-ReleaseForOtherMods` in `packaging/installer.ps1`). `build`, `test`, `package`, and
 `releaseComponents` never fetch the pack or world. Both were made for 1.21.1:
 `materialsPackMeta` declares in the pack zip a range every built version
 accepts, `min_format` the lowest and `max_format` the highest
@@ -769,7 +775,8 @@ is whole blocks, as with 3.3.4. Distant Horizons discards and rebuilds a
 buffer container whose format no longer matches, so on 26.4 a start rebuilds
 every section once and a stop twice. Distant Horizons 3.4.1-26.4 depends on
 exactly Minecraft 26.4, and Fabric Loader refuses to start 26.4.1 with it, so
-the 26.4 JAR captures it on Minecraft 26.4 alone.
+the 26.4 JAR captures it on Minecraft 26.4 alone, and the installer keeps an
+install that holds it on 26.4.
 `LodTerrain` builds meshes on low-priority threads, nearest
 the camera first (`LodMeshBuilder`: vertex colour over a white texel as albedo,
 water as its own surface with the water material, normals from the face index),

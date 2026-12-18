@@ -36,7 +36,8 @@ one by one in a launched game: they build, and the mod's tests pass.
   or 26.4.1 has opened cannot be opened by 26.3 again, so before it moves an
   install back to 26.3 the installer names the worlds a newer Minecraft has
   saved and asks first; it never changes a world. An install made for 26.4
-  goes on to 26.4.1 without a question.
+  goes on to 26.4.1 without a question, unless its other mods keep it on
+  26.4, as below.
 - Distant Horizons 3.4.1 is supported on Minecraft 26.4, as 3.3.4 is on 26.3,
   and its far terrain is path traced as on 26.3. While path tracing is on,
   the mod has Distant Horizons build that terrain from whole blocks, as 3.3.4
@@ -44,8 +45,14 @@ one by one in a launched game: they build, and the mod's tests pass.
   path tracing off, Distant Horizons builds and draws its own terrain again.
   Distant Horizons has no build for 26.4.1 yet, and
   3.4.1 starts only on 26.4, so a player who uses it stays on 26.4, which the
-  mod runs on too. The installer moves an install to 26.4.1 and does not warn
-  about Distant Horizons.
+  mod runs on too.
+- The installer reads the other mods in an install's `mods\` folder before it
+  changes anything. Where one starts only on Minecraft 26.4, such as Distant
+  Horizons 3.4.1, it keeps the install on 26.4, or sets a new one up for 26.4,
+  instead of 26.4.1, and says so; run it again once those mods have a build
+  for 26.4.1 to move up. It never moves an install that is on 26.4.1 already
+  back to 26.4: it warns that Fabric Loader will not start 26.4.1 with that
+  mod, as it warns about a mod made for another Minecraft version alone.
 - With Entity Culling, use its build for your Minecraft version: 1.11.3 on
   26.3, 1.12.3 on 26.4 and 26.4.1.
 - The Lighting settings page has a Held Lights group with an **Underwater
