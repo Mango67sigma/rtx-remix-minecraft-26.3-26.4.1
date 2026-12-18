@@ -1305,10 +1305,15 @@ diluting the sampler's candidate pool.
   `tools/tests/benchmark/` run against this checkout's catalog cut down to
   1.21.1, the target they were written for
   (`tools/tests/fork/installer_reference.py`). The fork's,
-  `tools/tests/fork/test_installer_*.py`, run the installer under Windows
-  PowerShell 5.1 as `install.bat` does, most of them in a scratch bundle and
-  computer that `tools/tests/fork/installer_bundle.py` lays out, where only
-  what a test cannot have, such as the network and the console, is replaced.
+  `tools/tests/fork/test_installer_*.py` and
+  `tools/tests/benchmark/test_installer_upgrade.py`, which moves an install
+  NVIDIA's installer made for 1.21.1 to 26.3, its Java included, against the
+  checkout's own catalog, run the installer under Windows PowerShell 5.1 as
+  `install.bat` does, most of them in a scratch bundle and computer that
+  `tools/tests/fork/installer_bundle.py` lays out, where only what a test
+  cannot have, such as the network and the console, is replaced.
+  `tools/tests/fork/test_installer_reference_catalog.py` runs what the fork
+  added under the cut-down catalog.
 
 ## Integrated JNI Wrapper
 
