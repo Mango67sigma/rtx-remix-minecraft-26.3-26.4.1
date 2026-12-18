@@ -123,7 +123,7 @@ fixtures, the results, and the runtime are shared
 The neutral root applies no loader plugin. `project-state.json` is the
 schema-versioned authority for the repository's Minecraft targets, Java
 targets, support tiers, loader catalogs, dependency pins, module paths, and
-the mod version (`mod.version`, 0.1.4 on this fork's release line). A release
+the mod version (`mod.version`, 0.1.5 on this fork's release line). A release
 commit raises it and changes everything else that
 [Releases](CONTRIBUTING.md#releases) lists, the two fork tests that pin it
 among them, and the label of the last section of the shipped payload history

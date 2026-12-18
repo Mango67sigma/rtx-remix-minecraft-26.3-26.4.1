@@ -9,7 +9,7 @@ and the project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 The version in a release is `mod.version` in `project-state.json`, and it is
 also part of every release file name.
 
-## Unreleased
+## 0.1.5 - 2026-12-18
 
 This release adds Minecraft 26.4 and its hotfix 26.4.1 beside 26.3, and
 NVIDIA's changes to the project through 2026-12-17 are merged and carried over
@@ -19,62 +19,73 @@ one by one in a launched game: they build, and the mod's tests pass.
 
 ### Added
 
-- **Minecraft 26.4 and 26.4.1.** The mod runs on Minecraft 26.4 and its
-  hotfix 26.4.1 as well as on 26.3, with Fabric. One download carries both
-  versions: the installer asks which Minecraft to set up, Minecraft 26.3 or
-  Minecraft 26.4.1, and the release lists one standalone mod for each,
+- **Minecraft 26.4 and 26.4.1.** The mod runs on Minecraft 26.4 and its hotfix
+  26.4.1 as well as on 26.3, with Fabric. One download carries both versions:
+  the installer asks which Minecraft to set up, Minecraft 26.3 or Minecraft
+  26.4.1, and the release lists one standalone mod for each,
   `rtx-remix-renderer-<version>-mc26.3-fabric.jar` for 26.3 and
-  `rtx-remix-renderer-<version>-mc26.4.1-fabric.jar` for 26.4 and 26.4.1.
-  On 26.4 and 26.4.1 the mod needs Java 25, Fabric Loader 0.20.1 or newer,
-  and Fabric API 0.169.4+26.4 or newer; the installer sets up
-  0.169.5+26.4.1. 26.3 stays the default. On Minecraft 26.4 the showcase
-  world renders as it does on 26.3, and as fast, with the default graphics
-  and with Fabulous, and signs and text displays, enchanted armour and
-  swords, chests, banners, the beacon beam, the Copper Beacon, falling water
-  and lava, rain, thunder, snow, and a held torch at night look the same on
-  both. These checks ran on Minecraft 26.4.
+  `rtx-remix-renderer-<version>-mc26.4.1-fabric.jar` for 26.4 and 26.4.1. On
+  26.4 and 26.4.1 the mod needs Java 25, Fabric Loader 0.20.1 or newer, and
+  Fabric API 0.169.4+26.4 or newer; the installer sets up 0.169.5+26.4.1. 26.3
+  stays the default. On Minecraft 26.4 the showcase world renders as it does on
+  26.3, and as fast, with the default graphics and with Fabulous, and signs and
+  text displays, enchanted armour and swords, chests, banners, the beacon beam,
+  the Copper Beacon, falling water and lava, rain, thunder, snow, and a held
+  torch at night look the same on both. These checks ran on Minecraft 26.4. On
+  26.4.1 the showcase-world benchmark runs without an error and looks as it
+  does on 26.4, and maps in item frames and in the hand, glowing outlines, and
+  a downloaded skin on a mannequin and a player head look as they do on 26.3.
 - The installer moves an install from one Minecraft version to the other in
   place, keeping its settings, packs, and worlds. A world that Minecraft 26.4
-  or 26.4.1 has opened cannot be opened by 26.3 again, so before it moves an
-  install back to 26.3 the installer names the worlds a newer Minecraft has
-  saved and asks first; a move never changes a world. An install made for 26.4
-  goes on to 26.4.1 without a question, unless its other mods keep it on
-  26.4, as below. In the Microsoft launcher, an install whose profile you gave
-  a game folder of its own moves in that folder, and one profile is left.
+  or 26.4.1 has opened cannot safely be opened by 26.3 again: 26.3 warns that
+  downgrading a world is not supported and could corrupt it. So before it moves
+  an install back to 26.3, the installer names the worlds a newer Minecraft has
+  saved and asks first; a move never changes a world. A new install into a
+  folder that already holds such worlds, such as a Microsoft launcher folder
+  shared with a vanilla 26.4.1, names them too, and a Showcase World a newer
+  Minecraft has saved is kept with a warning. An install made for 26.4 goes on
+  to 26.4.1 without a question, unless its other mods keep it on 26.4, as
+  below. In the Microsoft launcher, an install whose profile you gave a game
+  folder of its own moves in that folder, and one profile is left; a move also
+  removes the other version's Fabric API from the shared `mods\` folder, and
+  Uninstall removes both. For scripted installs, `-MinecraftVersion` takes the
+  release as well as the version, so `26.4.1` selects the 26.4 line as `26.4`
+  does.
 - Distant Horizons 3.4.1 is supported on Minecraft 26.4, as 3.3.4 is on 26.3,
-  and its far terrain is path traced as on 26.3. While path tracing is on,
-  the mod has Distant Horizons build that terrain from whole blocks, as 3.3.4
-  does, without its block models, sloped water, or textured grass tops; with
-  path tracing off, Distant Horizons builds and draws its own terrain again.
-  Distant Horizons has no build for 26.4.1 yet, and
-  3.4.1 starts only on 26.4, so a player who uses it stays on 26.4, which the
-  mod runs on too.
+  and its far terrain is path traced as on 26.3. While path tracing is on, the
+  mod has Distant Horizons build that terrain from whole blocks, as 3.3.4 does,
+  without its block models, sloped water, or textured grass tops; with path
+  tracing off, Distant Horizons builds and draws its own terrain again. Distant
+  Horizons has no build for 26.4.1 yet, and its 3.4.1 build for 26.4 starts
+  only on 26.4, so a player who uses it stays on 26.4, which the mod runs on
+  too. Its 3.4.0 and 3.4.1 builds for 26.3 are not path traced: on 26.3 the mod
+  still supports 3.3.4 alone.
 - The installer reads the other mods in an install's `mods\` folder before it
   changes anything. Where one starts only on Minecraft 26.4, such as Distant
-  Horizons 3.4.1, it keeps the install on 26.4, or sets a new one up for 26.4,
-  instead of 26.4.1, and says so; run it again once those mods have a build
-  for 26.4.1 to move up. To use Distant Horizons 3.4.1 with the installer,
-  put it in the install's `mods\` folder, in place of Distant Horizons 3.3.4
-  on an install for 26.3, and run `install.bat` again, choosing Minecraft
-  26.4.1. It names the worlds in `saves\` that 26.4.1 or a newer Minecraft
-  has saved, which 26.4 cannot safely open, such as those of a vanilla 26.4.1
-  that shares the Microsoft launcher's game folder, and leaves them as they
-  are. An install already on 26.4.1 moves back to 26.4 the way a move back to
-  26.3 does: with no such world it moves without a question; with some, the
-  installer names them and asks first, and No keeps the install on 26.4.1
-  with a warning that Fabric Loader will not start 26.4.1 with that mod, and
-  goes on. An unattended run keeps it on 26.4.1 beside such worlds and says
-  so. A mod that names exact Minecraft releases, such as Distant Horizons
-  3.3.4, which names 26.3 alone, is named in the same kind of warning where
-  the release the run installs is not among them. A mod that declares a range
-  of releases is not named, even where Fabric Loader refuses it, as it
-  refuses Entity Culling 1.11.3, which declares `~26.3`, on 26.4.1. In the
-  Microsoft launcher, an install is on the Minecraft its profile starts, also
-  one you renamed; with no such profile left, the installer sets it up as a
-  new one. Where a profile you renamed runs the install from a game folder
-  you gave it, a move back to 26.4 checks and installs into that folder, and
-  the installer's profile for 26.4 runs from it beside yours, which stays as
-  it is, on 26.4.1: the installer says that yours will not start while
+  Horizons 3.4.1's build for 26.4, it keeps the install on 26.4, or sets a new
+  one up for 26.4, instead of 26.4.1, and says so; run it again once those mods
+  have a build for 26.4.1 to move up. To use Distant Horizons 3.4.1 with the
+  installer, put its build for Minecraft 26.4 in the install's `mods\` folder,
+  in place of Distant Horizons 3.3.4 on an install for 26.3, and run
+  `install.bat` again, choosing Minecraft 26.4.1. It names the worlds in
+  `saves\` that 26.4.1 or a newer Minecraft has saved, which 26.4 cannot safely
+  open, such as those of a vanilla 26.4.1 that shares the Microsoft launcher's
+  game folder, and leaves them as they are. An install already on 26.4.1 moves
+  back to 26.4 the way a move back to 26.3 does: with no such world it moves
+  without a question; with some, the installer names them and asks first, and
+  No keeps the install on 26.4.1 with a warning that Fabric Loader will not
+  start 26.4.1 with that mod, and goes on. An unattended run keeps it on 26.4.1
+  beside such worlds and says so. A mod that names exact Minecraft releases,
+  such as Distant Horizons 3.3.4, which names 26.3 alone, is named in the same
+  kind of warning where the release the run installs is not among them. A mod
+  that declares a range of releases is not named, even where Fabric Loader
+  refuses it, as it refuses Entity Culling 1.11.3, which declares `~26.3`, on
+  26.4.1. In the Microsoft launcher, an install is on the Minecraft its profile
+  starts, also one you renamed; with no such profile left, the installer sets
+  it up as a new one. Where a profile you renamed runs the install from a game
+  folder you gave it, a move back to 26.4 checks and installs into that folder,
+  and the installer's profile for 26.4 runs from it beside yours, which stays
+  as it is, on 26.4.1: the installer says that yours will not start while
   Distant Horizons 3.4.1 is in that folder.
 - With Entity Culling, use its build for your Minecraft version: 1.11.3 on
   26.3, 1.12.3 on 26.4 and 26.4.1. When the installer moves an install
@@ -100,17 +111,21 @@ one by one in a launched game: they build, and the mod's tests pass.
   the precision it has near spawn: positions are sent to RTX Remix relative
   to a point near the camera that moves along in 512-block steps, rather than
   as world coordinates. NVIDIA checked on 1.21.1, out to ten million blocks,
-  that the rendering errors that grew with distance are gone. `-Drtxremix.renderOrigin=false` brings the old behaviour
-  back for comparison.
+  that the rendering errors that grew with distance are gone.
+  `-Drtxremix.renderOrigin=false` brings the old behaviour back for
+  comparison. The sky's ambient light now reaches the scene there as it does
+  near spawn: it was a square of light 8,000 blocks across over the world's
+  centre, so more than about 4,000 blocks from the centre the scene lost it,
+  and it now follows the camera.
 - When a launcher starts the game in a folder other than its game directory,
   as the Minecraft Launcher does with a custom game directory, RTX Remix now
   reads `rtx.conf` and keeps its logs, caches and `rtx-remix\` folder in the
   game directory. It used to run on its own defaults there, which could
   scramble block faces under a pack with height maps. The mod's own `crash\`
   folder, with its crash reports and minidumps, is now in the game directory
-  too, where it used to be in the folder the launcher started in. `user.conf`
-  and `imgui.ini` still stay in the folder the launcher started in, and a
-  `user.conf` in the game directory that will not be read is logged.
+  too, where it used to be in the folder the launcher started the game in.
+  `user.conf` and `imgui.ini` still stay in that folder, and a `user.conf` in
+  the game directory that will not be read is logged.
 - RTX Remix's crash reports and session data name the mod, its version and
   build, the Minecraft version and the loader, where they used to say only
   `java.exe` or `javaw.exe`. The name they carry is this port's,
@@ -125,10 +140,14 @@ one by one in a launched game: they build, and the mod's tests pass.
   `runtime\`; the installer joins the chosen version's mod and the runtime
   and installs the mod as `mods\rtx-remix-renderer-fabric.jar`, as before.
   Unlike the JAR that 0.1.4's bundle kept under `mods\fabric\`, the bundle's
-  mod files cannot be installed by hand: for a manual install, take the
-  standalone mod for your Minecraft version, now named without the build
-  stamp, `rtx-remix-renderer-<version>-mc<minecraft>-fabric.jar`. On a
-  Windows ARM64 computer the installer now stops before it changes anything
+  mod files carry no runtime and are for the installer only: for a manual
+  install, take the standalone mod for your Minecraft version, now named
+  without the build stamp,
+  `rtx-remix-renderer-<version>-mc<minecraft>-fabric.jar`. The newer runtime
+  makes the downloads larger: the bundle is 745 MB, up from 712 MB, though it
+  now carries both versions, each standalone mod is 508 MB, up from 478 MB,
+  and the runtime unpacks into `remix-sdk\` about 90 MB more than before. On
+  a Windows ARM64 computer the installer now stops before it changes anything
   and says that the release supports x64 only.
 - RTX Remix Materials declares the resource pack formats of Minecraft 26.3 and
   26.4 as one range, so both versions keep it turned on. The pack an earlier
@@ -149,22 +168,25 @@ one by one in a launched game: they build, and the mod's tests pass.
 - The mod finds every texture atlas through Minecraft's atlas manager, the
   only way to find one on 26.4. On 26.3 too, a layer whose texture is an atlas
   another mod registered only with the texture manager, past Fabric API's
-  atlas registry, is no longer drawn, and the log says the atlas belongs to no
-  stitched atlas.
+  atlas registry, is no longer drawn, and the log says
+  `Atlas texture <texture> belongs to no stitched atlas`.
 - Export's `README.txt` names the Minecraft version the exported instance
   runs.
 - The mod moves to a newer RTX Remix runtime, `2555bbc3`, with Remix API
-  0.19.0.
+  0.19.0. In the showcase-world benchmark a frame takes about 0.5 ms longer
+  than with 0.1.4, about 8.4 ms against 7.85 ms, all of it in the runtime's
+  present.
 
 ### Fixed
 
-- Open water seen at a low angle reflects the sky evenly again. The waves'
-  surface directions were handed to RTX Remix in a form it reads
-  differently, so the reflection came out blotchy.
+- Open water seen at a low angle reflects the sky evenly. Every earlier release
+  handed RTX Remix the waves' surface directions in a form it reads
+  differently, both in the texture shipped up to 0.1.3 and in the one 0.1.4
+  generates, so the reflection came out blotchy.
 - While RTX Remix compiles its shaders, on a first launch or after a driver or
-  runtime update, the loading screen and the world no longer show the
-  previous frame doubled and upside down: Minecraft's own picture stays on
-  screen until RTX Remix draws.
+  runtime update, the world no longer shows the previous frame doubled and
+  upside down once the loading screen has closed: until RTX Remix draws, the
+  screen shows what Minecraft draws itself, the sky and the HUD.
 - A resource reload no longer uploads atlas textures that nothing reads: a
   second copy of the block atlas and one set of textures per block sprite are
   gone, so each reload leaves less video memory behind. The runtime still
@@ -175,39 +197,50 @@ one by one in a launched game: they build, and the mod's tests pass.
   as a `single` alias named `panel_n` that points at stone, is kept as a
   texture again. Only a sidecar with its own texture file is kept out of the
   atlas.
-- An interrupted update of the shipped lighting profiles, the runtime
-  textures or a missing `rtx.conf` no longer leaves a half-written file behind
-  that later launches would keep as your edit. Each file is written beside its
-  target first and moved into place only once complete.
+- An interrupted write of a shipped lighting profile no longer leaves a
+  half-written file that later launches would keep as your edit, and an
+  interrupted restore of a missing `rtx.conf` no longer leaves a truncated one
+  that stayed until the mod was next updated. Each of these files, and each
+  runtime texture, is written beside its target, flushed to disk, and moved
+  into place only once complete, and a failed write leaves no `.staging` file
+  behind.
 - An installer run over an install of 0.1.4 offers Upgrade, not Repair. Since
   0.1.4 the installed mod has one name for every build, so comparing names
   took any build for the installed one. The installer now reads which build
   each JAR holds, and for which Minecraft version, and shows both beside the
   file names.
-- A mod JAR built for another architecture now says to install the JAR for
-  this computer's architecture, where it named a "dual-platform" JAR that no
-  release has.
+- A mod JAR built for another architecture no longer suggests a "dual-platform"
+  JAR, which no release has: it says to install the matching JAR and names the
+  runtime folder of the architecture the computer needs, such as
+  `remix-sdk-arm64`. No release of this port has a JAR for Windows ARM64.
 
 ### For Contributors
 
 - Minecraft 26.4 is built beside 26.3 from one checkout. `versions/26.4/`
   holds only the files that differ and compiles 26.3's sources beneath them:
   `sourceBase` in `project-state.json` names the version it inherits, a file
-  under `versions/26.4/` hides 26.3's at the same path, and
-  `versions/26.4/base-excludes.txt` lists the 26.3 files it leaves out. A
-  mixin only one version has goes in that version's
-  `rtx-remix-renderer.version.mixins.json`.
-  `.\gradlew.bat build "-PmcVersion=26.4"` builds it, and `printSourceRoots`
-  lists what it overrides and excludes. [AGENTS.md](AGENTS.md#source-inheritance) and
+  under `versions/26.4/` hides 26.3's at the same path relative to its source
+  root, so a renderer-core class is overridden from
+  `versions/26.4/minecraft/main/java/`, and `versions/26.4/base-excludes.txt`
+  lists the 26.3 files it leaves out. A mixin only one version has goes in
+  that version's `rtx-remix-renderer.version.mixins.json`, or, for Distant
+  Horizons, in its `rtx-remix-renderer.distanthorizons.mixins.json`.
+  `tools/tests/fork/test_source_inheritance.py` fails when a class 26.4
+  overrides lacks a public, protected or package-private method or
+  constructor of 26.3's, an `@Override` excepted, and when a file under
+  `versions/26.4/minecraft/` imports a loader API without overriding a 26.3
+  file that does. `.\gradlew.bat build "-PmcVersion=26.4"` builds it, and
+  `printSourceRoots` lists what it overrides and excludes.
+  [AGENTS.md](AGENTS.md#source-inheritance) and
   [CONTRIBUTING.md](CONTRIBUTING.md#differences-between-the-minecraft-versions)
   say where a difference between the versions goes.
 - The Fabric build of the fork's versions is `gradle/fabric-module.gradle`,
   which now holds the unconditional JVM arguments that must stay equal to the
   installer's `RECOMMENDED_JVM_ARGS`; `versions/<version>/fabric/build.gradle`
-  keeps only the Loom plugin, the optional mods its version compiles against,
-  and the `apply`. A test that reads a source file names it by its path in a
-  source root and finds it through `TargetSources`, so that it reads 26.4's
-  override where there is one.
+  keeps only its plugins, Fabric Loom and `java`, the optional mods its
+  version compiles against, and the `apply`. A test that reads a source file
+  names it by its path in a source root and finds it through `TargetSources`,
+  so that it reads 26.4's override where there is one.
 - The 26.4 target builds and tests against Minecraft 26.4.1, and its JAR
   depends on exactly 26.4 and 26.4.1. A catalog version's `minecraft.version`
   may now be a patch release of its key, and `minecraft.acceptedVersions`
@@ -228,16 +261,18 @@ one by one in a launched game: they build, and the mod's tests pass.
   mixins against the Distant Horizons jar each version compiles against.
 - The developer tools build and launch either version:
   `--minecraft-version 26.4` launches Minecraft 26.4.1 in a Prism instance of
-  its own, `rtx-remix-dev-mc26.4`, apart from 26.3's. A benchmark records the
-  Minecraft release it ran, `compare` warns when two runs measured different
-  releases, `doctor` fails for a version the checkout does not build, and a
-  packaged install takes the newest packaged JAR and prints the build it
-  holds. A benchmark on the release runtime packages a self-contained JAR for
-  the computer's architecture and installs it in the Prism instance, so that
-  it measures the runtime players get, where it used to run the development
-  JAR; a `--sdk-variant tracy` run still does. `world update` says which
-  built versions can no longer open a save it writes back from a newer
-  version's instance.
+  its own, `rtx-remix-dev-mc26.4`, followed by the checkout's name and a
+  digest under an installed Prism, apart from 26.3's. `list` and the results
+  dashboard show the Minecraft release a benchmark ran, which results already
+  recorded, `compare` warns when two runs measured different releases,
+  `doctor` fails for a version the checkout does not build, and a packaged
+  install takes the newest packaged JAR and prints the build it holds. A
+  benchmark on the release runtime packages a self-contained JAR for the
+  computer's architecture and installs it in the Prism instance, so that it
+  measures the runtime players get, where it used to run the development JAR;
+  a `--sdk-variant tracy` run still does. `world update` says which built
+  versions can no longer open a save it writes back from a newer version's
+  instance.
 - `--strip-entities` and a fixture's `worldSanitizer.stripEntitiesOnStage`
   also remove the overworld's saved entities from a save Minecraft 26.3 or
   26.4 has written, which keeps them in
@@ -250,19 +285,28 @@ one by one in a launched game: they build, and the mod's tests pass.
 - The mod JAR no longer carries the bridge's debug symbols,
   `remixbridge.pdb`, so the `remix-sdk\` folder it unpacks has none either,
   and packaging refuses a JAR or an installer runtime that holds a PDB. The
-  release workflow keeps each release's `remixbridge.dll` and
-  `remixbridge.pdb` as the `minecraft-bridge-release` Actions artifact, the
-  pair a debugger needs for the bridge's frames in a crash dump.
+  release workflow uploads the `remixbridge.dll` and `remixbridge.pdb` it
+  built as the `minecraft-bridge-release` Actions artifact, the pair a
+  debugger needs for the bridge's frames in a crash dump. A release built by
+  hand, as this fork's are, has no such artifact: keep that build's pair from
+  `build\native\win64\` privately, since the PDB holds the build's local
+  paths.
+- Every position the mod submits to RTX Remix is relative to `RenderOrigin`,
+  subtracted in double precision before the cast to float, and the Java
+  wrapper has `RemixAPI.setWorldOrigin`; new capture code follows the same
+  rule (NVIDIA's #136, carried over to 26.3).
+- `AtlasLookupBoundaryTest` fails any method that asks `TextureManager` for a
+  texture and narrows it to `TextureAtlas`: every atlas is looked up through
+  `AtlasManager`, the only way that finds one on 26.4.
 - `package` builds one universal JAR, and `-Parch=win64` one JAR for that
   architecture, named from the catalog's `packagedArtifact`. Universal means
   every architecture the catalog's `architectures` declares, which this fork
   sets to `["win64"]`: the JAR, the installer bundle, the release tasks, the
   bridge symbol check and CI cover x64 alone and need no ARM64 toolset, and
   Gradle refuses `-Parch=arm64`. `releaseComponents`, `releaseArchive` and
-  `stageReleaseAssets` refuse `-Parch`, so a hand-built release is
-  `.\tools\rtx.bat release` on an x64 computer, which runs
-  `releaseComponents "-PmcVersion=26.4"` and then `stageReleaseAssets`. The
-  build version no longer carries an architecture suffix.
+  `stageReleaseAssets` refuse `-Parch`, so a release, which 0.1.4 built with
+  `-Parch=win64`, is now built without it. The build version no longer
+  carries an architecture suffix.
 - The build runs on Gradle 9.9.4 with Fabric Loom 1.20.2, the Loom
   Minecraft 26.4 needs.
 - The developer tools need Pillow 13.0 or newer, and a Tracy benchmark finds
