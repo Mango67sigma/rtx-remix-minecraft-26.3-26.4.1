@@ -327,11 +327,12 @@ name, and replaces the mod and its supporting files in the
 launcher that already has them. When the installed mod is already the
 archive's build, it preselects Repair, which reinstalls the same files.
 Upgrade and Repair keep the install in its launcher, with its other mods, its
-worlds, and your settings, apart from JVM arguments you agree to replace. They
-set Fabric Loader to the release's version, 0.20.1, and in Prism the
-instance's Fabric API to the release's, removing any other Fabric API version
-from its `mods` folder. To install into the other launcher instead, choose
-Install.
+worlds, and your settings, apart from JVM arguments you agree to replace; in
+Prism, replacing them also sets the instance's memory to the recommended
+2048 MiB. They set Fabric Loader to the release's version, 0.20.1, and in
+Prism the instance's Fabric API to the release's, removing any other Fabric
+API version from its `mods` folder. To install into the other launcher
+instead, choose Install.
 
 An install made by an earlier release of this port is for Minecraft 26.3 and
 stays on it that way. Choosing Minecraft 26.4.1 at the version question

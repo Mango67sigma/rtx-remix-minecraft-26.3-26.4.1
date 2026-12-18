@@ -201,9 +201,12 @@ Minecraft 26.3, or 0.169.4+26.4 or newer on 26.4 and 26.4.1.
    Prism refuses to launch with `-Xmx` there.
 
 Upgrade, Repair, and Uninstall do not know about a manual install. To update,
-replace the JAR and the pack. To remove the mod, delete the JAR and the files
-it unpacked, which [packaging/INSTALL.md](../packaging/INSTALL.md#uninstall)
-lists.
+replace the JAR and the pack, the pack even when its file name has not
+changed: the name carries the pack's own version, and a release can change
+which Minecraft versions the pack declares. A copy an earlier release shipped
+may declare 26.3's resource pack format alone, which 26.4 and 26.4.1 turn
+off. To remove the mod, delete the JAR and the files it unpacked, which
+[packaging/INSTALL.md](../packaging/INSTALL.md#uninstall) lists.
 
 ## First Launch
 
@@ -317,6 +320,7 @@ has the details.
 | Fabric Loader will not start Minecraft and says that a mod, such as Entity Culling, needs another Minecraft version | That mod's build in `mods\` is for another Minecraft version, such as the one the install was on before you moved it: the installer leaves the mods you added as they are. Replace it with its build for this version, such as Entity Culling 1.11.3 on 26.3 or 1.12.3 on 26.4 and 26.4.1, or remove it. |
 | Fabric Loader will not start Minecraft 26.4.1 and names Distant Horizons | Distant Horizons 3.4.1 starts only on Minecraft 26.4 and has no build for 26.4.1 yet. With it in the install's `mods\` folder, run `install.bat` again: the installer moves the install back to 26.4, which the mod runs on too, and asks first where 26.4.1 has saved worlds there, which 26.4 cannot safely open. If you keep the install on 26.4.1, remove Distant Horizons from `mods\`. |
 | Minecraft 26.3 warns that a world was saved by a newer version | Minecraft 26.4 or 26.4.1 has opened that world, and 26.3 cannot safely open it again. Do not open it in 26.3; move the install back to 26.4.1 with the installer to play it. |
+| Minecraft 26.4 warns that a world was saved by a newer version | Minecraft 26.4.1 has opened that world, and 26.4 cannot safely open it. That happens where a mod that starts only on 26.4, such as Distant Horizons 3.4.1, keeps the install on 26.4 beside worlds 26.4.1 has saved, such as those of a vanilla 26.4.1 in the Microsoft launcher's shared game folder; the installer names them when it sets the install up. Do not open it in 26.4. To play it, move the install on to 26.4.1: take that mod out of `mods\`, or replace it with its build for 26.4.1 once there is one, and run `install.bat` again. |
 
 If none of that helps, the log is the next thing to look at. It is at
 `logs\latest.log` inside the game folder:

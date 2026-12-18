@@ -133,7 +133,8 @@ one by one in a launched game: they build, and the mod's tests pass.
   a trace in `options.txt`, so the installer cannot tell that from a pack you
   turned off yourself, and turns the new one on either way; one you turned
   off in a Minecraft that accepts it stays off until a newer one saves the
-  options.
+  options. The zip keeps its name, `RTX-Remix-Materials-0.61.0.zip`, so
+  replace a copy you installed by hand even though the name is the same.
 - On Minecraft 26.4, whose Default graphics setting tries Vulkan first, the
   mod starts the game on OpenGL on every launch unless the launcher names a
   graphics backend, as RTX Remix needs. On 26.3 that still changes only a
