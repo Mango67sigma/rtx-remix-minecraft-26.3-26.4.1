@@ -800,7 +800,11 @@ changes everything else that names the version:
 - the label of the last section of the shipped payload history,
   `versions/26.3/renderer-core/main/resources/rtx-remix-shipped-payload.sha256`,
   which names the releases that shipped its hashes, as an earlier section's
-  `# Minecraft 26.3 port 0.1.1, unchanged in 0.1.2` does.
+  `# Minecraft 26.3 port 0.1.1, unchanged in 0.1.2` does, unless it already
+  names this release. A change to the payload since the last release appends
+  its lines under a new last section named for the release they will ship in,
+  such as `# Minecraft 26.3 and 26.4 port 0.1.5`, and that label stays; where
+  the payload did not change, the release adds itself to the last label.
 
 `.\tools\rtx.bat check --tests` has to pass on that commit; the `check`
 status runs it too. The maintainer then merges the commit and runs the

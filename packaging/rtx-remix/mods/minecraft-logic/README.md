@@ -28,14 +28,14 @@ the exception: moving one, or loading a saved value for one, takes that
 option away from every profile until the game restarts. If a player has decided
 the picture is too dark, no map should darken it again a minute later.
 
-**The Remix runtime's own overlay, under Alt+X.** The advanced menu. Anything
-changed there wins over both of the above and is saved by Remix separately from
-the mod's settings.
+**The Remix runtime's own overlay, under Left Alt+X.** The advanced menu.
+Anything changed there wins over both of the above and is saved by Remix
+separately from the mod's settings.
 
 The player's side of this is in the settings guide with the project's source.
-The Alt+X overlay's Option Layers view names the current owner of any option,
-which is the answer when a profile has the strength you expect and no visible
-effect.
+The Left Alt+X overlay's Option Layers view names the current owner of any
+option, which is the answer when a profile has the strength you expect and no
+visible effect.
 
 ## Quick Start: A Time-Of-Day Look
 
@@ -166,8 +166,8 @@ this mod. Four places to find one:
   you have.
 - The profiles that ship here, `confs/water.conf` and `confs/zones/cave.conf`
   in particular.
-- The Alt+X menu. Find the control you want and its tooltip names the `rtx.*`
-  option behind it. Copy that name into your file.
+- The Left Alt+X menu. Find the control you want and its tooltip names the
+  `rtx.*` option behind it. Copy that name into your file.
 - The runtime itself, developed in the open at
   <https://github.com/NVIDIAGameWorks/dxvk-remix>, which is the last word on
   what an option means.
@@ -477,12 +477,12 @@ does not start either, and the same log says so.
 edited the copy belonging to the running instance; that you ran
 `/rtx conf reload`; that the option name is exact and the value is the right
 type; that the file is not comments-only; that no stronger profile, settings
-screen override, or Alt+X value owns the same option; that you are in the
-Overworld, for a time profile; and that every adjacent profile carries the
-option, for a value meant to animate between endpoints.
+screen override, or value set in the Left Alt+X overlay owns the same option;
+that you are in the Overworld, for a time profile; and that every adjacent
+profile carries the option, for a value meant to animate between endpoints.
 
 `/rtx conf status` reports strength, not the resolved value or the winner; the
-Option Layers view in the Alt+X menu names the winner.
+Option Layers view in the Left Alt+X menu names the winner.
 
 **A player changed a setting and the map's look stopped applying.** The controls
 on the Image & Exposure page take an option away from profiles for the rest of
@@ -525,10 +525,10 @@ Do not set `rtx.graphicsPreset` in a profile. When it is left on Auto, Remix
 resolves it from the GPU and writes the result to User Settings at startup,
 which outranks every conf layer.
 
-To confirm a tier applied, inspect Option Layers in the Alt+X developer menu.
-`rtx.graphicsPreset` in User Settings proves the request reached the runtime;
-a non-empty Quality Presets layer containing the tier's dependent keys proves
-it expanded. The Custom tier leaves those tier values unset. Runtime enum
+To confirm a tier applied, inspect Option Layers in the Left Alt+X developer
+menu. `rtx.graphicsPreset` in User Settings proves the request reached the
+runtime; a non-empty Quality Presets layer containing the tier's dependent keys
+proves it expanded. The Custom tier leaves those tier values unset. Runtime enum
 values and expansion rules are owned by the matching dxvk-remix source, not by
 the mod's settings file.
 

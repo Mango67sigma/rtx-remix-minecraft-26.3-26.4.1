@@ -218,7 +218,7 @@ public class RtxRemixMod implements ClientModInitializer {
 
     /**
      * Opens the developer menu, or closes whichever Remix menu is open.
-     * Called from {@link KeyboardMixin} on ALT+X.
+     * Called from {@link KeyboardMixin} on Left Alt+X.
      */
     public static void toggleRemixMenu() {
         if (REMIX_INPUT_GATE.isCaptureSessionOpen()) {
@@ -229,8 +229,8 @@ public class RtxRemixMod implements ClientModInitializer {
     }
 
     /**
-     * Opens a Remix menu, which then owns all input until Alt+X or the menu's own
-     * controls close it. Does nothing when a menu is already open.
+     * Opens a Remix menu, which then owns all input until Left Alt+X or the menu's
+     * own controls close it. Does nothing when a menu is already open.
      */
     public static void openRemixMenu(RemixInputGate.Menu menu) {
         if (!isRemixMenuAvailable() || REMIX_INPUT_GATE.isCaptureSessionOpen()) {
@@ -246,7 +246,7 @@ public class RtxRemixMod implements ClientModInitializer {
         LOGGER.info("Remix menu open: {}", menu);
     }
 
-    /** Closes the open Remix menu on Alt+X and returns input to Minecraft. */
+    /** Closes the open Remix menu on Left Alt+X and returns input to Minecraft. */
     private static void closeRemixMenu() {
         if (!isRemixMenuAvailable()) {
             return;

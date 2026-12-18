@@ -125,8 +125,9 @@ schema-versioned authority for the repository's Minecraft targets, Java
 targets, support tiers, loader catalogs, dependency pins, module paths, and
 the mod version (`mod.version`, 0.1.4 on this fork's release line). A release
 commit raises it and changes everything else that
-[Releases](CONTRIBUTING.md#releases) lists, the two fork tests that pin it and
-the label of the last section of the shipped payload history among them.
+[Releases](CONTRIBUTING.md#releases) lists, the two fork tests that pin it
+among them, and the label of the last section of the shipped payload history
+unless that section already names the release.
 `-PmcVersion=<version>` selects one version at Gradle configuration time and
 `-Ploader=<loader>` narrows that build to one loader; both are read from the
 command line only. Omitting `-PmcVersion` selects `defaultMinecraftVersion`,
@@ -516,8 +517,9 @@ during full extraction. Each file is written to a staging file beside it,
 flushed to disk, and moved into place, because a partial file matches no
 shipped version and would be kept as an edit.
 `versions/26.3/renderer-core/main/resources/rtx-remix-shipped-payload.sha256`
-records every shipped version; a payload change appends its line and never
-removes one, and `ShippedPayloadHistoryTest` fails with the missing line.
+records every shipped version; a payload change appends its line, under a
+last section named for the release it will ship in, and never removes one,
+and `ShippedPayloadHistoryTest` fails with the missing line.
 Deleting a shipped conf restores its default on the next launch. A present
 conf that fails to acquire still prevents renderer initialization; the error
 identifies the file.
