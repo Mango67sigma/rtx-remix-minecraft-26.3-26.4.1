@@ -9,9 +9,10 @@ It does not implement a renderer or interpret application state.
 The shim is Minecraft-agnostic. It must never import `net.minecraft` or
 `net.fabricmc`, `net.minecraftforge`, or `net.neoforged`; game integration belongs to the
 consuming application.
-In this checkout, which builds Minecraft 26.3 on Fabric only,
+In this checkout, which builds Minecraft 26.3 and 26.4 on Fabric only,
 `versions/26.3/minecraft/test/java/com/nvidia/rtxremix/minecraft/RemixJavaBoundaryTest.java`
-enforces the `net.minecraft` and `net.fabricmc` part of that boundary.
+enforces the `net.minecraft` and `net.fabricmc` part of that boundary, in the
+tests of both versions, since 26.4 inherits the tests of 26.3.
 
 ## Components
 
@@ -62,10 +63,11 @@ Run from the repository root:
 ```
 
 Root `build` and `test` aggregate every declared loader module of the selected
-Minecraft version, here the 26.3 Fabric module. Its `classes` task depends on
-the root `setupRuntime`, so they build the bridge and fetch and stage a missing
-runtime too. Development launches and loader `package` tasks combine the
-selected runtime with the separately built bridge. Packman
+Minecraft version, here the Fabric module of 26.3, or of 26.4 with
+`"-PmcVersion=26.4"`. Its `classes` task depends on the root `setupRuntime`,
+so they build the bridge and fetch and stage a missing runtime too.
+Development launches and loader `package` tasks combine the selected runtime
+with the separately built bridge. Packman
 runtime directories are read-only junctions into a shared cache, so they stay
 outside `build/` and must never receive bridge outputs. A staged local runtime
 is a snapshot copy instead. SDK payloads and native outputs are not committed.
