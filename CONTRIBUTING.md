@@ -770,9 +770,28 @@ commit message you want to end up with.
 ## Releases
 
 A maintainer releases by raising `mod.version` in `project-state.json`, which
-the build, the installer, and the release workflow all read, and closing the
-`## Unreleased` section of [CHANGELOG.md](CHANGELOG.md) under that version and
-the date in the same commit, merging that, and running the
+the build, the installer, and the release workflow all read. The same commit
+changes everything else that names the version:
+
+- the two fork tests that pin it on purpose,
+  `tools/tests/fork/test_catalog_26_3.py` and
+  `tools/tests/fork/test_installer_26_3.py`; the other tests read it from the
+  catalog or use sample builds of their own;
+- the placeholder of the bug report form,
+  `.github/ISSUE_TEMPLATE/bug_report.yml`;
+- the guides that name it: [AGENTS.md](AGENTS.md),
+  [docs/MULTI_LOADER_ARCHITECTURE.md](docs/MULTI_LOADER_ARCHITECTURE.md), and
+  the example in
+  [docs/PLAYING.md](docs/PLAYING.md#installing-without-the-installer);
+- the `## Unreleased` heading of [CHANGELOG.md](CHANGELOG.md), which becomes
+  `## <version> - <date>`;
+- the label of the last section of the shipped payload history,
+  `versions/26.3/renderer-core/main/resources/rtx-remix-shipped-payload.sha256`,
+  which names the releases that shipped its hashes, as an earlier section's
+  `# Minecraft 26.3 port 0.1.1, unchanged in 0.1.2` does.
+
+`.\tools\rtx.bat check --tests` has to pass on that commit; the `check`
+status runs it too. The maintainer then merges the commit and runs the
 [`release`](.github/workflows/release.yml) workflow from the Actions tab. On a
 GitHub-hosted runner it builds the release of every version in
 `builtVersions`, as `tools\rtx.bat release` does: `releaseComponents` for each
@@ -798,9 +817,10 @@ The bundle carries `packaging/INSTALL.md`, as its `README.md`, and
 `packaging/INSTALLER_REFERENCE.md`, and both name the release's files and
 Minecraft versions, so build the release after the last change to either.
 
-This fork's releases so far were made by hand instead: build the files on
-the release commit with `.\tools\rtx.bat release`, install the bundle
-on an RTX machine to smoke-test it as above, push the commit with an annotated tag
+This fork's releases so far were made by hand instead: make the release
+commit as above, check that `.\tools\rtx.bat check --tests` passes on it,
+build the files on it with `.\tools\rtx.bat release`, install the bundle on an
+RTX machine to smoke-test it as above, push the commit with an annotated tag
 `v<mod-version>`, and attach the files to a release made from that tag. Up to
 0.1.4 they were built with `-Parch=win64`. The installer release is now always
 universal and refuses `-Parch`, and universal means every architecture the
