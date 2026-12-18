@@ -80,12 +80,14 @@ only in the ignored launcher state. For a shell or checkout-wide default, use
 `RTXREMIX_MINECRAFT_VERSION` and `RTXREMIX_MOD_LOADER`; loader configuration can
 also use `"modLoader"` in ignored `tools/config.local.json`. The catalog also
 declares NVIDIA's Minecraft 1.21.1 with Fabric, Forge, and NeoForge, which this
-checkout carries as source but does not build (`builtVersions`): selecting it,
-or any other version `tools\rtx.bat versions` reports as declared and not
-built, fails before the tools build anything or set up its Prism instance: at
-the launcher check, which asks for a JDK of that version's Java target when
-none is installed, otherwise at the Gradle step. `tools\rtx.bat doctor`
-reports such a version as not built in this checkout.
+checkout carries as source but does not build (`builtVersions`). Launching or
+benchmarking it, or any other version `tools\rtx.bat versions` reports as
+declared and not built, through `launch`, `world launch`, `run`, or the
+dashboard, fails before the tools build anything or set up its Prism
+instance: at the launcher check, which asks for a JDK of that version's Java
+target when none is installed, otherwise at the Gradle step. Development
+`install` finds no mod JAR to install for it, and `tools\rtx.bat doctor` and
+`tools\rtx.bat target-status` report it as not built in this checkout.
 
 Everything a command builds, installs, and writes follows the selected
 version: its Gradle tasks and its development and packaged JARs, the Fabric
@@ -125,8 +127,8 @@ for `Renderer Initialized: true`, `SDK Available: true`, and nonzero
 `Loaded Chunks` and `Retained Pages` once terrain is loaded. These report scene
 state, not drawn-mesh counts. `/rtx status` reports initialization, not a native
 "all shaders compiled" signal; the settled image is the readiness check.
-`Alt+X` opens the Remix menu once the renderer initializes, from gameplay or
-over any Minecraft screen.
+`Left Alt+X` opens the Remix menu once the renderer initializes, from gameplay
+or over any Minecraft screen.
 
 ## Common Commands
 
@@ -289,9 +291,10 @@ directory while a different instance is actually running.
 - If the scene has the mod's built-in baseline materials but not the expected
   look, check **Art pack**. **Off (baseline only)** deliberately omits the
   optional art pack. Configure a pin and turn it on, or use a local pack via CLI.
-- If `Alt+X` does nothing, wait for initialization and run `/rtx status`. In a
-  world, an unavailable renderer reports this in chat. AltGr+X never opens the
-  menu, because AltGr arrives as Ctrl+Alt; use the left Alt key.
+- If `Left Alt+X` does nothing, wait for initialization and run
+  `/rtx status`. In a world, an unavailable renderer reports this in chat.
+  Right Alt+X never opens the menu, and neither does AltGr+X on a layout that
+  has AltGr; use the left Alt key.
 - If `/rtx status` reports the SDK or renderer unavailable, inspect the
   checkout-specific Prism instance's `logs\latest.log` for
   `RTX Remix renderer initialized successfully!` or a nearby initialization
