@@ -37,7 +37,7 @@ one by one in a launched game: they build, and the mod's tests pass.
   place, keeping its settings, packs, and worlds. A world that Minecraft 26.4
   or 26.4.1 has opened cannot be opened by 26.3 again, so before it moves an
   install back to 26.3 the installer names the worlds a newer Minecraft has
-  saved and asks first; it never changes a world. An install made for 26.4
+  saved and asks first; a move never changes a world. An install made for 26.4
   goes on to 26.4.1 without a question, unless its other mods keep it on
   26.4, as below. In the Microsoft launcher, an install whose profile you gave
   a game folder of its own moves in that folder, and one profile is left.

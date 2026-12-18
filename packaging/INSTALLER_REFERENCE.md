@@ -240,7 +240,7 @@ one, the run moves the install.
 | Install | A fresh install, or a deliberate reinstall of the packaged files over an existing one. Installs the items ticked under Choosing What To Install: the selected loader and matching mod JAR, RTX Remix Materials, and RTX Remix Showcase World. Fabric API is installed only for Fabric. Baseline PBR textures are built into each JAR, and the mod unpacks its runtime textures on first launch. Safe to re-run: it does not wipe an already-extracted runtime or your conf payload |
 | Upgrade | Replaces the selected loader's mod JAR and, for Fabric, Fabric API; with RTX Remix Materials ticked, it also replaces an installed pack. The new mod version refreshes `remix-sdk\`, `rtx.conf`, and the runtime textures on the next launch and adds conf profiles you do not have. Launcher config, JVM arguments, and options other than resource-pack ordering are preserved, and differing JVM arguments prompt before they are replaced. JVM arguments an earlier installer wrote are replaced without asking, in either launcher |
 | Repair | Reinstalls the packaged files through the same path as Install and Upgrade. If the `.rtx-remix-version` marker matches, it does not re-extract the runtime or conf payload, but a missing `rtx.conf` is restored on launch. Delete the marker and relaunch to force full extraction |
-| Uninstall | Removes the mod files listed in `README.md`, RTX Remix Materials among them, then offers to remove the installer-managed Java, the Prism portable, and the Prism instance, listing only those that exist. It keeps the RTX Remix Showcase World, as it keeps every world. With both launchers holding the mod it asks Prism, Microsoft, or Both |
+| Uninstall | Removes the mod files listed in `README.md`, RTX Remix Materials among them, then offers to remove the installer-managed Java, the Prism portable, and the Prism instance, listing only those that exist. It keeps every world, the RTX Remix Showcase World included, unless you also remove the Prism instance or the Prism portable, which deletes the worlds inside it. With both launchers holding the mod it asks Prism, Microsoft, or Both |
 | Export | Prism only. Zips the Prism instance into an archive another machine can drop into its own Prism `instances\` folder, stripping the paths listed under Privacy below |
 
 Install, Upgrade, and Repair install for the Minecraft version chosen for the
@@ -384,10 +384,12 @@ other mods keep it on.
   For a release the other mods keep, such as 26.4, that is the line's own
   release, and the run says what lets the install move up to it instead.
 
-The installer never changes, replaces, or deletes a world, in a move or
-otherwise. A world a newer Minecraft has saved stays as it is and opens again
-once the install is back on that Minecraft. Which game is newer follows the
-data versions in `project-state.json`.
+Install, Upgrade, and Repair never change, replace, or delete a world, in a
+move or otherwise; only Uninstall's optional removal of the Prism instance or
+the Prism portable deletes the worlds inside it. A world a newer Minecraft
+has saved stays as it is and opens again once the install is back on that
+Minecraft. Which game is newer follows the data versions in
+`project-state.json`.
 
 **Prism.** `mmc-pack.json` gets the target's Minecraft and
 loader components first, and keeps every other component, apart from
@@ -643,9 +645,10 @@ back it up. From then on that copy belongs to that Minecraft or a newer one.
   or the search indexer holds a new file in it. If it still cannot move,
   nothing of the world is left in `saves\`, and the step warns that the files
   were still being scanned and fails. Run the installer again.
-- **Uninstall** keeps the world, as it keeps every world, and says where it
-  is. Removing the RTX Remix Prism instance, alone or with Scorched earth,
-  deletes it with the instance's other worlds.
+- **Uninstall** keeps the world and says where it is. Removing the RTX Remix
+  Prism instance, alone or with Scorched earth, deletes it with the
+  instance's other worlds, and so does removing the Prism portable the
+  instance is in.
 
 ## JVM Arguments And Prism Memory
 

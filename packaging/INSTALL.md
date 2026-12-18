@@ -254,8 +254,8 @@ world is not supported, and can damage the world if you go on. So:
 - Moving from 26.3 to 26.4.1 loses nothing. Your worlds open in 26.4.1, which
   upgrades each one once.
 - Moving from 26.4 or 26.4.1 back to 26.3 leaves every world that either has
-  saved out of reach while the install is on 26.3. The installer never changes
-  or deletes a world: those worlds stay in `saves\` as they are, and they open
+  saved out of reach while the install is on 26.3. A move never changes or
+  deletes a world: those worlds stay in `saves\` as they are, and they open
   again when you move the install to 26.4.1 once more. Before it moves an
   install back, the installer lists the worlds in `saves\` that a newer
   Minecraft has saved and, when there are any, asks whether to go on. Worlds
