@@ -82,7 +82,10 @@ also use `"modLoader"` in ignored `tools/config.local.json`. The catalog also
 declares NVIDIA's Minecraft 1.21.1 with Fabric, Forge, and NeoForge, which this
 checkout carries as source but does not build (`builtVersions`): selecting it,
 or any other version `tools\rtx.bat versions` reports as declared and not
-built, fails at the Gradle step, before the Prism instance is touched.
+built, fails before the tools build anything or set up its Prism instance: at
+the launcher check, which asks for a JDK of that version's Java target when
+none is installed, otherwise at the Gradle step. `tools\rtx.bat doctor`
+reports such a version as not built in this checkout.
 
 Everything a command builds, installs, and writes follows the selected
 version: its Gradle tasks and its development and packaged JARs, the Fabric

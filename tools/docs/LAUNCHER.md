@@ -83,7 +83,7 @@ the dashboard opens; it uses its saved choices rather than the flag-mode options
 | Flag | Values | Meaning |
 |------|--------|---------|
 | `--mode` | `menu`, `play`, `benchmark` | What to do. See the mapping below |
-| `--minecraft-version` | a version key from `project-state.json` | Minecraft target to build, stage, and run, in that version's own Prism instance. `26.4` launches Minecraft 26.4.1, the release it builds against; `26.4.1` is no key and fails with a hint to select `26.4`. Defaults to the environment, then the catalog default, 26.3. A version the catalog's `builtVersions` leaves out, such as upstream's 1.21.1, fails at the Gradle step |
+| `--minecraft-version` | a version key from `project-state.json` | Minecraft target to build, stage, and run, in that version's own Prism instance. `26.4` launches Minecraft 26.4.1, the release it builds against; `26.4.1` is no key and fails with a hint to select `26.4`. Defaults to the environment, then the catalog default, 26.3. A version the catalog's `builtVersions` leaves out, such as upstream's 1.21.1, fails before anything is built: at the launcher check, which asks for a JDK of that version's Java target (21 for 1.21.1) when none is installed, otherwise at the Gradle step; `tools\rtx.bat doctor` reports it as not built in this checkout |
 | `--loader` | a loader ID that version declares in `project-state.json` (`fabric` for 26.3 and 26.4) | Mod loader to build, stage in Prism, and run. Defaults to the environment/config selection |
 | `--sdk` | `release`, `tracy` | Forwarded as `--sdk-variant`. Defaults to `release` |
 | `--world` | `<name>`, `none` | World to launch or benchmark. The sentinel `none` is case-insensitive; in play mode it opens the main menu, and benchmarks reject it |

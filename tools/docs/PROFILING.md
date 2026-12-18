@@ -52,7 +52,8 @@ Add these JVM flags to your Minecraft launcher profile:
 ```
 
 Use the unconditional JVM tuning in [Tuning](../../docs/TUNING.md), which
-`build.gradle` and the installer keep aligned. For deeper stacks, add:
+`gradle/fabric-module.gradle` and the installer keep aligned. For deeper
+stacks, add:
 
 ```text
 -XX:FlightRecorderOptions=stackdepth=256
@@ -354,8 +355,9 @@ Java RSS growth is a separate question. Use `jfr_gc --heap --rss` and a
 controlled `jcmd <pid> GC.run` outside measured runs to compare the live set
 with committed memory. RSS falling with heap after collection is consistent
 with deferred collection, not proof that all native memory is healthy.
-`build.gradle` and [Tuning](../../docs/TUNING.md) own heap limits; do not infer
-a leak, or its absence, from RSS alone.
+The unconditional arguments [Tuning](../../docs/TUNING.md) documents, kept in
+`gradle/fabric-module.gradle` and the installer's `RECOMMENDED_JVM_ARGS`, own
+heap limits; do not infer a leak, or its absence, from RSS alone.
 
 ## Tracy Capture Health And Compatibility
 

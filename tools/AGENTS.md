@@ -203,10 +203,11 @@ directory or local override. After changing `packman/remix-sdk.packman.xml`,
 use `sdk packman` to move an existing junction to the new pin.
 
 The root build reads the sentinel. Every loader's `package` creates one
-self-contained universal JAR containing both architectures by default;
-`-Parch=` narrows local packaging to one architecture-specific JAR. The
-universal installer stores each architecture once and assembles the selected
-loader and host architecture at install time.
+self-contained universal JAR containing every architecture `project-state.json`
+declares in `architectures`, x64 alone in this fork; `-Parch=` narrows local
+packaging to one declared architecture's JAR. The universal installer stores
+each architecture once and assembles the selected loader and host
+architecture at install time.
 
 ## Shared Configuration And Assets
 
@@ -318,7 +319,8 @@ section owns cross-layer change order, publication requirements, and the
 coordinated runtime, wrapper, and mod updates.
 
 When native packaging behavior changes, verify normal build artifacts,
-benchmark SDK staging, and both target architectures.
+benchmark SDK staging, and every architecture the catalog declares, x64 alone
+here.
 
 ## JVM Argument Copies
 

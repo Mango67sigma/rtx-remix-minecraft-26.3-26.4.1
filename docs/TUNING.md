@@ -91,8 +91,10 @@ so the index would have to reproduce that order to come back. The dynamic
 buffer upload policy (`DynamicBufferUpload`) lost its hook with the 1.21.1
 `VertexBuffer` class; 26.3 writes buffers with `glBufferSubData` and allocates
 them once, so the per-upload re-specification it worked around should be gone.
-That has not been measured under the interop yet. Both classes still compile
-and are tested, and neither has any effect.
+That has not been measured under the interop yet. Both classes still compile,
+and neither has any effect. `DynamicBufferUpload` has a unit test; the index
+has none of its own, only the culler and the slot move log it is built on
+(`HierarchicalFrustumCullerTest`, `ChunkSlotMoveLogTest`).
 
 ## Terrain Assembly And Publication
 

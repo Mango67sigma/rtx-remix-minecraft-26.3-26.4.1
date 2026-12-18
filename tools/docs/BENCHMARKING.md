@@ -36,17 +36,16 @@ which records JFR only. Select a preset explicitly for comparisons.
 local runtime or access to the configured runtime download service.
 
 A release-runtime run through the checkout's Prism launcher packages and
-installs a host-architecture self-contained JAR. Its active runtime payload is
-the same as the corresponding half of the universal dual-architecture JAR
-shipped to players, without requiring developers to stage an unused
-cross-architecture runtime. `NativeExtractor` installs its embedded runtime
-before the world and measured frames begin. Preparation removes the existing
-extraction marker, including with `--no-build`, so a prior development or Tracy
-launch cannot leave its runtime active. Other launcher integrations may prepare
-release runs differently and do not necessarily exercise a packaged JAR. Tracy
-is a development runtime variant instead: Tracy runs keep the lightweight
-development JAR and the existing direct SDK staging path, and no Tracy-specific
-release JAR is produced.
+installs a host-architecture self-contained JAR. Its runtime payload is the one
+the universal JAR shipped to players carries, which holds every architecture
+the catalog declares, x64 alone in this fork. `NativeExtractor` installs its
+embedded runtime before the world and measured frames begin. Preparation
+removes the existing extraction marker, including with `--no-build`, so a
+prior development or Tracy launch cannot leave its runtime active. Other
+launcher integrations may prepare release runs differently and do not
+necessarily exercise a packaged JAR. Tracy is a development runtime variant
+instead: Tracy runs keep the lightweight development JAR and the existing
+direct SDK staging path, and no Tracy-specific release JAR is produced.
 
 The packaged names carry no build stamp, so the module's `build/distributions/`
 can hold a single-architecture JAR from the run's own `package -Parch=<arch>`
@@ -130,8 +129,8 @@ One measured run, repeated `runs` times:
    60 Hz index (`round(i * 1000 / 60)` ms, clamped to the path duration),
    captures per-frame timings and counters, and takes the scheduled screenshots.
    The interactive playback clocks are not involved. The frame duration covers
-   the whole `MinecraftClient.render()` span, recorded as
-   `metadata.frameTimeSource`; see
+   the whole `Minecraft.runTick` span, recorded under its legacy label,
+   `MinecraftClient.render`, as `metadata.frameTimeSource`; see
    [Reading frame metrics, sections and zones](#reading-frame-metrics-sections-and-zones).
 7. **Report.** Once every scheduled screenshot is on disk, it writes
    `benchmark.json` into `<gameDir>/benchmark/results/`, then exits after
@@ -875,8 +874,8 @@ arms and label that experiment. Entity stripping removes that coverage.
 
 The benchmark runner forces `rtx.dlfg.enable = false` for
 measured processes (`BENCHMARK_RTX_CONFIG`). The benchmark measures rendered
-`MinecraftClient.render` spans, never generated display frames. A play session
-with frame generation can therefore report a different presented rate.
+frames, `Minecraft.runTick` spans, never generated display frames. A play
+session with frame generation can therefore report a different presented rate.
 
 Match effective frame-generation and DLSS settings, not just output resolution.
 A named tier is expanded by the selected runtime; a Custom/user opinion may
@@ -887,12 +886,13 @@ changes the workload and does not turn the result into a presented-FPS counter.
 
 ### Reading Frame Metrics, Sections And Zones
 
-`MinecraftClientMixin` timestamps the entry and return of
-`MinecraftClient.render`; `BenchmarkController` records that duration as
-`perFrame` in nanoseconds and `metadata.frameTimeSource`. It includes ticks,
-client tasks, vanilla rendering, capture/submit, blit, and present. Instrumented
-sections cover only subsets and can overlap or include worker time; do not add
-every section and subtract it from the frame as if they partitioned it.
+`MinecraftClientMixin` timestamps the head and return of `Minecraft.runTick`;
+`BenchmarkController` records that duration as `perFrame` in nanoseconds and
+names the span by its legacy label, `MinecraftClient.render`, in
+`metadata.frameTimeSource`. It includes ticks, client tasks, vanilla rendering,
+capture/submit, blit, and present. Instrumented sections cover only subsets
+and can overlap or include worker time; do not add every section and subtract
+it from the frame as if they partitioned it.
 
 `perFrame` contains only measured frames. Read join/warmup duration from
 `runClient.log`: `World loaded, starting warmup`, `Holding warmup`, and
