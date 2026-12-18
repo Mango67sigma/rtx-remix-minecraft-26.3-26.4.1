@@ -216,12 +216,15 @@ Prism instance or launcher profile and moves it between the built versions:
 an install still on Minecraft 26.4 counts as the 26.4 line's and goes on to
 26.4.1 without a question, while a move back to 26.3 names the worlds a newer
 Minecraft has saved and asks first. Before anything changes, the other mods
-in the game folder's `mods/` may keep it on an earlier release of the line:
+in the game folder's `mods/` may hold it on an earlier release of the line:
 one whose `depends.minecraft` names exact releases that leave out the one
-the line installs, as Distant Horizons 3.4.1-26.4 does, keeps the install on
-a release of `acceptedVersions` every such mod names, never one older than
-the install's own, and every launcher name, message, and step follows that
-release (`Select-ReleaseForOtherMods` in `packaging/installer.ps1`). `build`, `test`, `package`, and
+the line installs, as Distant Horizons 3.4.1-26.4 does, puts the install on
+the newest release of `acceptedVersions` every such mod names, and every
+launcher name, message, and step follows that release. An install on a newer
+release, such as 26.4.1, moves back to it as a move back to 26.3 does; where
+`saves/` holds worlds a newer Minecraft saved, they are named, an interactive
+run asks first, and No, or an unattended run, keeps the install where it is
+(`Select-ReleaseForOtherMods` in `packaging/installer.ps1`). `build`, `test`, `package`, and
 `releaseComponents` never fetch the pack or world. Both were made for 1.21.1:
 `materialsPackMeta` declares in the pack zip a range every built version
 accepts, `min_format` the lowest and `max_format` the highest

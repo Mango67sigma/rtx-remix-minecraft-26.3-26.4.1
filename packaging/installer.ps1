@@ -2095,7 +2095,8 @@ function Test-MsProfileOfOtherVersion {
       for a release of a built version's line other than the one this run
       installs: fabric-loader-26.4 where the line 26.4 installs 26.4.1, and
       where an install its other mods kept on 26.4
-      (Select-ReleaseForOtherMods) moves to 26.3.
+      (Select-ReleaseForOtherMods) moves to 26.3, and fabric-loader-26.4.1
+      where they move an install on 26.4.1 back to 26.4.
     #>
     param([string]$Key, $Entry, [Parameter(Mandatory)] $Provider)
     if ($Entry -isnot [pscustomobject]) { return $false }
@@ -4322,9 +4323,10 @@ function Move-MsProfilesOfOtherVersions {
       install. The Fabric installer names a profile for the Minecraft release
       it starts, so a profile it made for another release of the selected
       version's line, fabric-loader-26.4 where the version 26.4 installs
-      26.4.1, gives way the same way, and so does one for any release of
-      another built version's line, such as the fabric-loader-26.4 of an
-      install its other mods kept on 26.4 that moves to 26.3. $InstallFolder
+      26.4.1, gives way the same way, as does fabric-loader-26.4.1 where the
+      other mods move the install back to 26.4, and so does one for any
+      release of another built version's line, such as the fabric-loader-26.4
+      of an install its other mods kept on 26.4 that moves to 26.3. $InstallFolder
       is the game folder the install is in, as the run found it before
       anything changed (MsMoveGameDir): where the player gave the older
       profile a folder of its own, the install is there, and a new profile,
@@ -5675,27 +5677,39 @@ function Select-ReleaseForOtherMods {
       every release its minecraft.acceptedVersions lists. A mod that pins
       Minecraft (Get-MinecraftPinningMods) to other releases keeps Fabric
       Loader from starting that one, as Distant Horizons 3.4.1, made for
-      26.4 alone, does with 26.4.1. Then a release among the accepted ones
-      that every pinning mod names, and that is not older than the Minecraft
-      the install already starts (Get-GameFolderInstall), is installed
-      instead (Set-MinecraftRelease), and one line says so. A new install
-      has no release yet, and neither has one whose release only its mod JAR
-      says, which runs on every release of the line and so does not say
-      which one the install starts: both are set up as new, and said so. An
-      install is never moved back to an older release this way, which would
-      skip the warning about the worlds the newer one saved
-      (Confirm-MinecraftVersionMove), and never to a release outside the
-      accepted ones. A Microsoft launcher game folder without the mod, as
-      Uninstall leaves it, counts as on the release the installer's profile
-      for it still starts there (Get-MsProfileRelease), since that release
-      may have saved its worlds. Without such a release one warning names
-      the mods and the releases they start on, and the run goes on,
+      26.4 alone, does with 26.4.1. Then the newest release among the
+      accepted ones that every pinning mod names is installed instead
+      (Set-MinecraftRelease), and one line says so; never a release outside
+      the accepted ones.
+
+      The release the install already starts (Get-GameFolderInstall) says
+      how. A new install has none, and neither has one whose release only
+      its mod JAR says, which runs on every release of the line and so does
+      not say which one the install starts: both are set up as new, and said
+      so. An install on that release stays on it, and one on an older
+      release moves up to it. One on a newer release the line's JAR runs on,
+      such as an install on 26.4.1 that Distant Horizons 3.4.1 was put
+      beside, moves back to it as a move back to another version does
+      (Confirm-MinecraftVersionMove):
+      the worlds a newer Minecraft than that release has saved do not open
+      safely in it (Get-WorldsFromNewerMinecraft). With none, nothing is
+      lost, and the install moves back without a question. With some, an
+      interactive run names them and asks once, and No keeps the install on
+      the line's release, warns about the mods, and goes on; an unattended
+      run keeps it there and says that those worlds are why. A Microsoft
+      launcher game folder without the mod, as Uninstall leaves it, counts
+      as on the release the installer's profile for it still starts there
+      (Get-MsProfileRelease), since that release may have saved its worlds.
+      Without an accepted release that every pinning mod names, one warning
+      names the mods and the releases they start on, and the run goes on,
       interactive or not: the player decides what to do with those mods.
+      Returns $true where it moved the install back, having said what that
+      means for its worlds, so that nothing asks again, and $false otherwise.
     #>
-    param([string]$McDir, [ValidateSet('Prism', 'Microsoft')] [string]$Launcher)
+    param([string]$McDir, [ValidateSet('Prism', 'Microsoft')] [string]$Launcher, [switch]$Unattended)
     $pinning = @(Get-MinecraftPinningMods -McDir $McDir)
     $blocking = @($pinning | Where-Object { -not (Test-ModNamesRelease -Mod $_ -Release $script:MC_VERSION) })
-    if ($blocking.Count -eq 0) { return }
+    if ($blocking.Count -eq 0) { return $false }
     $minecraft = $script:PROJECT_CATALOG[$script:MC_LINE].State.minecraft
     $accepted = @([string]$minecraft.version)
     if ($minecraft.PSObject.Properties['acceptedVersions'] -and @($minecraft.acceptedVersions).Count -gt 0) {
@@ -5718,31 +5732,64 @@ function Select-ReleaseForOtherMods {
             $keep = $candidate
         }
     }
+    # A move back within the line goes from one release the line's JAR runs
+    # on to another. An install on a release it does not run on, such as a
+    # newer one a player set in Prism, is moved back to the line's own by
+    # Confirm-MinecraftVersionMove, which asks there, and only there.
+    if ($back -and @($accepted | Where-Object { (Get-ReleaseName -Release $_) -ceq (Get-ReleaseName -Release $installed) }).Count -eq 0) {
+        $back = $null
+    }
     $mods = Join-Path $McDir 'mods'
     $release = $script:MC_VERSION
     $one = $blocking.Count -eq 1
+    $until = if ($one) { 'that mod has a build' } else { 'those mods have builds' }
+    $because = "$(Format-PinningMods -Mods $blocking -Folder $mods). RTX Remix Renderer runs on Minecraft $(Join-Series -Items $accepted); run the installer again to move up once $until for Minecraft $release."
     if ($keep) {
         $lead = if ($installed -and -not $profileOnly -and (Get-ReleaseName -Release $installed) -ceq (Get-ReleaseName -Release $keep)) {
             "Keeping this install on Minecraft $keep"
         } else {
             "Installing for Minecraft $keep, not $release"
         }
-        $until = if ($one) { 'that mod has a build' } else { 'those mods have builds' }
-        Write-Info "${lead}: $(Format-PinningMods -Mods $blocking -Folder $mods). RTX Remix Renderer runs on Minecraft $(Join-Series -Items $accepted); run the installer again to move up once $until for Minecraft $release."
+        Write-Info "${lead}: $because"
         Set-MinecraftRelease -Release $keep
-        return
+        return $false
     }
     $it = if ($one) { 'it' } else { 'them' }
     $stays = if ($one) { 'it stays' } else { 'they stay' }
-    $why = if ($back) {
-        $on = if ($profileOnly) {
-            "The RTX Remix profile in the Microsoft launcher starts Minecraft $installed in this game folder"
-        } else {
-            "This install is on Minecraft $installed"
+    $cannot = "$(Format-PinningMods -Mods $blocking), so Fabric Loader will not start Minecraft $release with $it while $stays in $mods."
+    $remedy = "Remove $it from that folder, or replace $it with a build for Minecraft $release"
+    if (-not $back) {
+        Write-Warn "$cannot $remedy."
+        return $false
+    }
+    # The install starts a newer release of the line than every pinning mod
+    # names, such as 26.4.1 beside Distant Horizons 3.4.1: it moves back, as
+    # a move back to another version does, and the worlds a newer Minecraft
+    # has saved, which the older release cannot safely open, decide whether
+    # that asks first.
+    $on = if ($profileOnly) {
+        "The RTX Remix profile in the Microsoft launcher starts Minecraft $installed in this game folder"
+    } else {
+        "This install is on Minecraft $installed"
+    }
+    $saves = Join-Path $McDir 'saves'
+    $newer = @(Get-WorldsFromNewerMinecraft -McDir $McDir -Release $back | ForEach-Object Name)
+    if ($newer.Count -gt 0) {
+        $named = Format-WorldNames -Names $newer
+        if ($Unattended) {
+            Write-Warn "$cannot $on, and an unattended run does not move it back to $back while $saves holds worlds a newer Minecraft has saved, which Minecraft $back cannot safely open: $named. $remedy, or run the installer without -Unattended, which asks before it moves the install back."
+            return $false
         }
-        " $on, and the installer does not move it back to $($back): Minecraft $back cannot safely open a world that $installed has saved."
-    } else { '' }
-    Write-Warn "$(Format-PinningMods -Mods $blocking), so Fabric Loader will not start Minecraft $release with $it while $stays in $mods.$why Remove $it from that folder, or replace $it with a build for Minecraft $release."
+        Write-Warn "$on, and $(Format-PinningMods -Mods $blocking -Folder $mods). The installer can move the install back to Minecraft $back for $it, but Minecraft $back cannot safely open a world that a newer Minecraft has saved: it warns that the world is from a newer version, and opening it anyway can damage it. The installer changes no world, so such a world opens again once the install is back on the Minecraft that saved it."
+        Write-Warn "Saved by a newer Minecraft, in ${saves}: $named."
+        if (-not (Confirm-YesNo -Prompt "Move this install back to Minecraft ${back}?" -DefaultNo)) {
+            Write-Warn "$cannot This install stays on Minecraft $release, as you chose. $remedy."
+            return $false
+        }
+    }
+    Write-Info "Moving this install back to Minecraft ${back}: $because"
+    Set-MinecraftRelease -Release $back
+    return $true
 }
 
 function Confirm-MinecraftVersionMove {
@@ -5764,18 +5811,24 @@ function Confirm-MinecraftVersionMove {
       of the line. The installer changes no world either way.
       An install on an earlier release of the selected version's line, such
       as Minecraft 26.4 where the version 26.4 installs 26.4.1, is the same
-      install and goes on to the release without a word: nothing is lost,
-      since the install does not go back. First, though, the other mods in
-      the folder may keep it on a release of the line they start on
-      (Select-ReleaseForOtherMods), and what follows is said for that one.
-      Such a release is earlier than the one the line installs, so a world
-      that one saved is among those a newer Minecraft has saved
+      install and goes on to the release without a word: nothing is lost.
+      First, though, the other mods in the folder may keep the install on a
+      release of the line they start on, or move it back to one, as an
+      install on 26.4.1 beside Distant Horizons 3.4.1
+      (Select-ReleaseForOtherMods). Such a move back within the line has
+      named the worlds the older release cannot safely open and asked
+      already, where it had to, and nothing more is said or asked here: there
+      is one question, and its No keeps the install on the line's release
+      rather than ending the run. Otherwise what follows is said for the
+      release kept. That is earlier than the one the line installs, so a
+      world that one saved is among those a newer Minecraft has saved
       (Test-SavedByNewerMinecraft), and a new install, an install already on
       the kept release, and a move up to it name such worlds, and do not ask.
-      Throws 'Cancelled by user.' when the player declines.
+      Throws 'Cancelled by user.' when the player declines a move back to
+      another version.
     #>
     param([string]$McDir, [ValidateSet('Prism', 'Microsoft')] [string]$Launcher, [switch]$Unattended)
-    Select-ReleaseForOtherMods -McDir $McDir -Launcher $Launcher
+    if (@(Select-ReleaseForOtherMods -McDir $McDir -Launcher $Launcher -Unattended:$Unattended)[-1] -eq $true) { return }
     $selected = $script:MC_VERSION
     $reading = Get-GameFolderInstall -McDir $McDir -Launcher $Launcher
     $installed = $reading.Release

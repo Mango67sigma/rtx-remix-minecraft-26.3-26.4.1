@@ -1,25 +1,27 @@
 # SPDX-FileCopyrightText: Copyright (c) 2026 the rtx-remix-minecraft-26.3 contributors.
 # SPDX-License-Identifier: Apache-2.0
 
-"""An install stays on the Minecraft release its other mods need, run under Windows PowerShell 5.1 against a scratch
+"""An install goes to the Minecraft release its other mods need, run under Windows PowerShell 5.1 against a scratch
 bundle and a scratch computer.
 
 The line 26.4 installs Minecraft 26.4.1, and its JAR runs on 26.4 and 26.4.1 alike. Fabric Loader refuses to start a
 Minecraft that a mod in mods/ leaves out of its depends.minecraft, and a mod pins Minecraft when that names exact
 releases only, as Distant Horizons 3.4.1 does with "minecraft": ["26.4"]. Before it changes anything, the installer
 reads every JAR directly in the game folder's mods/. Where a pinning mod leaves out the release the run would install,
-and a release of the line's minecraft.acceptedVersions that every pinning mod names is no older than the install's
-Minecraft, the run installs that release instead and says so in one line: the Prism instance, the Fabric installer,
-the Microsoft launcher profile and the messages follow it, and Fabric API stays the catalog's pin. Otherwise it warns
-once, naming the mods, and goes on. It never moves an install back to an older release that way, so an install
-already on 26.4.1 stays there. A range, such as Fabric API's "~26.4-", does not pin. A release kept that way is
-earlier than the one the line installs, and cannot safely open the worlds 26.4.1 or a newer Minecraft saved, which the
-catalog's data version for the line, 5141, tells apart from 26.4's own: the run names them, and what lets the install
-move up to 26.4.1, which opens them.
+the run installs the newest release of the line's minecraft.acceptedVersions that every pinning mod names instead and
+says so in one line: the Prism instance, the Fabric installer, the Microsoft launcher profile and the messages follow
+it, and Fabric API stays the catalog's pin. Where none fits, it warns once, naming the mods, and goes on. A range, such
+as Fabric API's "~26.4-", does not pin. A release kept that way is earlier than the one the line installs, and cannot
+safely open the worlds 26.4.1 or a newer Minecraft saved, which the catalog's data version for the line, 5141, tells
+apart from 26.4's own: the run names them, and what lets the install move up to 26.4.1, which opens them.
+
+An install already on 26.4.1 moves back to 26.4 the way a move back to 26.3 does: with no world a newer Minecraft than
+26.4 saved, it moves without a question; with some, an interactive run names them and asks once, and No keeps it on
+26.4.1 with the warning and goes on, while an unattended run keeps it there and says that those worlds are why.
 
 The Microsoft launcher's install is on the release that a profile starting it in its game folder names, the
-installer's before any other, which test_installer_26_4.py covers; here it decides that an install on 26.4.1 is
-never kept on 26.4, and that one whose release only its JAR says, which runs on both, is set up as a new one."""
+installer's before any other, which test_installer_26_4.py covers; one whose release only its JAR says, which runs on
+both, is set up as a new one."""
 
 import json
 import os
@@ -227,26 +229,6 @@ def test_a_mod_that_does_not_pin_26_4_alone_lets_the_install_move_on(
     assert "Keeping this install" not in output and "Fabric Loader will not start" not in output
 
 
-def test_an_install_already_on_26_4_1_stays_there_and_the_mod_is_named(bundle: Bundle, computer: Computer):
-    upgrade(bundle, computer, minecraft=LINE)
-    write_world(computer.game() / "saves", "My World", 5141)
-    add_distant_horizons(computer.game())
-
-    output = upgrade(bundle, computer)
-
-    mods = computer.game() / "mods"
-    assert (
-        f"Distant Horizons 3.4.1 starts only on Minecraft 26.4, so Fabric Loader will not start Minecraft 26.4.1 "
-        f"with it while it stays in {mods}. This install is on Minecraft 26.4.1, and the installer does not move it "
-        "back to 26.4: Minecraft 26.4 cannot safely open a world that 26.4.1 has saved. Remove it from that folder, "
-        "or replace it with a build for Minecraft 26.4.1."
-    ) in output
-    assert output.count("Distant Horizons 3.4.1") == 1
-    assert "Keeping this install" not in output
-    assert read_pack(computer) == installer_written_pack(RELEASE, LOADER)
-    assert names(mods) == sorted([DISTANT_HORIZONS, FABRIC_API, INSTALLED_JAR])
-
-
 def test_a_move_to_the_line_stays_on_the_release_the_mod_needs(bundle: Bundle, computer: Computer):
     upgrade(bundle, computer, minecraft="26.3")
     add_distant_horizons(computer.game())
@@ -437,24 +419,190 @@ def test_the_microsoft_launcher_install_on_26_4_keeps_its_profile_for_the_mod(bu
     assert names(game / "mods") == sorted([DISTANT_HORIZONS, FABRIC_API, INSTALLED_JAR])
 
 
-def test_a_microsoft_launcher_install_on_26_4_1_is_not_kept_on_26_4(bundle: Bundle, computer: Computer):
-    # The installer's profile for 26.4.1 says which release the line's JAR, which runs on both, is started on.
-    current = {"name": PROFILE_NAME, "type": "custom", "lastVersionId": f"fabric-loader-{LOADER}-{RELEASE}"}
-    computer.add_microsoft_launcher({f"fabric-loader-{RELEASE}": current})
-    computer.add_fabric_installer()
-    game = computer.game("Microsoft")
-    (game / "versions" / f"fabric-loader-{LOADER}-{RELEASE}").mkdir(parents=True)
-    write_mod_jar(game / "mods" / INSTALLED_JAR, EARLIER_BUILD, ["26.4", "26.4.1"])
-    add_distant_horizons(game)
-
-    output = upgrade(bundle, computer, launcher="Microsoft")
-
-    assert "This install is on Minecraft 26.4.1, and the installer does not move it back to 26.4" in output
-    assert "Keeping this install" not in output
-    assert list(computer.microsoft_profiles()) == [f"fabric-loader-{RELEASE}"]
-
+# --- An install on 26.4.1 that the mod moves back to 26.4 ------------------------------------------------------------
 
 RENAMED = {"name": "My RTX", "type": "custom", "lastVersionId": f"fabric-loader-{LOADER}-{RELEASE}"}
+# The installer's profile for 26.4.1, with the memory the player gave it.
+ON_26_4_1 = {
+    "name": PROFILE_NAME,
+    "type": "custom",
+    "lastVersionId": f"fabric-loader-{LOADER}-{RELEASE}",
+    "javaArgs": "-Xmx6G -XX:+UseG1GC",
+}
+
+
+def play_the_line_on_26_4_1(computer: Computer, launcher: str, *, newer_world: bool) -> Path:
+    """An install of the line on 26.4.1, as an earlier build left it, beside which the player put Distant Horizons
+    3.4.1: the Prism instance as Prism saved it for 26.4.1, or in the Microsoft launcher the installer's profile for
+    26.4.1 and its version entry, beside a profile the player made from it and renamed. A world 26.3 saved is there,
+    and with `newer_world` one 26.4.1 saved. Returns the game folder."""
+    game = computer.game(launcher)
+    if launcher == "Prism":
+        write_pack(computer, prism_saved_pack(RELEASE, LOADER, "3.4.3-mojang"))
+    else:
+        computer.add_microsoft_launcher({f"fabric-loader-{RELEASE}": ON_26_4_1, "5e1f": RENAMED})
+        (game / "versions" / f"fabric-loader-{LOADER}-{RELEASE}").mkdir(parents=True)
+    write_mod_jar(game / "mods" / INSTALLED_JAR, EARLIER_BUILD, ["26.4", "26.4.1"])
+    (game / "mods" / FABRIC_API).write_bytes(b"fabric api for the line")
+    add_distant_horizons(game)
+    write_world(game / "saves", "Old World", 5023)
+    if newer_world:
+        write_world(game / "saves", "My World", 5141)
+    return game
+
+
+@pytest.mark.parametrize("launcher", ["Prism", "Microsoft"])
+@pytest.mark.parametrize(
+    ("newer_world", "answer", "moves"),
+    [(False, "", True), (True, "yes", True), (True, "no", False), (True, "unattended", False)],
+    ids=["no-newer-world", "newer-world-yes", "newer-world-no", "newer-world-unattended"],
+)
+def test_an_install_on_26_4_1_moves_back_to_26_4_for_the_mod_as_any_move_back_does(
+    bundle: Bundle, computer: Computer, launcher: str, newer_world: bool, answer: str, moves: bool
+):
+    game = play_the_line_on_26_4_1(computer, launcher, newer_world=newer_world)
+    calls = computer.add_fabric_installer()
+    worlds = tree(game / "saves")
+    given: dict[str, Any] = {"mode": "Upgrade", "minecraft_version": LINE, "launcher": launcher, "mod_loader": "Fabric"}
+
+    if answer == "unattended":
+        output = passed(run(bundle, computer, unattended=True, **given))
+    else:
+        # Interactive, with the mod alone ticked: a question with no answer given would fail the run. The Microsoft
+        # launcher's profile then asks about the JVM arguments the player gave it, which they keep.
+        answers = ([answer] if answer else []) + (["no"] if launcher == "Microsoft" else [])
+        output = passed(
+            run(bundle, computer, picks=["Continue"], answers=answers, art_pack="Skip", world="Skip", **given)
+        )
+
+    mods = game / "mods"
+    saves = game / "saves"
+    question = "Asked: Move this install back to Minecraft 26.4?"
+    if newer_world and answer != "unattended":
+        # The worlds 26.4 cannot safely open, 26.3's left out, are named before the one question.
+        assert f"Saved by a newer Minecraft, in {saves}: 'My World'." in output
+        assert output.count(question) == 1
+        assert output.index(f"{question} -> {answer}") < output.index("Preparing launcher")
+    else:
+        assert question not in output
+    if moves:
+        assert keep_line(mods, f"Moving this install back to Minecraft {KEPT}") in output
+        assert "Fabric Loader will not start" not in output
+        assert f"Configuring Minecraft {KEPT} launcher JVM defaults" in output
+    else:
+        assert "Moving this install back" not in output
+        lead = (
+            f"Distant Horizons 3.4.1 starts only on Minecraft 26.4, so Fabric Loader will not start Minecraft 26.4.1 "
+            f"with it while it stays in {mods}."
+        )
+        if answer == "no":
+            assert (
+                f"{lead} This install stays on Minecraft 26.4.1, as you chose. Remove it from that folder, or replace "
+                "it with a build for Minecraft 26.4.1."
+            ) in output
+        else:
+            assert (
+                f"{lead} This install is on Minecraft 26.4.1, and an unattended run does not move it back to 26.4 "
+                f"while {saves} holds worlds a newer Minecraft has saved, which Minecraft 26.4 cannot safely open: "
+                "'My World'. Remove it from that folder, or replace it with a build for Minecraft 26.4.1, or run the "
+                "installer without -Unattended, which asks before it moves the install back."
+            ) in output
+            assert output.count("Distant Horizons 3.4.1") == 1
+    # Declining is no cancel: the run goes on, and the mod is upgraded either way.
+    assert "Cancelled" not in output
+    assert "RTX Remix for Minecraft install complete" in output
+    assert read_mod_jar(mods / INSTALLED_JAR)["version"] == bundle.build
+    assert names(mods) == sorted([DISTANT_HORIZONS, FABRIC_API, INSTALLED_JAR])
+    assert tree(saves) == worlds
+    release = KEPT if moves else RELEASE
+    if launcher == "Prism":
+        if moves:
+            # Prism adds the LWJGL and Intermediary Mappings of 26.4 again itself.
+            assert "Updated the Prism instance's Minecraft from 26.4.1 to 26.4." in output
+            assert read_pack(computer) == installer_written_pack(KEPT, LOADER)
+        else:
+            assert minecraft_of(computer) == RELEASE
+            assert {component["uid"] for component in read_pack(computer)["components"]} >= {"org.lwjgl3"}
+        return
+    profiles = computer.microsoft_profiles()
+    # The profile the player renamed is theirs, and stays as it is.
+    assert profiles["5e1f"] == RENAMED
+    assert profiles[f"fabric-loader-{release}"] == ON_26_4_1 | {"lastVersionId": f"fabric-loader-{LOADER}-{release}"}
+    assert sorted(profiles) == sorted(["5e1f", f"fabric-loader-{release}"])
+    if moves:
+        [call] = calls.read_text(encoding="utf-8-sig").splitlines()
+        assert call.endswith(f" client -mcversion {KEPT} -loader {LOADER}")
+        assert (
+            f"Moved the Microsoft launcher profile to Minecraft {KEPT}: 'fabric-loader-{KEPT}' takes over from "
+            f"fabric-loader-{RELEASE}."
+        ) in output
+    else:
+        assert not calls.exists()
+        assert f"Reusing existing Fabric {LOADER} for MC {RELEASE}" in output
+
+
+def test_a_move_to_26_3_from_26_4_1_with_the_mod_still_asks_and_cancels_as_before(bundle: Bundle, computer: Computer):
+    # The mod starts on no release of 26.3's line, so nothing moves within a line: the move back to 26.3 is the one
+    # the player chose, with its own question, whose No ends the run.
+    play_the_line_on_26_4_1(computer, "Prism", newer_world=True)
+    before = tree(computer.prism)
+
+    output = passed(
+        run(
+            bundle,
+            computer,
+            mode="Upgrade",
+            minecraft_version="26.3",
+            launcher="Prism",
+            mod_loader="Fabric",
+            picks=["Continue"],
+            answers=["no"],
+            art_pack="Skip",
+            world="Skip",
+        )
+    )
+
+    assert (
+        "Distant Horizons 3.4.1 starts only on Minecraft 26.4, so Fabric Loader will not start Minecraft 26.3" in output
+    )
+    assert "Moving this install from Minecraft 26.4.1 back to Minecraft 26.3." in output
+    assert output.count("Asked:") == 1
+    assert "Asked: Move this install back to Minecraft 26.3? -> no" in output
+    assert "Cancelled. Nothing was changed." in output
+    assert tree(computer.prism) == before
+
+
+def test_an_install_on_a_release_the_line_does_not_run_on_is_asked_about_once(bundle: Bundle, computer: Computer):
+    # The player set the Prism instance to a later hotfix that the line's JAR does not run on, and saved a world there.
+    game = computer.game()
+    write_pack(computer, prism_saved_pack("26.4.2", LOADER, "3.4.3-mojang"))
+    write_mod_jar(game / "mods" / INSTALLED_JAR, EARLIER_BUILD, ["26.4", "26.4.1"])
+    add_distant_horizons(game)
+    write_world(game / "saves", "My World", 5150)
+    before = tree(computer.prism)
+
+    output = passed(
+        run(
+            bundle,
+            computer,
+            mode="Upgrade",
+            minecraft_version=LINE,
+            launcher="Prism",
+            mod_loader="Fabric",
+            picks=["Continue"],
+            answers=["no"],
+            art_pack="Skip",
+            world="Skip",
+        )
+    )
+
+    # No move back within the line: the move back to the line's own release asks, once, and its No ends the run.
+    assert "Moving this install back to Minecraft 26.4:" not in output
+    assert output.count("Asked:") == 1
+    assert "Moving this install from Minecraft 26.4.2 back to Minecraft 26.4.1." in output
+    assert "Asked: Move this install back to Minecraft 26.4.1? -> no" in output
+    assert "Cancelled. Nothing was changed." in output
+    assert tree(computer.prism) == before
 
 
 def play_the_line_on_26_4_1_without_the_installers_profile(computer: Computer, profiles: dict[str, Any]) -> Path:
@@ -478,9 +626,14 @@ def test_an_install_a_renamed_profile_starts_on_26_4_1_is_not_kept_on_26_4(bundl
 
     output = upgrade(bundle, computer, launcher="Microsoft")
 
-    # The renamed profile says the install is on 26.4.1, not the JAR, which runs on 26.4 as well.
+    # The renamed profile says the install is on 26.4.1, not the JAR, which runs on 26.4 as well: a move back to 26.4,
+    # which an unattended run does not make while a world 26.4.1 saved is there.
     assert "Keeping this install" not in output and "Installing for Minecraft" not in output
-    assert "This install is on Minecraft 26.4.1, and the installer does not move it back to 26.4" in output
+    assert (
+        f"This install is on Minecraft 26.4.1, and an unattended run does not move it back to 26.4 while "
+        f"{game / 'saves'} holds worlds a newer Minecraft has saved, which Minecraft 26.4 cannot safely open: "
+        "'Played On 26.4.1'."
+    ) in output
     assert not calls.exists()
     assert list(computer.microsoft_profiles()) == [f"fabric-loader-{RELEASE}"]
     assert computer.microsoft_profiles()[f"fabric-loader-{RELEASE}"]["name"] == "My RTX"
@@ -527,10 +680,13 @@ def test_without_the_mod_a_renamed_profile_or_none_has_the_pack_and_the_world_in
     assert "newer Minecraft" not in output
 
 
-def install_again_after_uninstall(bundle: Bundle, computer: Computer, release: str) -> tuple[str, dict[str, Any]]:
+def install_again_after_uninstall(
+    bundle: Bundle, computer: Computer, release: str, *, world: bool = True
+) -> tuple[str, dict[str, Any]]:
     """Install the line in the Microsoft launcher, unattended, into its game folder as Uninstall left an install on
-    `release`: the installer's profile for that release and its version entry stay, with a world that release saved,
-    the mod is gone, and Distant Horizons is in mods/. Returns the output and the profile as it was."""
+    `release`: the installer's profile for that release and its version entry stay, with a world that release saved
+    unless `world` is false, the mod is gone, and Distant Horizons is in mods/. Returns the output and the profile as
+    it was."""
     left = {
         "name": PROFILE_NAME,
         "type": "custom",
@@ -540,7 +696,8 @@ def install_again_after_uninstall(bundle: Bundle, computer: Computer, release: s
     computer.add_microsoft_launcher({f"fabric-loader-{release}": left})
     game = computer.game("Microsoft")
     (game / "versions" / f"fabric-loader-{LOADER}-{release}").mkdir(parents=True)
-    write_world(game / "saves", "My World", 5141 if release == RELEASE else DATA_VERSION_26_4)
+    if world:
+        write_world(game / "saves", "My World", 5141 if release == RELEASE else DATA_VERSION_26_4)
     add_distant_horizons(game)
     result = run(
         bundle,
@@ -554,22 +711,45 @@ def install_again_after_uninstall(bundle: Bundle, computer: Computer, release: s
     return passed(result), left
 
 
-def test_the_profile_an_uninstall_left_on_26_4_1_is_not_moved_back_to_26_4(bundle: Bundle, computer: Computer):
+def test_the_profile_an_uninstall_left_on_26_4_1_moves_back_to_26_4_as_an_install_on_it_does(
+    bundle: Bundle, computer: Computer
+):
     calls = computer.add_fabric_installer()
 
     output, left = install_again_after_uninstall(bundle, computer, RELEASE)
 
-    # The profile says 26.4.1 ran in that folder and may have saved its worlds, so the run is no new install on 26.4.
-    mods = computer.game("Microsoft") / "mods"
+    # The profile says 26.4.1 ran in that folder and saved a world there, so the run is a move back to 26.4, which an
+    # unattended run does not make while that world is there.
+    game = computer.game("Microsoft")
+    mods = game / "mods"
     assert (
         f"Distant Horizons 3.4.1 starts only on Minecraft 26.4, so Fabric Loader will not start Minecraft 26.4.1 "
         f"with it while it stays in {mods}. The RTX Remix profile in the Microsoft launcher starts Minecraft 26.4.1 "
-        "in this game folder, and the installer does not move it back to 26.4: Minecraft 26.4 cannot safely open a "
-        "world that 26.4.1 has saved."
+        f"in this game folder, and an unattended run does not move it back to 26.4 while {game / 'saves'} holds "
+        "worlds a newer Minecraft has saved, which Minecraft 26.4 cannot safely open: 'My World'."
     ) in output
     assert "Installing for Minecraft" not in output and "Moved the Microsoft launcher profile" not in output
     assert not calls.exists()
     assert computer.microsoft_profiles() == {f"fabric-loader-{RELEASE}": left}
+    assert names(mods) == sorted([DISTANT_HORIZONS, FABRIC_API, INSTALLED_JAR])
+
+
+def test_the_profile_an_uninstall_left_on_26_4_1_with_no_newer_world_moves_back_to_26_4(
+    bundle: Bundle, computer: Computer
+):
+    calls = computer.add_fabric_installer()
+
+    output, left = install_again_after_uninstall(bundle, computer, RELEASE, world=False)
+
+    # Nothing is lost, so the install moves back without a question, and the profile for 26.4 takes over.
+    mods = computer.game("Microsoft") / "mods"
+    assert keep_line(mods, f"Moving this install back to Minecraft {KEPT}") in output
+    assert "Fabric Loader will not start" not in output
+    [call] = calls.read_text(encoding="utf-8-sig").splitlines()
+    assert call.endswith(f" client -mcversion {KEPT} -loader {LOADER}")
+    assert computer.microsoft_profiles() == {
+        f"fabric-loader-{KEPT}": left | {"lastVersionId": f"fabric-loader-{LOADER}-{KEPT}"}
+    }
     assert names(mods) == sorted([DISTANT_HORIZONS, FABRIC_API, INSTALLED_JAR])
 
 

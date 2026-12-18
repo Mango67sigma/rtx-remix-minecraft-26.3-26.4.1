@@ -283,7 +283,8 @@ part of the same install: nothing below is said or asked, since nothing is
 lost going forward. In Prism the installer prints `Updated the Prism
 instance's Minecraft from 26.4 to 26.4.1.`; in the Microsoft launcher the
 profile for 26.4.1 takes over from the one for 26.4, as below. The other mods
-in the game folder can keep it on 26.4, as follows.
+in the game folder can keep it on 26.4, or move an install on 26.4.1 back to
+26.4, as follows.
 
 **The other mods in `mods\`.** Fabric Loader refuses to start a Minecraft that
 a mod in `mods\` leaves out of its `depends.minecraft`. Once the launcher and
@@ -297,10 +298,10 @@ an operator (`>=`, `<`, `~`, `^`), or predicates joined by spaces does not
 pin, so Fabric API's `~26.4-` does not.
 
 - **A pinning mod leaves out the release the chosen version installs,** and
-  a release in the version's `minecraft.acceptedVersions` that every pinning
-  mod names is no older than the Minecraft the install already has, or there
-  is no install yet: the run installs that release instead and says so in one
-  line, such as `Keeping this install on Minecraft 26.4: Distant Horizons
+  the newest release in the version's `minecraft.acceptedVersions` that every
+  pinning mod names is no older than the Minecraft the install already has,
+  or there is no install yet: the run installs that release instead and says
+  so in one line, such as `Keeping this install on Minecraft 26.4: Distant Horizons
   3.4.1 in <folder> starts only on Minecraft 26.4. RTX Remix Renderer runs on
   Minecraft 26.4 and 26.4.1; run the installer again to move up once that mod
   has a build for Minecraft 26.4.1.` (`Installing for Minecraft 26.4, not
@@ -313,17 +314,37 @@ pin, so Fabric API's `~26.4-` does not.
   26.4 too. The version question and the menus still name the line by the
   release it installs, and the detected-state block finds the Microsoft
   launcher's loader by the version entry and profile of the release kept.
-- **No accepted release fits, or the one that fits is older than the
-  install's,** as for an install already on 26.4.1: the run warns once,
-  naming each mod and the releases it starts on, such as `Distant Horizons
-  3.4.1 starts only on Minecraft 26.4, so Fabric Loader will not start
-  Minecraft 26.4.1 with it while it stays in <folder>.`, and goes on with the
-  chosen release. It never moves an install back to an older release this
-  way, since that would skip the warning about the worlds the newer one has
-  saved. In the Microsoft launcher, a game folder that Uninstall took the mod
-  out of is on the release the installer's profile still starts there, which
-  may have saved its worlds, so a profile left on 26.4.1 is not moved back to
-  26.4 either. An unattended run does the same, and neither asks.
+- **The release that fits is older than the install's,** as for an install
+  already on 26.4.1 that you put Distant Horizons 3.4.1 beside: the run moves
+  the install back to it, as a move back to another version does, and leaves
+  the worlds a newer Minecraft has saved, 26.4.1's among them, which 26.4
+  cannot safely open. With no such world in `saves\`, nothing is lost, and
+  the run moves the install back without a question and says so in one line,
+  `Moving this install back to Minecraft 26.4: Distant Horizons 3.4.1 in
+  <folder> starts only on Minecraft 26.4.`, followed by the same advice as
+  above. With some, an interactive run says that the installer can move the
+  install back for that mod, names those worlds, and asks once: **Move this
+  install back to Minecraft 26.4?** Yes moves it back. No, the default, keeps
+  the install on 26.4.1, warns that Fabric Loader will not start 26.4.1 with
+  that mod, and goes on with the rest of the run: the mod is still installed
+  or upgraded, and nothing is cancelled. An unattended run with such worlds
+  keeps the install on 26.4.1 and warns, naming those worlds as the reason and
+  saying that a run without `-Unattended` asks. Everything that follows a
+  kept release follows one moved back to: the Prism instance's Minecraft,
+  whose LWJGL and Intermediary Mappings Prism resolves again, the Fabric
+  installer's version and its `fabric-loader-26.4` profile, which takes over
+  from `fabric-loader-26.4.1` and its settings, such as JVM arguments, while
+  a profile you renamed stays, the JVM defaults, and the messages. In the
+  Microsoft launcher, a game folder that Uninstall took the mod out of is on
+  the release the installer's profile still starts there, which may have
+  saved its worlds, and a profile left on 26.4.1 moves back the same way.
+  Where only the mod JAR says which release an install is on, no move back
+  is known, and the install is set up as a new one, as above.
+- **No accepted release fits:** the run warns once, naming each mod and the
+  releases it starts on, such as `Old Mod 1.0 starts only on Minecraft 26.3,
+  so Fabric Loader will not start Minecraft 26.4.1 with it while it stays in
+  <folder>.`, and goes on with the chosen release. An unattended run does the
+  same, and neither asks.
 
 The catalog declares the data version of the release a version installs
 alone, 5141 for 26.4.1; 26.4's own is lower. Data versions rise with every
@@ -353,7 +374,10 @@ other mods keep it on.
   Minecraft 26.3?**, and No, the default, ends the run with nothing changed.
   An unattended run was given the version and goes on after the warning. With
   no such world there is nothing to lose, and the installer says so and does
-  not ask.
+  not ask. A move back within the release line for the other mods, from
+  26.4.1 to 26.4, is the one above: it asks **Move this install back to
+  Minecraft 26.4?** instead, and its No keeps the install on 26.4.1 rather
+  than end the run.
 - A new install into a game folder that already holds worlds from a newer
   Minecraft, as the Microsoft launcher's own folder can, names those worlds
   too, and the version of this download that opens them when it carries one.
@@ -416,10 +440,10 @@ entry, `versions\fabric-loader-<loader>-<minecraft-version>\`, and registers
 its profile, `fabric-loader-<minecraft-version>`, both named for the release
 the version installs: `fabric-loader-0.20.1-26.4.1` and
 `fabric-loader-26.4.1` for 26.4, or `fabric-loader-0.20.1-26.4` and
-`fabric-loader-26.4` for an install its other mods keep on 26.4. Where the
-install moves
-between two versions the release line builds, 26.3 and 26.4, or from 26.4 on
-to 26.4.1, the profile it
+`fabric-loader-26.4` for an install its other mods keep on 26.4 or move back
+to it. Where the install moves
+between two versions the release line builds, 26.3 and 26.4, or between 26.4
+and 26.4.1 in either direction, the profile it
 had would now start the other Minecraft over the target's mod, so the new
 profile takes over from it: it gets the settings it lacks from the old one,
 such as JVM arguments you set there, and the old one is removed. One

@@ -32,8 +32,9 @@ Three areas have had less attention than the rest:
   reflections, while Distant Horizons still decides what is built and at what
   detail. Other versions of it are left to themselves, and their terrain shows
   only with path tracing off. Distant Horizons has no build for Minecraft
-  26.4.1 yet, so use it on Minecraft 26.4: the installer keeps an install
-  whose `mods\` folder holds it on 26.4 rather than move it to 26.4.1.
+  26.4.1 yet, so use it on Minecraft 26.4: put it in the install's `mods\`
+  folder and run the installer again, which sets the install up for 26.4,
+  moving one on 26.4.1 back after it asks about the worlds 26.4.1 has saved.
 - **A full playthrough.** Blocks, mobs, dimensions, and situations the showcase
   never reaches have had less care, and some will look wrong or run slowly.
 - **Other versions.** This port targets Minecraft 26.3, 26.4, and its hotfix

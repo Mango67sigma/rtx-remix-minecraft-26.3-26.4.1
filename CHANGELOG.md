@@ -51,15 +51,20 @@ one by one in a launched game: they build, and the mod's tests pass.
   changes anything. Where one starts only on Minecraft 26.4, such as Distant
   Horizons 3.4.1, it keeps the install on 26.4, or sets a new one up for 26.4,
   instead of 26.4.1, and says so; run it again once those mods have a build
-  for 26.4.1 to move up. It names the worlds in `saves\` that 26.4.1 or a
-  newer Minecraft has saved, which 26.4 cannot safely open, such as those of
-  a vanilla 26.4.1 that shares the Microsoft launcher's game folder, and
-  leaves them as they are. It never moves an install that is on 26.4.1 already
-  back to 26.4: it warns that Fabric Loader will not start 26.4.1 with that
-  mod, as it warns about a mod made for another Minecraft version alone. In
-  the Microsoft launcher, an install is on the Minecraft its profile starts,
-  also one you renamed; with no such profile left, the installer sets it up
-  as a new one.
+  for 26.4.1 to move up. To use Distant Horizons 3.4.1 with the installer,
+  put it in the install's `mods\` folder and run `install.bat` again. It
+  names the worlds in `saves\` that 26.4.1 or a newer Minecraft has saved,
+  which 26.4 cannot safely open, such as those of a vanilla 26.4.1 that
+  shares the Microsoft launcher's game folder, and leaves them as they are.
+  An install already on 26.4.1 moves back to 26.4 the way a move back to 26.3
+  does: with no such world it moves without a question; with some, the
+  installer names them and asks first, and No keeps the install on 26.4.1
+  with a warning that Fabric Loader will not start 26.4.1 with that mod, and
+  goes on. An unattended run keeps it on 26.4.1 beside such worlds and says
+  so. A mod made for another Minecraft version alone is named in the same
+  kind of warning. In the Microsoft launcher, an install is on the Minecraft
+  its profile starts, also one you renamed; with no such profile left, the
+  installer sets it up as a new one.
 - With Entity Culling, use its build for your Minecraft version: 1.11.3 on
   26.3, 1.12.3 on 26.4 and 26.4.1.
 - The Lighting settings page has a Held Lights group with an **Underwater
