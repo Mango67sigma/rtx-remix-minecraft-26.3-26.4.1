@@ -302,7 +302,8 @@ pin, so Fabric API's `~26.4-` does not.
   defaults, and the messages follow that release. The mod's component and
   Fabric API stay the version's: `fabric-api-0.169.5+26.4.1.jar` runs on
   26.4 too. The version question and the menus still name the line by the
-  release it installs.
+  release it installs, and the detected-state block finds the Microsoft
+  launcher's loader by the version entry and profile of the release kept.
 - **No accepted release fits, or the one that fits is older than the
   install's,** as for an install already on 26.4.1: the run warns once,
   naming each mod and the releases it starts on, such as `Distant Horizons

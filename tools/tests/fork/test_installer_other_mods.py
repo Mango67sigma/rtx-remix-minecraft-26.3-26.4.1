@@ -494,6 +494,24 @@ def test_uninstall_named_for_26_3_finds_an_install_kept_on_26_4_in_a_folder_of_i
     assert names(folder / "mods") == []
 
 
+DETECTED = r"""
+Set-MinecraftVersion -VersionId '26.4'
+Write-DetectedStateBlock -State (Get-DetectedState)
+"""
+
+
+def test_the_detected_state_finds_the_loader_of_an_install_kept_on_26_4(bundle: Bundle, computer: Computer):
+    keep_in_the_microsoft_launcher(computer)
+
+    output = passed(run(bundle, computer, code=DETECTED, prism_data_dir=None))
+
+    shown = [" ".join(line.split()) for line in output.splitlines()]
+    # The version entry and the profile for 26.4 start the install, not those for 26.4.1, which the line installs.
+    assert "Loaders: Microsoft: Fabric" in shown
+    build = f"{EARLIER_BUILD} for Minecraft 26.4 and 26.4.1"
+    assert f"Mod installed: Microsoft [Fabric] : {INSTALLED_JAR} ({build}) [differs]" in shown
+
+
 # --- Which mods pin Minecraft -----------------------------------------------------------------------------------------
 
 PINNING = r"""

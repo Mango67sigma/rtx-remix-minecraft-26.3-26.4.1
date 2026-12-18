@@ -2180,6 +2180,49 @@ function Get-MicrosoftLoaders {
     return @($result | Select-Object -Unique)
 }
 
+function Get-MsKeptLoaderState {
+    <#
+      Fork: whether the Microsoft launcher has what the loader $Provider
+      registers for the release that the install in its game folder starts
+      (Get-GameFolderMinecraftVersion), where that is another release of the
+      selected version's minecraft.acceptedVersions than the one this run
+      installs, as for an install its other mods keep on 26.4
+      (Select-ReleaseForOtherMods): the version entry and the profile named
+      for that release (Set-LoaderReleaseNames). VersionDir and Profile, as
+      Get-DetectedState reads them for the release the version installs, or
+      $null for an install on that release, on another Minecraft, or none.
+    #>
+    param([Parameter(Mandatory)] $Provider)
+    $minecraft = $script:PROJECT_CATALOG[$script:MC_LINE].State.minecraft
+    $others = @(if ($minecraft.PSObject.Properties['acceptedVersions']) {
+        $minecraft.acceptedVersions | ForEach-Object { [string]$_ } | Where-Object { $_ -cne $script:MC_VERSION }
+    })
+    if ($others.Count -eq 0) { return $null }
+    $mcDir = Get-McDirForLauncher -Launcher Microsoft -ModLoader $Provider.DisplayName
+    $release = Get-GameFolderMinecraftVersion -McDir $mcDir -Launcher Microsoft
+    if ($others -cnotcontains $release) { return $null }
+    $names = $Provider.PSObject.Copy()
+    Set-LoaderReleaseNames -Entry $names -Release $release -VersionId $script:MC_LINE
+    # Registered as Get-MicrosoftLoaders counts it: a profile that launches
+    # the version entry, or one under the profile key.
+    $hasProfile = $false
+    try {
+        $json = [IO.File]::ReadAllText((Get-MsLauncherProfilesPath), [Text.UTF8Encoding]::new($false)) | ConvertFrom-Json -ErrorAction Stop
+        if ($json.PSObject.Properties['profiles'] -and $json.profiles) {
+            $profiles = $json.profiles.PSObject.Properties
+            $hasProfile = [bool]$profiles[$names.MicrosoftProfileKey] -or @($profiles | Where-Object {
+                $_.Value -and $_.Value.PSObject.Properties['lastVersionId'] -and $_.Value.lastVersionId -eq $names.VersionId
+            }).Count -gt 0
+        }
+    } catch {
+        Write-Trace "Could not read the Microsoft launcher profiles: $($_.Exception.Message)"
+    }
+    return [pscustomobject]@{
+        VersionDir = Test-Path -LiteralPath (Join-Path $env:APPDATA ".minecraft\versions\$($names.VersionId)")
+        Profile = $hasProfile
+    }
+}
+
 # --- TUI primitives ---
 function Read-KeyRaw {
     return [Console]::ReadKey($true)
@@ -2420,6 +2463,12 @@ function Get-DetectedState {
         foreach ($provider in $script:LOADER_CATALOG.Values) {
             $hasVersion = Test-Path -LiteralPath (Join-Path $env:APPDATA ".minecraft\versions\$($provider.VersionId)")
             $hasProfile = $registered -contains $provider.DisplayName
+            # Fork: an install its other mods keep on another release of the
+            # line starts that release's version entry and profile.
+            if (-not ($hasVersion -and $hasProfile)) {
+                $kept = Get-MsKeptLoaderState -Provider $provider
+                if ($kept) { $hasVersion = $kept.VersionDir; $hasProfile = $kept.Profile }
+            }
             $msLoaderState[$provider.Id] = [pscustomobject]@{
                 VersionDir = $hasVersion
                 Profile = $hasProfile
