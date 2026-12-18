@@ -291,23 +291,23 @@ a mod in `mods\` leaves out of its `depends.minecraft`. Once the launcher and
 the loader are settled, and before it changes anything, the installer reads
 the `fabric.mod.json` of every JAR directly in the game folder's `mods\`, not
 in its subfolders, and leaves out its own `rtx-remix-renderer-*.jar` and any
-JAR without a readable `fabric.mod.json`. A mod pins Minecraft when `depends.minecraft` is a version,
-or a list of versions, each naming exactly one release, bare or after `=`,
-such as Distant Horizons 3.4.1's `["26.4"]`. A range, a wildcard (`x`, `*`),
-an operator (`>=`, `<`, `~`, `^`), or predicates joined by spaces does not
-pin, so Fabric API's `~26.4-` does not.
+JAR without a readable `fabric.mod.json`. A mod pins Minecraft when
+`depends.minecraft` is a version, or a list of versions, each naming exactly
+one release, bare or after `=`, such as Distant Horizons 3.4.1's `["26.4"]`.
+A range, a wildcard (`x`, `*`), an operator (`>=`, `<`, `~`, `^`), or
+predicates joined by spaces does not pin, so Fabric API's `~26.4-` does not.
 
 - **A pinning mod leaves out the release the chosen version installs,** and
   the newest release in the version's `minecraft.acceptedVersions` that every
   pinning mod names is no older than the Minecraft the install already has,
   or there is no install yet: the run installs that release instead and says
-  so in one line, such as `Keeping this install on Minecraft 26.4: Distant Horizons
-  3.4.1 in <folder> starts only on Minecraft 26.4. RTX Remix Renderer runs on
-  Minecraft 26.4 and 26.4.1; run the installer again to move up once that mod
-  has a build for Minecraft 26.4.1.` (`Installing for Minecraft 26.4, not
-  26.4.1` for a new install, one that moves from another version, or one
-  whose release only its mod JAR says, which runs on both). The
-  Prism instance's Minecraft, the Fabric installer's version and its
+  so in one line, such as `Keeping this install on Minecraft 26.4: Distant
+  Horizons 3.4.1 in <folder> starts only on Minecraft 26.4. RTX Remix Renderer
+  runs on Minecraft 26.4 and 26.4.1; run the installer again to move up once
+  that mod has a build for Minecraft 26.4.1.` (`Installing for Minecraft 26.4,
+  not 26.4.1` for a new install, one that moves from another version, or one
+  whose release only its mod JAR says, which runs on both). The Prism
+  instance's Minecraft, the Fabric installer's version and its
   `fabric-loader-26.4` profile, the profiles a move replaces, the JVM
   defaults, and the messages follow that release. The mod's component and
   Fabric API stay the version's: `fabric-api-0.169.5+26.4.1.jar` runs on
@@ -469,12 +469,11 @@ on 26.4.1 back to 26.4, the run checks the mods and the worlds of that
 folder and installs the mod there, and the `fabric-loader-26.4` profile the
 Fabric installer registers takes that folder too, beside yours, which still
 starts 26.4.1. A profile the chosen release already had keeps the folder it
-runs from. Where
-the installer's profiles of other versions run installs from more than one
-folder, it cannot tell which install to move: it warns, names the folders,
-and uses `%APPDATA%\.minecraft`. Uninstall, and a run without the mod, find
-the install the same way, and so does the version question. A profile of
-another version in a folder that holds no install stays.
+runs from. Where the installer's profiles of other versions run installs from
+more than one folder, it cannot tell which install to move: it warns, names
+the folders, and uses `%APPDATA%\.minecraft`. Uninstall, and a run without the
+mod, find the install the same way, and so does the version question. A
+profile of another version in a folder that holds no install stays.
 
 In the shared `mods` folder, the Fabric API the catalog pins for the other built
 version, `fabric-api-0.165.0+26.3.jar` or `fabric-api-0.169.5+26.4.1.jar`, is
