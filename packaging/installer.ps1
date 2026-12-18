@@ -2098,9 +2098,7 @@ function Get-MsOtherVersionInstalls {
       Fork: the game folders that the installer's Microsoft launcher
       profiles of other versions than the selected one run from
       (Test-MsProfileOfOtherVersion) and that hold an RTX Remix install
-      (Get-GameFolderMinecraftVersion), one entry for each folder: Folder,
-      its full path, and GameDir, the gameDir the profile names it by, or
-      $null for the launcher's own .minecraft.
+      (Get-GameFolderMinecraftVersion), each once, as full paths.
     #>
     param([Parameter(Mandatory)] $Provider, $Profiles)
     if ($Profiles -isnot [pscustomobject]) { return @() }
@@ -2110,11 +2108,7 @@ function Get-MsOtherVersionInstalls {
         $folder = Get-MsProfileEntryGameDir -Entry $property.Value
         $id = $folder.TrimEnd('\').ToLowerInvariant()
         if ($found.Contains($id) -or -not (Get-GameFolderMinecraftVersion -McDir $folder -Launcher Microsoft)) { continue }
-        $gameDir = $null
-        if ($property.Value.PSObject.Properties['gameDir'] -and -not [string]::IsNullOrWhiteSpace([string]$property.Value.gameDir)) {
-            $gameDir = [string]$property.Value.gameDir
-        }
-        $found[$id] = [pscustomobject]@{ Folder = $folder; GameDir = $gameDir }
+        $found[$id] = $folder
     }
     return @($found.Values)
 }
@@ -2132,10 +2126,10 @@ function Get-MsMovedInstallFolder {
     #>
     param([Parameter(Mandatory)] [string]$ModLoader, $Profiles, [Parameter(Mandatory)] [string]$Default)
     $installs = @(Get-MsOtherVersionInstalls -Provider (Get-LoaderProvider -ModLoader $ModLoader) -Profiles $Profiles)
-    if ($installs.Count -eq 1) { return $installs[0].Folder }
+    if ($installs.Count -eq 1) { return $installs[0] }
     if ($installs.Count -gt 1 -and -not $script:MsMovedInstallWarned) {
         $script:MsMovedInstallWarned = $true
-        Write-Warn "RTX Remix profiles of other Minecraft versions run installs in $(Join-Series -Items @($installs | ForEach-Object Folder)), so the installer cannot tell which one to move, and uses $Default. Remove the RTX Remix Renderer JAR from the mods folder of the install you no longer play, or rename its profile in the launcher, and run the installer again."
+        Write-Warn "RTX Remix profiles of other Minecraft versions run installs in $(Join-Series -Items $installs), so the installer cannot tell which one to move, and uses $Default. Remove the RTX Remix Renderer JAR from the mods folder of the install you no longer play, or rename its profile in the launcher, and run the installer again."
     }
     return $Default
 }
