@@ -155,12 +155,13 @@ A change to any one of them without the others produces a JAR that installs a
 broken game directory.
 
 **The JNI shim has no game dependencies.** `rtxremix-java/` must never import
-`net.minecraft`, `net.fabricmc`, `net.minecraftforge`, or `net.neoforged`;
-`RemixJavaBoundaryTest` enforces the boundary. Java-side handles are raw
-`long` values, not wrapper objects or JNA `Pointer`s, and the C API is reached
-only through JNI, never a JNA interface table. Use direct `ByteBuffer`s
-wherever the native method requires them, and document whether buffers must be
-direct on every new JNI entry point.
+`net.minecraft`, `net.fabricmc`, `net.minecraftforge`, or `net.neoforged`; in
+this checkout `RemixJavaBoundaryTest` enforces the `net.minecraft` and
+`net.fabricmc` part, and the Fabric-only build has no Forge or NeoForge API to
+import. Java-side handles are raw `long` values, not wrapper objects or JNA
+`Pointer`s, and the C API is reached only through JNI, never a JNA interface
+table. Use direct `ByteBuffer`s wherever the native method requires them, and
+document whether buffers must be direct on every new JNI entry point.
 
 **An API change crosses the whole boundary.** Keep `StructType.java` constants
 in step with the copied header and native runtime. Update the header, JNI
@@ -261,7 +262,9 @@ PowerShell scripts must be ASCII or start with a UTF-8 BOM. Windows
 PowerShell 5.1, used by `packaging/install.bat`, reads a BOM-less script using
 the system ANSI code page. Typographic punctuation inside a string can then
 cause parse errors pointing at unrelated lines. Use plain ASCII punctuation
-for new script text and preserve the BOM on `packaging/installer.ps1`.
+for new script text. `packaging/installer.ps1` is pure ASCII and has no BOM; a
+change that needs non-ASCII text in it adds one, which
+`tools/tests/benchmark/test_license_compliance.py` checks.
 
 ### Cancelling Vanilla Render Work
 
@@ -375,8 +378,10 @@ targets by running both suites:
 ```
 
 A shared mixin that applies to 26.3 can still miss on 26.4, where the target
-may have moved or changed its signature; a version's variant or one-version
-mixin is listed in that version's config only. The Distant Horizons mixins are
+may have moved or changed its signature; a 26.4 variant of it keeps its name
+and its place in `rtx-remix-renderer.mixins.json` and overrides the file, and
+only a mixin one version alone has is listed in that version's
+`rtx-remix-renderer.version.mixins.json`. The Distant Horizons mixins are
 applied the same way in `fabricDistantHorizonsTest`, which `test` also runs,
 to the Distant Horizons jar each version compiles against. Entity Culling's
 mixin is not covered; it needs the mod installed. Where a hook landed and
@@ -625,20 +630,26 @@ these places that holds it:
    have unchanged, but only when that is neutral for 26.3: the same behaviour,
    no new per-frame or per-quad allocation, no extra render pass. Re-verify
    26.3 after such a change.
-2. **A seam.** Move only the expressions that differ into a small final class
-   with the same name and the same methods in both trees: 26.3's under
+2. **A seam.** Move only the expressions that differ into a small class with
+   the same name and the same methods in both trees: a final class, or, where
+   the difference is in a vanilla supertype, a thin base class the mod's
+   classes extend in place of that supertype. 26.3's goes under
    `versions/26.3/`, 26.4's at the same package path under
    `versions/26.4/minecraft/main/java/`, even for a class of the renderer
    core. The logic that calls it stays shared. `FluidIdentity`,
-   `PassPipeline`, and `GlStateCache` are examples.
+   `PassPipeline`, and `GlStateCache` are final seams;
+   `FullySyncedBlockEntity`, `InputSlot`, and `PanelContainerScreen` are base
+   classes.
 3. **A whole-file variant.** Only when most of the file differs, as for
    `ExternalGlTexture`.
 
-A class 26.4 overrides keeps every public, protected, and package-private
-method and constructor of 26.3's, with the same parameter types, because
-shared code calls it; `tools/tests/fork/test_source_inheritance.py` fails
-otherwise. An `@Override` follows its version's vanilla supertype and is
-exempt.
+A non-mixin class 26.4 overrides keeps every public, protected, and
+package-private method and constructor of 26.3's, with the same parameter
+types, because shared code calls it;
+`tools/tests/fork/test_source_inheritance.py` fails otherwise. An `@Override`
+follows its version's vanilla supertype and is exempt, and so is a mixin
+variant, whose members follow the vanilla class it targets: 26.4's
+`ParticleResourcesAccessor` is static, 26.3's is not.
 
 Mixins split the same way:
 
