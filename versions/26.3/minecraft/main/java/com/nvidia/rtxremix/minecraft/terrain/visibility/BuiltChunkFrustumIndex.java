@@ -30,7 +30,9 @@ import net.minecraft.world.phys.AABB;
  * <p>Minecraft 26.3: not installed. Since 1.21.2 vanilla keeps the reached sections in an
  * {@code Octree} and {@code SectionOcclusionGraph.addSectionsInFrustum} culls whole octants
  * against the frustum itself, so the flat per-section loop this index replaced no longer
- * exists. Kept compiling, with its tests, for Milestone B to measure against the octree.
+ * exists. Kept compiling for Milestone B to measure against the octree. It has no test of its
+ * own: only the culler and the slot move log it is built on have theirs
+ * ({@code HierarchicalFrustumCullerTest}, {@code ChunkSlotMoveLogTest}).
  */
 public final class BuiltChunkFrustumIndex {
     private static final int FRESH = 0;
