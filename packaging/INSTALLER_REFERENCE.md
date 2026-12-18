@@ -461,7 +461,15 @@ the folder of the installer's profile of the other version, and moves that
 install there: the move's warnings, the Fabric API, the mod, the pack, and the
 world go into that folder, and the new profile, which the Fabric installer
 registers without a game folder, takes that one, so one profile is left,
-running from it, and `%APPDATA%\.minecraft` gets only the version entry. Where
+running from it, and `%APPDATA%\.minecraft` gets only the version entry. A
+profile you renamed stays as it is in a move. Where it is the profile that
+runs the install, from a game folder you gave it, and the other mods move the
+install to another release of the line, as Distant Horizons 3.4.1 moves one
+on 26.4.1 back to 26.4, the run checks the mods and the worlds of that
+folder and installs the mod there, and the `fabric-loader-26.4` profile the
+Fabric installer registers takes that folder too, beside yours, which still
+starts 26.4.1. A profile the chosen release already had keeps the folder it
+runs from. Where
 the installer's profiles of other versions run installs from more than one
 folder, it cannot tell which install to move: it warns, names the folders,
 and uses `%APPDATA%\.minecraft`. Uninstall, and a run without the mod, find

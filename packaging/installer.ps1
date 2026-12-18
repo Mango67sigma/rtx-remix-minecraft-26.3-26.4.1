@@ -4166,7 +4166,9 @@ function Initialize-MicrosoftLauncher {
         }
     }
     Set-MsLauncherProfileName
-    Move-MsProfilesOfOtherVersions -SelectedModLoader $provider.DisplayName
+    # Fork: without a profile under its key before, the Fabric installer has
+    # just registered the selected release's profile, which runs no install yet.
+    Move-MsProfilesOfOtherVersions -SelectedModLoader $provider.DisplayName -NewProfile:(-not $hasProfile)
     Remove-OtherManagedMsProfiles -SelectedModLoader $provider.DisplayName
     Write-Info "Configuring Minecraft $($script:MC_VERSION) launcher JVM defaults on the Fabric profile..."
     Sync-JvmArgs -For Microsoft -ModLoader $provider.DisplayName -Unattended:$Unattended
@@ -4331,11 +4333,20 @@ function Move-MsProfilesOfOtherVersions {
       anything changed (MsMoveGameDir): where the player gave the older
       profile a folder of its own, the install is there, and a new profile,
       which has none, takes that folder as it takes the other settings, so
-      the install moves where it is and one profile is left.
+      the install moves where it is and one profile is left. The profile
+      that runs the install there may also be one the move leaves alone, as
+      when the player renamed the installer's profile for 26.4.1 and gave it
+      a folder of its own, and the other mods move the install back to 26.4.
+      A profile the loader's installer has just registered for the selected
+      release ($NewProfile) runs no install yet, so it takes that folder all
+      the same, and the mod goes into the folder whose mods and worlds the
+      run checked; the other profile stays beside it as it is. Only a profile
+      just registered does: one the selected release already had may run an
+      install of its own where it is, and keeps that folder.
     #>
     # Not $GameDir: variable names are case-insensitive, and $gameDir below
     # is the folder the selected version's profile runs from.
-    param([Parameter(Mandatory)] [string]$SelectedModLoader, [string]$InstallFolder = $script:MsMoveGameDir)
+    param([Parameter(Mandatory)] [string]$SelectedModLoader, [string]$InstallFolder = $script:MsMoveGameDir, [switch]$NewProfile)
     $selectedProvider = Get-LoaderProvider -ModLoader $SelectedModLoader
     $others = @(Get-OtherBuiltVersions | ForEach-Object { $script:PROJECT_CATALOG[$_].Loaders[$selectedProvider.Id] } |
         Where-Object { $_ })
@@ -4355,14 +4366,22 @@ function Move-MsProfilesOfOtherVersions {
     if (-not $current) { return }
     $gameDir = (Get-MsProfileEntryGameDir -Entry $current.Value).TrimEnd('\')
     $adopted = $null
+    $beside = $null
     $ownFolder = $current.Value.PSObject.Properties['gameDir'] -and -not [string]::IsNullOrWhiteSpace([string]$current.Value.gameDir)
     $installDir = if ($InstallFolder) { [IO.Path]::GetFullPath($InstallFolder).TrimEnd('\') } else { $null }
     if ($installDir -and -not $ownFolder -and $installDir -ne $gameDir) {
-        $source = @($json.profiles.PSObject.Properties | Where-Object {
-            $_.Name -ne $key -and (Test-MsProfileOfOtherVersion -Key $_.Name -Entry $_.Value -Provider $selectedProvider) -and
-                $_.Value.PSObject.Properties['gameDir'] -and
+        # The other profiles that name the folder the install is in.
+        $there = @($json.profiles.PSObject.Properties | Where-Object {
+            $_.Name -ne $key -and $_.Value -is [pscustomobject] -and $_.Value.PSObject.Properties['gameDir'] -and
                 (Get-MsProfileEntryGameDir -Entry $_.Value).TrimEnd('\') -eq $installDir
+        })
+        $source = @($there | Where-Object {
+            Test-MsProfileOfOtherVersion -Key $_.Name -Entry $_.Value -Provider $selectedProvider
         } | Select-Object -First 1)
+        if ($source.Count -eq 0 -and $NewProfile -and $key -ceq $selectedProvider.MicrosoftProfileKey -and $there.Count -gt 0) {
+            $source = @($there[0])
+            $beside = $there[0]
+        }
         if ($source.Count -eq 1) {
             $current.Value | Add-Member -NotePropertyName gameDir -NotePropertyValue $source[0].Value.gameDir -Force
             $gameDir = $installDir
@@ -4385,8 +4404,16 @@ function Move-MsProfilesOfOtherVersions {
     }
     if ($removed.Count -eq 0 -and -not $adopted) { return }
     Write-FileAtomic -Path $lp -Content ($json | ConvertTo-Json -Depth 32) -Backup
-    $where = if ($adopted) { " and runs from its game folder, $adopted" } else { '' }
-    Write-Info "Moved the Microsoft launcher profile to Minecraft $($script:MC_VERSION): '$key' takes over from $($removed -join ', ')$where."
+    $what = @(if ($removed.Count -gt 0) { "takes over from $($removed -join ', ')" })
+    if ($beside) {
+        $name = if ($beside.Value.PSObject.Properties['name'] -and -not [string]::IsNullOrWhiteSpace([string]$beside.Value.name)) {
+            [string]$beside.Value.name
+        } else { $beside.Name }
+        $what += "runs from $adopted, the game folder of '$name', which is your own profile and stays as it is"
+    } elseif ($adopted) {
+        $what += "runs from its game folder, $adopted"
+    }
+    Write-Info "Moved the Microsoft launcher profile to Minecraft $($script:MC_VERSION): '$key' $($what -join ' and ')."
 }
 
 function Set-MsLauncherProfileName {

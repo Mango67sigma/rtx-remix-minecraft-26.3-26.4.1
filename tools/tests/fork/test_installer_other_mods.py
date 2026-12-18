@@ -21,7 +21,9 @@ An install already on 26.4.1 moves back to 26.4 the way a move back to 26.3 does
 
 The Microsoft launcher's install is on the release that a profile starting it in its game folder names, the
 installer's before any other, which test_installer_26_4.py covers; one whose release only its JAR says, which runs on
-both, is set up as a new one."""
+both, is set up as a new one. Where a profile the player renamed runs the install from a game folder of its own, a move
+back to 26.4 installs into that folder, and the profile the Fabric installer registers for 26.4 runs from it beside the
+renamed one."""
 
 import json
 import os
@@ -637,6 +639,100 @@ def test_an_install_a_renamed_profile_starts_on_26_4_1_is_not_kept_on_26_4(bundl
     assert not calls.exists()
     assert list(computer.microsoft_profiles()) == [f"fabric-loader-{RELEASE}"]
     assert computer.microsoft_profiles()[f"fabric-loader-{RELEASE}"]["name"] == "My RTX"
+
+
+def test_an_install_a_renamed_profile_runs_from_a_folder_of_its_own_moves_back_to_26_4_in_that_folder(
+    bundle: Bundle, computer: Computer, tmp_path: Path
+):
+    # The player renamed the installer's profile for 26.4.1, gave it a game folder of its own and put Distant Horizons
+    # in that folder's mods/. The launcher's own folder holds no install, and a world a vanilla 26.4.1 saved.
+    folder = tmp_path / "RTX"
+    renamed = RENAMED | {"gameDir": str(folder), "javaArgs": "-Xmx6G"}
+    vanilla = {"name": "", "type": "latest-release", "lastVersionId": "latest-release"}
+    computer.add_microsoft_launcher({f"fabric-loader-{RELEASE}": renamed, "vanilla": vanilla})
+    calls = computer.add_fabric_installer()
+    launchers = computer.game("Microsoft")
+    (launchers / "versions" / f"fabric-loader-{LOADER}-{RELEASE}").mkdir(parents=True)
+    write_world(launchers / "saves", "Vanilla 26.4.1 World", 5141)
+    write_mod_jar(folder / "mods" / INSTALLED_JAR, EARLIER_BUILD, ["26.4", "26.4.1"])
+    (folder / "mods" / FABRIC_API).write_bytes(b"fabric api for the line")
+    add_distant_horizons(folder)
+    write_world(folder / "saves", "My World", DATA_VERSION_26_4)
+    worlds = {"launcher": tree(launchers / "saves"), "own": tree(folder / "saves")}
+
+    output = upgrade(bundle, computer, launcher="Microsoft")
+
+    # The move back is said, checked and made for the install in that folder, which holds no world 26.4 cannot safely
+    # open: the world in the launcher's own folder is not this install's, so it asks nothing.
+    mods = folder / "mods"
+    assert keep_line(mods, f"Moving this install back to Minecraft {KEPT}") in output
+    assert "Vanilla 26.4.1 World" not in output and "Asked:" not in output
+    [call] = calls.read_text(encoding="utf-8-sig").splitlines()
+    assert call.endswith(f" client -mcversion {KEPT} -loader {LOADER}")
+    # The profile the Fabric installer registered for 26.4 takes that folder, and the renamed one, which is the
+    # player's, stays beside it as it is.
+    assert (
+        f"Moved the Microsoft launcher profile to Minecraft {KEPT}: 'fabric-loader-{KEPT}' runs from {folder}, the "
+        "game folder of 'My RTX', which is your own profile and stays as it is."
+    ) in output
+    profiles = computer.microsoft_profiles()
+    assert sorted(profiles) == sorted([f"fabric-loader-{RELEASE}", "vanilla", f"fabric-loader-{KEPT}"])
+    assert (profiles[f"fabric-loader-{RELEASE}"], profiles["vanilla"]) == (renamed, vanilla)
+    added = profiles[f"fabric-loader-{KEPT}"]
+    assert (added["name"], added["lastVersionId"]) == (PROFILE_NAME, f"fabric-loader-{LOADER}-{KEPT}")
+    assert added["gameDir"] == str(folder)
+    # The mod goes into that folder too, and the launcher's own gets no mods/.
+    assert f"Installing mod files to {folder}" in output
+    assert names(mods) == sorted([DISTANT_HORIZONS, FABRIC_API, INSTALLED_JAR])
+    assert read_mod_jar(mods / INSTALLED_JAR)["version"] == bundle.build
+    assert names(launchers) == ["launcher_profiles.json", "launcher_profiles.json.bak", "saves", "versions"]
+
+    # The next run finds the install in that folder on 26.4, keeps it there, and changes no profile.
+    again = upgrade(bundle, computer, launcher="Microsoft")
+
+    assert keep_line(mods) in again
+    assert "Moving this install" not in again and "Moved the Microsoft launcher profile" not in again
+    assert f"Installing mod files to {folder}" in again
+    assert computer.microsoft_profiles() == profiles
+    assert len(calls.read_text(encoding="utf-8-sig").splitlines()) == 1
+    assert names(launchers) == ["launcher_profiles.json", "launcher_profiles.json.bak", "saves", "versions"]
+    assert {"launcher": tree(launchers / "saves"), "own": tree(folder / "saves")} == worlds
+
+
+MOVE_BESIDE = r"""
+Set-MinecraftVersion -VersionId '26.4'
+Set-MinecraftRelease -Release '26.4'
+$new = $env:RTX_TEST_NEW -eq 'yes'
+Move-MsProfilesOfOtherVersions -SelectedModLoader Fabric -InstallFolder $env:RTX_TEST_FOLDER -NewProfile:$new
+"""
+
+
+@pytest.mark.parametrize("new", [True, False], ids=["registered-by-this-run", "there-before"])
+def test_only_a_profile_this_run_registered_takes_the_folder_of_a_profile_the_move_leaves_alone(
+    bundle: Bundle, computer: Computer, tmp_path: Path, new: bool
+):
+    # The renamed profile for 26.4.1 runs the install in a folder of its own, and the run moves the install back to
+    # 26.4, whose profile runs from the launcher's own folder.
+    folder = tmp_path / "RTX"
+    renamed = RENAMED | {"gameDir": str(folder)}
+    selected = {"name": PROFILE_NAME, "type": "custom", "lastVersionId": f"fabric-loader-{LOADER}-{KEPT}"}
+    path = computer.add_microsoft_launcher({f"fabric-loader-{RELEASE}": renamed, f"fabric-loader-{KEPT}": selected})
+    before = path.read_bytes()
+    computer.environment |= {"RTX_TEST_FOLDER": str(folder), "RTX_TEST_NEW": "yes" if new else "no"}
+
+    output = passed(run(bundle, computer, code=MOVE_BESIDE))
+
+    if new:
+        # The Fabric installer has just registered it, so it runs no install yet.
+        assert computer.microsoft_profiles() == {
+            f"fabric-loader-{RELEASE}": renamed,
+            f"fabric-loader-{KEPT}": selected | {"gameDir": str(folder)},
+        }
+        assert f"'fabric-loader-{KEPT}' runs from {folder}, the game folder of 'My RTX'" in output
+    else:
+        # One the selected release had before may run an install of its own where it is, and keeps that folder.
+        assert path.read_bytes() == before
+        assert "Moved the Microsoft launcher profile" not in output
 
 
 def test_an_install_whose_profile_the_player_deleted_is_set_up_for_26_4_as_a_new_one(

@@ -64,7 +64,10 @@ one by one in a launched game: they build, and the mod's tests pass.
   so. A mod made for another Minecraft version alone is named in the same
   kind of warning. In the Microsoft launcher, an install is on the Minecraft
   its profile starts, also one you renamed; with no such profile left, the
-  installer sets it up as a new one.
+  installer sets it up as a new one. Where a profile you renamed runs the
+  install from a game folder you gave it, a move back to 26.4 checks and
+  installs into that folder, and the installer's profile for 26.4 runs from
+  it beside yours, which stays as it is.
 - With Entity Culling, use its build for your Minecraft version: 1.11.3 on
   26.3, 1.12.3 on 26.4 and 26.4.1.
 - The Lighting settings page has a Held Lights group with an **Underwater
