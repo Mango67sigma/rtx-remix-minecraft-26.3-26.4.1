@@ -257,6 +257,41 @@ if (resourcePackFormat != null
     throw new GradleException(
             'project-state.json minecraft.resourcePackFormat must be a positive integer')
 }
+// Fork: minecraft.version is the Minecraft release the version builds and
+// tests against: its key, or a patch release of it, the key, a dot and a
+// number, as 26.4.1 is for 26.4. The key keeps naming the version, its
+// modules and -PmcVersion when its release line moves to a hotfix. The patch
+// number of the key itself is 0; anything else has none.
+def patchOfRelease = { value ->
+    if (value == state.versionId) {
+        return 0
+    }
+    def matcher = value instanceof String
+            ? value =~ /${java.util.regex.Pattern.quote(state.versionId)}\.(\d+)/
+            : null
+    matcher?.matches() ? matcher.group(1) as int : null
+}
+if (patchOfRelease(state.minecraft.version) == null) {
+    throw new GradleException(
+            "project-state.json versions.${state.versionId}.minecraft.version '${state.minecraft.version}' " +
+            "must be ${state.versionId} or a patch release of it, such as ${state.versionId}.1")
+}
+// minecraft.acceptedVersions lists the Minecraft releases the version's JAR
+// runs on, oldest first: each the key or a patch release of it, and
+// minecraft.version among them. The loader metadata depends on exactly these
+// (gradle/loader-module.gradle). Absent means minecraft.version alone.
+def acceptedVersions = state.minecraft.acceptedVersions
+if (acceptedVersions != null) {
+    def patches = acceptedVersions instanceof List ? acceptedVersions.collect(patchOfRelease) : null
+    if (patches == null || patches.isEmpty() || patches.contains(null)
+            || (1..<patches.size()).any { patches[it] <= patches[it - 1] }
+            || !acceptedVersions.contains(state.minecraft.version)) {
+        throw new GradleException(
+                "project-state.json versions.${state.versionId}.minecraft.acceptedVersions must list, oldest " +
+                "first and each once, Minecraft releases that are ${state.versionId} or patch releases of it, " +
+                "among them minecraft.version ${state.minecraft.version}")
+    }
+}
 state.loaders.each { loaderId, loader ->
     if (loader.builtinResourcePackListed != null
             && !(loader.builtinResourcePackListed instanceof Boolean)) {

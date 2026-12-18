@@ -89,8 +89,8 @@ def build_command(
     # Fork: the session's Minecraft version is part of the command unless it is the catalog's default, so the
     # invocation the launcher prints runs the same target when it is typed again.
     registry = loader_registry.load_registry()
-    if registry.minecraft_version != registry.default_version:
-        args += ["--minecraft-version", registry.minecraft_version]
+    if registry.version_id != registry.default_version:
+        args += ["--minecraft-version", registry.version_id]
     return args
 
 
@@ -189,14 +189,17 @@ def preset_label(name: str) -> str:
 
 def minecraft_label() -> str:
     """Fork: the Minecraft version the dashboard builds and launches, which --minecraft-version or
-    RTXREMIX_MINECRAFT_VERSION selects for the whole session; the dashboard has no picker for it."""
+    RTXREMIX_MINECRAFT_VERSION selects for the whole session; the dashboard has no picker for it. A version built
+    against a patch release of its Minecraft also names that release, which it launches."""
     registry = loader_registry.load_registry()
     notes = []
-    if registry.minecraft_version == registry.default_version:
+    if registry.minecraft_version != registry.version_id:
+        notes.append(f"Minecraft {registry.minecraft_version}")
+    if registry.version_id == registry.default_version:
         notes.append("default")
     if not registry.built:
         notes.append("declared, not built here")
-    return registry.minecraft_version + (f" ({', '.join(notes)})" if notes else "")
+    return registry.version_id + (f" ({', '.join(notes)})" if notes else "")
 
 
 def auto_restage_enabled() -> bool:

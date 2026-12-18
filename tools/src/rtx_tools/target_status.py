@@ -61,8 +61,9 @@ def _not_built(registry: LoaderRegistry, command: list[str]) -> dict[str, Any]:
         "state": "not-built-here",
         "required": False,
         "command": command,
+        # Fork: builtVersions lists catalog keys.
         "detail": (
-            f"Minecraft {registry.minecraft_version} is declared but not built here; project-state.json "
+            f"Minecraft {registry.version_id} is declared but not built here; project-state.json "
             f"builtVersions lists {', '.join(registry.built_versions)}"
         ),
     }

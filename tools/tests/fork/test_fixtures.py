@@ -130,9 +130,11 @@ def test_world_update_from_a_later_version_takes_its_instances_save_and_names_wh
     assert (played / "world" / "level.dat").read_text(encoding="utf-8") == f"saved by Minecraft {LATER}"
     updated, note = capsys.readouterr().out.splitlines()
     assert updated == f"Updated world: {played}"
+    # The instance runs the release the version builds against; the version is selected by its key.
+    release = registry_for(LATER).minecraft_version
     assert note == (
-        f"The save came from the Minecraft {LATER} instance. A world that Minecraft {LATER} has saved no longer opens "
-        f"in Minecraft {DEFAULT}, so launch this fixture with --minecraft-version {LATER}."
+        f"The save came from the Minecraft {release} instance. A world that Minecraft {release} has saved no longer "
+        f"opens in Minecraft {DEFAULT}, so launch this fixture with --minecraft-version {LATER}."
     )
 
 

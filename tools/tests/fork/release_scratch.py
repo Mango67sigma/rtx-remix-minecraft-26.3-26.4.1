@@ -6,9 +6,10 @@ loader module's build directory, and what the assembling one stages in build/rel
 
 Each version's releaseComponents (gradle/release-versions.gradle) leaves a self-contained JAR in build/distributions/,
 a thin installer component in build/installer-components/, and build/release-components.json, which records the commit
-and tracked-file state they were built from and the SHA-256 of each. The JARs here hold a fabric.mod.json and the
-runtime payload, native/ and packaging/licenses/, as small stand-ins; the installer bundle holds the layout
-packaging/INSTALLER_REFERENCE.md describes."""
+and tracked-file state they were built from and the SHA-256 of each. A version is its catalog key; its pieces are named
+for the Minecraft release it builds against, the catalog's minecraft.version, which is 26.4.1 for 26.4. The JARs here
+hold a fabric.mod.json and the runtime payload, native/ and packaging/licenses/, as small stand-ins; the installer
+bundle holds the layout packaging/INSTALLER_REFERENCE.md describes."""
 
 from __future__ import annotations
 
@@ -72,12 +73,17 @@ class Piece:
         return f"{self.state['mod']['id']}-{self.state['mod']['version']}"
 
     @property
+    def release(self) -> str:
+        """The Minecraft release the version builds against, which names its pieces."""
+        return release_of(self.state, self.version)
+
+    @property
     def packaged_jar(self) -> Path:
-        return self.build_dir / "distributions" / f"{self.mod}-mc{self.version}-{self.loader}.jar"
+        return self.build_dir / "distributions" / f"{self.mod}-mc{self.release}-{self.loader}.jar"
 
     @property
     def thin_jar(self) -> Path:
-        return self.build_dir / "installer-components" / f"{self.mod}-mc{self.version}-{self.loader}-thin.jar"
+        return self.build_dir / "installer-components" / f"{self.mod}-mc{self.release}-{self.loader}-thin.jar"
 
     @property
     def record(self) -> Path:
@@ -85,7 +91,9 @@ class Piece:
 
     def metadata(self) -> bytes:
         build = f"{self.state['mod']['version']}-{BUILD}"
-        metadata = {"id": self.state["mod"]["id"], "version": build, "depends": {"minecraft": self.version}}
+        accepted = self.state["versions"][self.version]["minecraft"].get("acceptedVersions") or [self.release]
+        minecraft = accepted[0] if len(accepted) == 1 else accepted
+        metadata = {"id": self.state["mod"]["id"], "version": build, "depends": {"minecraft": minecraft}}
         return json.dumps(metadata).encode()
 
     def write(self, *, runtime: dict[str, bytes] | None = None, commit: str = COMMIT, tree: str = TREE) -> Piece:
@@ -97,7 +105,7 @@ class Piece:
     def stamp(self, *, commit: str = COMMIT, tree: str = TREE) -> Piece:
         """Record the pieces as they are now, from `commit` and `tree`."""
         record = {
-            "minecraftVersion": self.version,
+            "minecraftVersion": self.release,
             "loader": self.loader,
             "modVersion": self.state["mod"]["version"],
             "buildVersion": f"{self.state['mod']['version']}-{BUILD}",
@@ -108,6 +116,11 @@ class Piece:
         }
         self.record.write_text(json.dumps(record, indent=2) + "\n", encoding="utf-8")
         return self
+
+
+def release_of(state: dict[str, Any], version: str) -> str:
+    """The Minecraft release the catalog's `version` builds against, its minecraft.version."""
+    return state["versions"][version]["minecraft"]["version"]
 
 
 def write_runtime(root: Path, runtime: dict[str, bytes] | None = None) -> Path:
@@ -156,7 +169,8 @@ def stage_release_assets(
     formats: tuple[int, int] = (97, 104),
 ) -> Path:
     """build/release-assets/ as stageReleaseAssets leaves it: each piece's self-contained JAR, the Materials and
-    Showcase World zips, and the installer bundle named for `bundle_versions`, by default the pieces' versions."""
+    Showcase World zips, and the installer bundle named for the releases of `bundle_versions`, by default the pieces'
+    versions."""
     assets = root / "build" / "release-assets"
     assets.mkdir(parents=True)
     for piece in pieces:
@@ -165,6 +179,7 @@ def stage_release_assets(
     (assets / MATERIALS).write_bytes(materials)
     (assets / WORLD).write_bytes(b"world")
     versions = bundle_versions or list(dict.fromkeys(piece.version for piece in pieces))
-    name = f"{state['mod']['id']}-{'-'.join(f'mc{version}' for version in versions)}-{state['mod']['version']}-{BUILD}"
+    releases = "-".join(f"mc{release_of(state, version)}" for version in versions)
+    name = f"{state['mod']['id']}-{releases}-{state['mod']['version']}-{BUILD}"
     write_zip(assets / f"{name}-installer.zip", bundle_entries(state, pieces, materials=materials))
     return assets

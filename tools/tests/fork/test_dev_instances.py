@@ -8,7 +8,9 @@ The default version keeps rtx-remix-dev, the instance every checkout already has
 move. Every other version gets rtx-remix-dev-mc<version>, with its own game directory: a world a newer Minecraft has
 opened no longer opens in an older one, options.txt is stamped with one game's data version, and a mod or a staged pack
 made for one version does not load in another. --minecraft-version or RTXREMIX_MINECRAFT_VERSION selects the version,
-and the launcher, the game directory the commands write into, and the game process they look for follow it."""
+and the launcher, the game directory the commands write into, and the game process they look for follow it. The ID
+names the version by its catalog key, and the name and the pinned Minecraft are the release the version builds against,
+26.4.1 for 26.4, so a version that moves to a hotfix of its Minecraft keeps its instance."""
 
 import json
 import os
@@ -28,10 +30,15 @@ DEFAULT = fork_registry().default_version
 OTHERS = [version for version in VERSIONS if version != DEFAULT]
 
 
+def release(version: str) -> str:
+    """The Minecraft release the catalog's `version` builds against and its instance runs."""
+    return registry_for(version).minecraft_version
+
+
 def expected_instance(version: str) -> tuple[str, str]:
     if version == DEFAULT:
         return "rtx-remix-dev", "RTX Remix Dev"
-    return f"rtx-remix-dev-mc{version}", f"RTX Remix Dev (Minecraft {version})"
+    return f"rtx-remix-dev-mc{version}", f"RTX Remix Dev (Minecraft {release(version)})"
 
 
 def portable_prism(tmp_path: Path) -> Path:
@@ -126,7 +133,7 @@ def test_an_installed_prism_instance_carries_the_version_before_the_checkout(tmp
     if version == DEFAULT:
         assert layout.instance_name == default_layout.instance_name
     else:
-        assert layout.instance_name == f"RTX Remix Dev (Minecraft {version}, Source Tree, {digest})"
+        assert layout.instance_name == f"RTX Remix Dev (Minecraft {release(version)}, Source Tree, {digest})"
         # A checkout's name cannot spell another version's instance: a label holds no dot, and a version does.
         assert layout.instance_id != default_layout.instance_id
         assert "." in layout.instance_id.removeprefix("rtx-remix-dev-").split("-")[0]
@@ -225,7 +232,7 @@ def test_an_instance_written_without_a_name_is_the_selected_versions(tmp_path, m
             "cachedName": "Minecraft",
             "important": True,
             "uid": "net.minecraft",
-            "version": version,
+            "version": release(version),
         }
 
 
@@ -251,7 +258,7 @@ def test_an_instance_names_minecraft_and_its_loader_and_leaves_the_rest_to_prism
 
     components = json.loads(pack_file.read_text(encoding="utf-8"))["components"]
     assert {component["uid"]: component["version"] for component in components} == {
-        "net.minecraft": version,
+        "net.minecraft": release(version),
         loader.prism.uid: loader.prism.version,
     }
 

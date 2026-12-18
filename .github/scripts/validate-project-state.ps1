@@ -42,6 +42,17 @@ function Require-Object {
     return $property.Value
 }
 
+# Fork: the patch number of a Minecraft release in the release line a version
+# key names: 0 for the key itself, N for the key followed by a dot and N, and
+# $null for anything else.
+function Get-PatchOfRelease {
+    param($Release, [string]$VersionId)
+    if ($Release -isnot [string]) { return $null }
+    if ($Release -ceq $VersionId) { return 0 }
+    if ($Release -cmatch ('^' + [regex]::Escape($VersionId) + '\.(\d+)$')) { return [int]$Matches[1] }
+    return $null
+}
+
 $schema = Require-String $state 'schema' 'schema'
 if ($schema -cne 'multi-version/v1') {
     throw "project-state.json schema must be 'multi-version/v1'."
@@ -121,9 +132,29 @@ foreach ($versionProperty in $versionProperties) {
         throw "project-state.json $versionPath.supportTier must be primary, active, maintenance, or archived."
     }
     $minecraft = Require-Object $version 'minecraft' "$versionPath.minecraft"
+    # Fork: minecraft.version is the release the version builds and tests
+    # against: its key, or a patch release of it, the key, a dot and a number.
+    # The key keeps naming the version, its modules and -PmcVersion.
     $declaredMinecraftVersion = Require-String $minecraft 'version' "$versionPath.minecraft.version"
-    if ($declaredMinecraftVersion -cne $versionId) {
-        throw "project-state.json $versionPath.minecraft.version must match its version key."
+    if ($null -eq (Get-PatchOfRelease -Release $declaredMinecraftVersion -VersionId $versionId)) {
+        throw "project-state.json $versionPath.minecraft.version must be its version key or a patch release of it."
+    }
+    # Fork: acceptedVersions (optional) lists the Minecraft releases the
+    # version's JAR runs on, oldest first: each the key or a patch release of
+    # it, minecraft.version among them. The loader metadata depends on exactly
+    # these; absent means minecraft.version alone.
+    if ($minecraft.PSObject.Properties['acceptedVersions']) {
+        $acceptedVersions = $minecraft.acceptedVersions
+        $patches = @($acceptedVersions | ForEach-Object { Get-PatchOfRelease -Release $_ -VersionId $versionId })
+        $ascending = $true
+        for ($index = 1; $index -lt $patches.Count; $index++) {
+            if ($null -ne $patches[$index] -and $null -ne $patches[$index - 1] -and
+                $patches[$index] -le $patches[$index - 1]) { $ascending = $false }
+        }
+        if ($acceptedVersions -isnot [array] -or $patches.Count -eq 0 -or $patches -contains $null -or
+            -not $ascending -or @($acceptedVersions) -cnotcontains $declaredMinecraftVersion) {
+            throw "project-state.json $versionPath.minecraft.acceptedVersions must list, oldest first and each once, releases that are its version key or patch releases of it, minecraft.version among them."
+        }
     }
     $minecraftModule = Require-String $minecraft 'module' "$versionPath.minecraft.module"
     if ($minecraftModule -cne "versions/$versionId/minecraft") {

@@ -6,7 +6,9 @@
 `write_bundle` lays out an installer bundle as a release stages it, for one Minecraft version or for several: the
 installer's own scripts, the catalog, one thin Fabric component for each version under components/fabric/, the x64
 runtime once under runtime/, the Materials zip and the Showcase World zip. packaging/INSTALLER_REFERENCE.md describes
-that layout, and the installer decides from it which versions it offers.
+that layout, and the installer decides from it which versions it offers. A version is its catalog key, 26.3 or 26.4;
+its component is named for the Minecraft release it installs, the catalog's minecraft.version (26.4.1 for 26.4), and
+depends on the releases its JAR runs on, as the build writes them.
 
 `Computer` is the player's side: %APPDATA%, %LOCALAPPDATA% and %TEMP% in a scratch folder, a Prism data folder, and the
 Microsoft launcher's game folder once `add_microsoft_launcher` made its profile file. Nothing reaches the real folders
@@ -188,14 +190,16 @@ def bundle_build() -> str:
     return f"{mod_version()}-{BUNDLE_STAMP}"
 
 
-def component_name(minecraft: str, version: str | None = None) -> str:
-    """The thin Fabric component's file name, as gradle/loader-module.gradle's installerThinJar names it."""
-    return f"rtx-remix-renderer-{version or mod_version()}-mc{minecraft}-fabric-thin.jar"
+def component_name(release: str, version: str | None = None) -> str:
+    """The thin Fabric component's file name, as gradle/loader-module.gradle's installerThinJar names it: for the
+    Minecraft release its version builds against."""
+    return f"rtx-remix-renderer-{version or mod_version()}-mc{release}-fabric-thin.jar"
 
 
-def mod_jar_entries(build: str, minecraft: str) -> dict[str, bytes]:
+def mod_jar_entries(build: str, minecraft: str | list[str]) -> dict[str, bytes]:
     """What a mod JAR without a runtime holds: the manifest, the Fabric metadata the build expands, which names the
-    build and the one Minecraft version it runs on, and the list the mod checks its shipped files against."""
+    build and the Minecraft it runs on, one release or a list of them, and the list the mod checks its shipped files
+    against."""
     metadata = {
         "schemaVersion": 1,
         "id": "rtx-remix-renderer",
@@ -209,7 +213,7 @@ def mod_jar_entries(build: str, minecraft: str) -> dict[str, bytes]:
     }
 
 
-def write_mod_jar(path: Path, build: str, minecraft: str) -> Path:
+def write_mod_jar(path: Path, build: str, minecraft: str | list[str]) -> Path:
     path.parent.mkdir(parents=True, exist_ok=True)
     with zipfile.ZipFile(path, "w") as archive:
         for name, data in mod_jar_entries(build, minecraft).items():
@@ -267,7 +271,18 @@ class Bundle:
     build: str
 
     def component(self, minecraft: str) -> Path:
-        return self.path / "components" / "fabric" / component_name(minecraft, self.state["mod"]["version"])
+        name = component_name(self.release(minecraft), self.state["mod"]["version"])
+        return self.path / "components" / "fabric" / name
+
+    def release(self, minecraft: str) -> str:
+        """The Minecraft release the catalog's version `minecraft` installs, its minecraft.version."""
+        return self.state["versions"][minecraft]["minecraft"]["version"]
+
+    def dependency(self, minecraft: str) -> str | list[str]:
+        """The Minecraft dependency the build writes into the fabric.mod.json of version `minecraft`: the one release
+        its JAR runs on, or the list of them (minecraft.acceptedVersions)."""
+        accepted = self.state["versions"][minecraft]["minecraft"].get("acceptedVersions") or [self.release(minecraft)]
+        return accepted[0] if len(accepted) == 1 else list(accepted)
 
     def fabric(self, minecraft: str) -> dict[str, Any]:
         """The catalog's Fabric entry for `minecraft`."""
@@ -304,7 +319,7 @@ def write_bundle(
         shutil.copy2(PACKAGING / script, root / script)
     (root / "project-state.json").write_text(json.dumps(state, indent=2) + "\n", encoding="utf-8")
     for minecraft in versions:
-        write_mod_jar(bundle.component(minecraft), build, minecraft)
+        write_mod_jar(bundle.component(minecraft), build, bundle.dependency(minecraft))
     runtime = root / "runtime"
     for arch in state["architectures"]:
         sdk = runtime / "native" / f"remix-sdk-{arch}"

@@ -32,11 +32,13 @@ COMMIT_B = "0.1.4-202612151100-bbbbbbb-dirty"
 
 
 def write_packaged(project: Path, minecraft_version: str, variant: str, *, build: str | None, mtime: int) -> Path:
-    """A packaged Fabric JAR of `variant` (an architecture, or "universal") whose metadata declares `build`."""
+    """A packaged Fabric JAR of `variant` (an architecture, or "universal") whose metadata declares `build`, for the
+    catalog's version `minecraft_version` and named, as the build names it, for the release that version builds
+    against."""
     registry = registry_for(minecraft_version)
     fabric = registry.get("fabric")
     suffix = "" if variant == "universal" else f"-{variant}"
-    name = f"rtx-remix-renderer-{registry.mod_version}-mc{minecraft_version}-fabric{suffix}.jar"
+    name = f"rtx-remix-renderer-{registry.mod_version}-mc{registry.minecraft_version}-fabric{suffix}.jar"
     path = project / fabric.packaged_jar_dir / name
     path.parent.mkdir(parents=True, exist_ok=True)
     with zipfile.ZipFile(path, "w") as archive:

@@ -107,13 +107,17 @@ def instance_identity(checkout: Path | None = None) -> tuple[str, str]:
     opens in an older one, options.txt is stamped with one game's data version, and a mod or a staged pack made for
     one version does not load in another.
 
+    The ID names the version by its catalog key, so a version that moves to a patch release of its Minecraft keeps its
+    instance: the next write of mmc-pack.json moves the instance to that release, which opens the worlds its
+    predecessor saved. The name says which release the instance runs.
+
     `checkout` is the checkout an installed Prism launches for. Its instances sit beside every other checkout's, so
     they also carry that checkout's name and a digest of its path."""
     registry = loader_registry.load_registry()
     instance_id = INSTANCE_ID
     notes = []
-    if registry.minecraft_version != registry.default_version:
-        instance_id += f"-mc{registry.minecraft_version}"
+    if registry.version_id != registry.default_version:
+        instance_id += f"-mc{registry.version_id}"
         notes.append(f"Minecraft {registry.minecraft_version}")
     if checkout is not None:
         identity = os.path.normcase(str(checkout.resolve()))

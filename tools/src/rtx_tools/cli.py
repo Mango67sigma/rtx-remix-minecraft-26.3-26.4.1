@@ -530,11 +530,13 @@ def cmd_world_update(args) -> int:
     print(f"Updated world: {target}")
     # Fork: without --source the save is the one in the selected version's instance, which that version's game wrote.
     if args.source is None and (earlier := runner.built_versions_before_target()):
-        version = loader_registry.load_registry().minecraft_version
+        registry = loader_registry.load_registry()
+        version = registry.minecraft_version
+        games = [loader_registry.load_registry(minecraft_version=other).minecraft_version for other in earlier]
         print(
             f"The save came from the Minecraft {version} instance. A world that Minecraft {version} has saved no "
-            f"longer opens in Minecraft {', '.join(earlier)}, so launch this fixture with "
-            f"--minecraft-version {version}."
+            f"longer opens in Minecraft {', '.join(games)}, so launch this fixture with "
+            f"--minecraft-version {registry.version_id}."
         )
     return 0
 
@@ -607,7 +609,8 @@ def cmd_version_catalog(args) -> int:
 def cmd_target_status(args) -> int:
     registry = loader_registry.load_registry()
     validation = target_status.run_validation(util.PROJECT_DIR, registry, args.run)
-    report = target_status.report(util.PROJECT_DIR, validation, minecraft_version=registry.minecraft_version)
+    # Fork: report selects the version by its catalog key.
+    report = target_status.report(util.PROJECT_DIR, validation, minecraft_version=registry.version_id)
     if args.json:
         print(json.dumps(report, indent=2))
     else:

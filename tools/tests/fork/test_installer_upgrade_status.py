@@ -26,6 +26,15 @@ UPGRADE_HEADLINE = "An upgrade is available; installed version differs from pack
 REPAIR_HEADLINE = "Package version matches installed version; pick Repair to reinstall packaged files."
 
 
+def runs_on(bundle: Bundle, minecraft: str) -> str:
+    """The Minecraft the component of version `minecraft` says it runs on, as the detected state shows it: its one
+    release, or every release of its line that its JAR accepts, such as "26.4 and 26.4.1"."""
+    releases = bundle.dependency(minecraft)
+    if isinstance(releases, str):
+        return releases
+    return f"{', '.join(releases[:-1])} and {releases[-1]}"
+
+
 @pytest.fixture
 def computer(tmp_path: Path) -> Computer:
     return Computer(tmp_path / "computer")
@@ -55,25 +64,31 @@ def test_an_older_install_under_the_fixed_name_is_an_upgrade(bundle: Bundle, com
 
     items, output = main_menu(bundle, computer)
 
-    assert items[0] == f"Item: Upgrade | update to {bundle.build} for Minecraft {minecraft} | disabled=False"
+    assert (
+        items[0]
+        == f"Item: Upgrade | update to {bundle.build} for Minecraft {runs_on(bundle, minecraft)} | disabled=False"
+    )
     assert items[1].startswith("Item: Install | ")
     assert UPGRADE_HEADLINE in output
     assert REPAIR_HEADLINE not in output
     # The detected state shows what each JAR says it is beside the name both share.
-    assert f"{INSTALLED_JAR} ({bundle.build} for Minecraft {minecraft})" in output
+    assert f"{INSTALLED_JAR} ({bundle.build} for Minecraft {runs_on(bundle, minecraft)})" in output
     assert f"Prism [Fabric] : {INSTALLED_JAR} ({EARLIER_BUILD} for Minecraft {minecraft})  [differs]" in output
 
 
 def test_the_packaged_build_already_installed_is_a_repair(bundle: Bundle, computer: Computer):
     [minecraft] = bundle.versions
-    installer_bundle.write_mod_jar(computer.game() / "mods" / INSTALLED_JAR, bundle.build, minecraft)
+    installer_bundle.write_mod_jar(computer.game() / "mods" / INSTALLED_JAR, bundle.build, bundle.dependency(minecraft))
 
     items, output = main_menu(bundle, computer)
 
     assert items[0] == "Item: Repair | reinstall the matching version | disabled=False"
     assert REPAIR_HEADLINE in output
     assert UPGRADE_HEADLINE not in output
-    assert f"Prism [Fabric] : {INSTALLED_JAR} ({bundle.build} for Minecraft {minecraft})  [match]" in output
+    assert (
+        f"Prism [Fabric] : {INSTALLED_JAR} ({bundle.build} for Minecraft {runs_on(bundle, minecraft)})  [match]"
+        in output
+    )
 
 
 def test_the_same_build_for_another_minecraft_version_is_not_a_repair(bundle_26_3: Bundle, computer: Computer):
@@ -122,16 +137,20 @@ def test_the_microsoft_launcher_install_is_told_apart_the_same_way(
     bundle: Bundle, computer: Computer, installed: str | None, first: str
 ):
     [minecraft] = bundle.versions
-    version_id = f"fabric-loader-{bundle.fabric(minecraft)['loader']['version']}-{minecraft}"
-    computer.add_microsoft_launcher({f"fabric-loader-{minecraft}": {"name": "RTX", "lastVersionId": version_id}})
+    # The profile the installer registers names the release the version installs.
+    release = bundle.release(minecraft)
+    version_id = f"fabric-loader-{bundle.fabric(minecraft)['loader']['version']}-{release}"
+    computer.add_microsoft_launcher({f"fabric-loader-{release}": {"name": "RTX", "lastVersionId": version_id}})
     build = installed or bundle.build
-    installer_bundle.write_mod_jar(computer.game("Microsoft") / "mods" / INSTALLED_JAR, build, minecraft)
+    dependency = minecraft if installed else bundle.dependency(minecraft)
+    installer_bundle.write_mod_jar(computer.game("Microsoft") / "mods" / INSTALLED_JAR, build, dependency)
 
     items, output = main_menu(bundle, computer)
 
     assert items[0].startswith(f"Item: {first} | ")
     badge = "[match]" if first == "Repair" else "[differs]"
-    assert f"Microsoft [Fabric] : {INSTALLED_JAR} ({build} for Minecraft {minecraft})  {badge}" in output
+    shown = minecraft if installed else runs_on(bundle, minecraft)
+    assert f"Microsoft [Fabric] : {INSTALLED_JAR} ({build} for Minecraft {shown})  {badge}" in output
 
 
 def test_nothing_installed_is_still_an_install(bundle: Bundle, computer: Computer):
@@ -166,7 +185,8 @@ def test_a_build_is_read_from_the_fabric_metadata_alone(bundle_26_3: Bundle, com
                 archive.writestr("fabric.mod.json", text)
 
     write("exact", {"version": "0.1.4-202611221200-1a2b3c4", "depends": {"minecraft": "26.3"}})
-    # A build may write a range, or several: the first version is the lowest game it runs on.
+    # A build may write a range, or several: the first version is the lowest game it runs on, and each one names a
+    # release, as the line 26.4's build writes the two it runs on.
     write("range", {"version": "0.2.0", "depends": {"minecraft": ">=26.4 <26.5"}})
     write("list", {"version": "0.2.0", "depends": {"minecraft": ["26.4", "26.4.1"]}})
     write("no-game", {"version": "0.2.0", "depends": {"fabricloader": ">=0.20.1"}})
@@ -182,10 +202,10 @@ def test_a_build_is_read_from_the_fabric_metadata_alone(bundle_26_3: Bundle, com
 
     builds = dict(line.removeprefix("Build: ").split(" = ", 1) for line in output.splitlines() if "Build: " in line)
     assert {name: json.loads(build) for name, build in builds.items()} == {
-        "exact": {"Version": "0.1.4-202611221200-1a2b3c4", "Minecraft": "26.3"},
-        "range": {"Version": "0.2.0", "Minecraft": "26.4"},
-        "list": {"Version": "0.2.0", "Minecraft": "26.4"},
-        "no-game": {"Version": "0.2.0", "Minecraft": None},
+        "exact": {"Version": "0.1.4-202611221200-1a2b3c4", "Minecraft": "26.3", "Releases": ["26.3"]},
+        "range": {"Version": "0.2.0", "Minecraft": "26.4", "Releases": ["26.4"]},
+        "list": {"Version": "0.2.0", "Minecraft": "26.4", "Releases": ["26.4", "26.4.1"]},
+        "no-game": {"Version": "0.2.0", "Minecraft": None, "Releases": []},
         "placeholder": None,
         "no-version": None,
         "broken": None,

@@ -45,6 +45,16 @@ $selectedVersion = if ($MinecraftVersion) {
 } else {
     [string]$manifest.defaultMinecraftVersion
 }
+# Fork: a version may build against a patch release of the Minecraft its key
+# names (minecraft.version 26.4.1 for the version 26.4), and its callers pass
+# either. The release selects the version that installs it.
+if (-not $manifest.versions.PSObject.Properties[$selectedVersion]) {
+    $releaseOf = @($manifest.versions.PSObject.Properties | Where-Object {
+        $_.Value -is [pscustomobject] -and $_.Value.minecraft -is [pscustomobject] -and
+            [string]$_.Value.minecraft.version -ceq $selectedVersion
+    })
+    if ($releaseOf.Count -eq 1) { $selectedVersion = $releaseOf[0].Name }
+}
 $versionProperty = $manifest.versions.PSObject.Properties[$selectedVersion]
 if ($null -eq $versionProperty -or
     $versionProperty.Value.loaders -isnot [pscustomobject] -or

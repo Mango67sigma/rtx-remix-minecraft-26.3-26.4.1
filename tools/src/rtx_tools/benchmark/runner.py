@@ -1414,6 +1414,7 @@ def env_bool(name: str) -> bool | None:
 
 
 def apply_env_config_overrides(config: dict) -> dict:
+    # Fork: the exact Minecraft release the run launches, minecraft.version of the selected target (26.4.1 for 26.4).
     config["minecraftVersion"] = loader_registry.load_registry().minecraft_version
     config["modLoader"] = tools_config.mod_loader(config)
     render = config.setdefault("render", {})
@@ -2078,7 +2079,7 @@ def doctor_report(
             add(
                 "fail",
                 "minecraft",
-                f"Minecraft {registry.minecraft_version} is declared in project-state.json but not built in this "
+                f"Minecraft {registry.version_id} is declared in project-state.json but not built in this "
                 f"checkout, which builds {', '.join(registry.built_versions)} (builtVersions)",
                 version=registry.minecraft_version,
             )
@@ -2982,7 +2983,7 @@ def built_versions_before_target() -> list[str]:
     return [
         version
         for version in registry.built_versions
-        if version != registry.minecraft_version
+        if version != registry.version_id
         and loader_registry.load_registry(minecraft_version=version).minecraft_data_version
         < registry.minecraft_data_version
     ]

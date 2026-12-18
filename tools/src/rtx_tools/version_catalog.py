@@ -14,8 +14,20 @@ from .loader_registry import DEFAULT_RENDERER_CORE, MANIFEST_NAME, SCHEMA, parse
 
 def _entry(value: Any, version: str, *, source: str) -> dict[str, Any]:
     registry = parse_manifest(value, source=source, minecraft_version=version)
+    # Fork: "version" is the catalog key, which defaultMinecraftVersion and builtVersions name. A version built against
+    # a patch release of it also reports that release, and one whose JAR runs on more than one release lists them.
     return {
-        "version": registry.minecraft_version,
+        "version": registry.version_id,
+        **(
+            {"minecraftVersion": registry.minecraft_version}
+            if registry.minecraft_version != registry.version_id
+            else {}
+        ),
+        **(
+            {"acceptedVersions": list(registry.minecraft_accepted_versions)}
+            if registry.minecraft_accepted_versions != (registry.minecraft_version,)
+            else {}
+        ),
         "supportTier": registry.support_tier,
         "versionRange": registry.minecraft_version_range,
         "javaTarget": registry.java_target,
@@ -80,9 +92,14 @@ def print_report(value: dict[str, Any]) -> None:
         default = " (default)" if entry["version"] == value["defaultMinecraftVersion"] else ""
         built = entry["version"] in value.get("builtVersions", [entry["version"]])
         inherits = f"inherits the sources of Minecraft {entry['sourceBase']}; " if entry.get("sourceBase") else ""
+        releases = ""
+        if entry.get("minecraftVersion"):
+            releases = f"builds against Minecraft {entry['minecraftVersion']}; "
+        if entry.get("acceptedVersions"):
+            releases += f"runs on Minecraft {', '.join(entry['acceptedVersions'])}; "
         print(
             f"  Minecraft {entry['version']}{default}: {entry['supportTier']}; "
-            f"{'built here' if built else 'declared, not built here'}; {inherits}"
+            f"{'built here' if built else 'declared, not built here'}; {releases}{inherits}"
             f"Java {entry['javaTarget']}; {entry['hostGraphicsBackend']}; "
             f"{loader_pins}; default loader {entry['defaultLoader']}"
         )

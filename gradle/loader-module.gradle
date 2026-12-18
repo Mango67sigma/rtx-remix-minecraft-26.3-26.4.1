@@ -316,11 +316,22 @@ def gitShortHash = providers.exec {
 def gitBranch = providers.exec {
     commandLine 'git', 'rev-parse', '--abbrev-ref', 'HEAD'
 }.standardOutput.asText.map { it.trim() }
+// Fork: the Minecraft releases the JAR runs on, minecraft.acceptedVersions,
+// or minecraft.version alone. A Fabric JAR that runs on more than one depends
+// on an array of exactly those releases in place of the one release its
+// metadata names, so no other release, prerelease or release candidate
+// satisfies it, and the build fails unless the written metadata says so.
+def acceptedMinecraftVersions = state.minecraft.acceptedVersions ?: [state.minecraft.version]
+def namedMinecraftDependency = '"minecraft": ' + groovy.json.JsonOutput.toJson(minecraftVersion)
+def acceptedMinecraftDependency = '"minecraft": [' +
+        acceptedMinecraftVersions.collect { groovy.json.JsonOutput.toJson(it) }.join(', ') + ']'
+def dependsOnAcceptedVersions = acceptedMinecraftVersions.size() > 1 && loader.metadataFile == 'fabric.mod.json'
 
 processResources {
     exclude 'README.md'
     inputs.property 'modVersion', resolvedBuildVersion
     inputs.property 'minecraftVersion', minecraftVersion
+    inputs.property 'acceptedMinecraftVersions', acceptedMinecraftVersions // Fork
     inputs.property 'javaTarget', javaTarget
     inputs.property 'loaderVersion', loader.loader.version
     inputs.property 'loaderVersionRange', loader.loader.versionRange
@@ -341,6 +352,21 @@ processResources {
     }
     filesMatching('benchmark.properties') {
         expand 'gitCommit': gitShortHash.get(), 'gitBranch': gitBranch.get()
+    }
+    // Fork: the dependency on every release the JAR runs on (see above).
+    if (dependsOnAcceptedVersions) {
+        filesMatching(loader.metadataFile) {
+            filter { String line -> line.replace(namedMinecraftDependency, acceptedMinecraftDependency) }
+        }
+        doLast {
+            def metadata = new File(destinationDir, loader.metadataFile)
+            def written = new groovy.json.JsonSlurper().parse(metadata, 'UTF-8').depends?.minecraft
+            if (written != acceptedMinecraftVersions) {
+                throw new GradleException(
+                        "${metadata} depends on Minecraft ${written}, not on exactly the releases " +
+                        "${acceptedMinecraftVersions.join(', ')} that minecraft.acceptedVersions lists")
+            }
+        }
     }
 }
 

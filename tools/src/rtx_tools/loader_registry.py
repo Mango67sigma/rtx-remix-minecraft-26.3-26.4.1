@@ -9,6 +9,7 @@ import json
 import os
 import re
 from dataclasses import dataclass
+from itertools import pairwise
 from pathlib import Path
 from typing import Any
 
@@ -90,6 +91,12 @@ class LoaderRegistry:
     available_versions: tuple[str, ...]
     default_version: str
     architectures: tuple[str, ...]
+    # Fork: the version's catalog key, which names its modules, -PmcVersion and its place in builtVersions. The fork's
+    # minecraft_version is the key or a patch release of it, the release the version builds against (26.4.1 for 26.4).
+    version_id: str
+    # Fork: the Minecraft releases the version's JAR runs on, oldest first (minecraft.acceptedVersions, or
+    # minecraft_version alone when the catalog lists none).
+    minecraft_accepted_versions: tuple[str, ...]
     # The repository-relative renderer core this version compiles (versions.<v>.rendererCore).
     renderer_core: str = DEFAULT_RENDERER_CORE
     # The resource pack format the target's packs declare (min_format = max_format), or None to keep a pack's own.
@@ -102,19 +109,21 @@ class LoaderRegistry:
     @property
     def built(self) -> bool:
         """Whether this checkout builds the selected version, rather than only declaring it."""
-        return self.minecraft_version in self.built_versions
+        return self.version_id in self.built_versions
 
     @property
     def ids(self) -> tuple[str, ...]:
         return tuple(loader.id for loader in self.loaders)
 
+    # Fork: Gradle selects a version by its catalog key, which a version built against a patch release does not share
+    # with its minecraft_version.
     @property
     def target_arguments(self) -> tuple[str, str]:
-        return (f"-PmcVersion={self.minecraft_version}", f"-Ploader={self.default_id}")
+        return (f"-PmcVersion={self.version_id}", f"-Ploader={self.default_id}")
 
     def gradle_arguments(self, loader_id: str) -> tuple[str, str]:
         loader = self.get(loader_id)
-        return (f"-PmcVersion={self.minecraft_version}", f"-Ploader={loader.id}")
+        return (f"-PmcVersion={self.version_id}", f"-Ploader={loader.id}")
 
     def get(self, loader_id: str) -> Loader:
         normalized = loader_id.strip().lower()
@@ -314,12 +323,15 @@ def _version_registry(
                 f"must be {expected_pattern!r}"
             )
     minecraft_version = _string(minecraft.get("version"), f"{field}.minecraft.version")
-    if minecraft_version != version_id:
+    # Fork: the release the version builds against is its key or a patch release of it, as 26.4.1 is for 26.4.
+    if patch_of_release(minecraft_version, version_id) is None:
         raise ManifestError(
-            f"project-state.json field '{field}.minecraft.version' must match version key {version_id!r}"
+            f"project-state.json field '{field}.minecraft.version' must be version key {version_id!r} or a patch "
+            "release of it"
         )
     if re.fullmatch(r"\d+\.\d+(?:\.\d+)?(?:[-+][0-9A-Za-z.-]+)?", minecraft_version) is None:
         raise ManifestError(f"project-state.json field '{field}.minecraft.version' is malformed")
+    accepted_versions = _accepted_versions(minecraft.get("acceptedVersions"), version_id, minecraft_version, field)
     minecraft_module = _relative(minecraft.get("module"), f"{field}.minecraft.module")
     expected_minecraft_module = f"versions/{version_id}/minecraft"
     if minecraft_module != expected_minecraft_module:
@@ -371,6 +383,8 @@ def _version_registry(
         available_versions=available_versions,
         default_version=default_version,
         architectures=architectures,
+        version_id=version_id,
+        minecraft_accepted_versions=accepted_versions,
         renderer_core=renderer_core,
         resource_pack_format=resource_pack_format,
         built_versions=built_versions or available_versions,
@@ -386,6 +400,37 @@ def _version_registry(
     if len(set(installed_jars)) != len(installed_jars):
         raise ManifestError(f"{source} {field} loader installedJar values must be unique")
     return registry
+
+
+def patch_of_release(release: str, version_id: str) -> int | None:
+    """Fork: the patch number of a Minecraft release in the release line version key `version_id` names: 0 for the key
+    itself, N for the key followed by .N (26.4.1 is patch 1 of 26.4), and None for any other release."""
+    if release == version_id:
+        return 0
+    match = re.fullmatch(re.escape(version_id) + r"\.(\d+)", release)
+    return int(match.group(1)) if match else None
+
+
+def _accepted_versions(value: Any, version_id: str, minecraft_version: str, field: str) -> tuple[str, ...]:
+    """Fork: versions.<v>.minecraft.acceptedVersions, the Minecraft releases the version's JAR runs on, oldest first:
+    each the key or a patch release of it, minecraft.version among them. The loader metadata depends on exactly these
+    (gradle/loader-module.gradle). Absent means minecraft.version alone."""
+    if value is None:
+        return (minecraft_version,)
+    accepted = _strings(value, f"{field}.minecraft.acceptedVersions")
+    patches = [patch for release in accepted if (patch := patch_of_release(release, version_id)) is not None]
+    if (
+        not accepted
+        or len(patches) != len(accepted)
+        or any(later <= earlier for earlier, later in pairwise(patches))
+        or minecraft_version not in accepted
+    ):
+        raise ManifestError(
+            f"project-state.json field '{field}.minecraft.acceptedVersions' must list, oldest first and each once, "
+            f"releases that are version key {version_id!r} or patch releases of it, minecraft.version "
+            f"{minecraft_version!r} among them"
+        )
+    return accepted
 
 
 def _source_base(
@@ -486,7 +531,10 @@ def parse_manifest(
     ).strip()
     if selected not in registries:
         choices = ", ".join(available_versions)
-        raise ManifestError(f"Unknown Minecraft version {selected!r}; project-state.json declares: {choices}")
+        # Fork: a release a declared version builds against or runs on is selected by that version's key.
+        lines = [key for key, registry in registries.items() if selected in registry.minecraft_accepted_versions]
+        hint = f"; Minecraft {selected} is a release version {lines[0]} runs on, so select {lines[0]}" if lines else ""
+        raise ManifestError(f"Unknown Minecraft version {selected!r}; project-state.json declares: {choices}{hint}")
     return registries[selected]
 
 
