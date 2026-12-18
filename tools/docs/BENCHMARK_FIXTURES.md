@@ -222,9 +222,9 @@ as `<gameDir>/camera-paths/<fixture-directory>/`. See
 schema. Set stable gamerules where needed:
 
 ```text
-/gamerule doDaylightCycle false
-/gamerule doWeatherCycle false
-/gamerule doMobSpawning false
+/gamerule advance_time false
+/gamerule advance_weather false
+/gamerule spawn_mobs false
 /time set 6000
 ```
 
@@ -250,20 +250,29 @@ or resource-pack directories. Copy those separately when importing a complete
 fixture. `camera list MyWorld --version v0.1.0` inventories the files;
 `run --dry-run` validates the selected camera.
 
-### Player Record In level.dat
+### The Host Player's Record
 
-The host player's record in `level.dat` under `Data.Player` includes
-`abilities.flySpeed` and `walkSpeed`. `runner.update_world` copies the save
-without normalizing those values. A fixture saved after fast flight can
-therefore change interactive play and camera recording speed for everyone,
-increasing the chunk-streaming workload. Benchmark playback sets the camera
-pose every frame and is a different case.
+The host player's record holds `abilities.flySpeed` and `walkSpeed`.
+Minecraft 26.3 and 26.4 load it from `world/players/data/<uuid>.dat`, or from
+the `<uuid>.dat_old` beside it when that file is missing or cannot be read,
+where `<uuid>` is the UUID `Data.singleplayer_uuid` in `level.dat` holds. A
+save they have written keeps no player in `level.dat`. A save still in the
+1.21.1 layout also holds a copy under `Data.Player` in `level.dat`, but 26.3
+and 26.4 drop that copy when they upgrade the save. They take the host from
+the `world/playerdata/<uuid>.dat` that 1.21.1 also wrote, which the upgrade
+moves to `players/data/`, and start a fresh player when neither that file nor
+its `.dat_old` is there.
 
-Before distributing a fixture intended for ordinary movement, inspect both
-`level.dat` and the fallback `level.dat_old` with a type-preserving NBT viewer.
-For Minecraft 1.21.1, the ordinary ability values are float `flySpeed: 0.05`
-and `walkSpeed: 0.1`; preserve intentional alternatives as fixture metadata,
-not accidental authoring state.
+`runner.update_world` copies the save without normalizing those values. A
+fixture saved after fast flight can therefore change interactive play and
+camera recording speed for everyone, increasing the chunk-streaming workload.
+Benchmark playback sets the camera pose every frame and is a different case.
+
+Before distributing a fixture intended for ordinary movement, inspect the
+host's player file and its `.dat_old` fallback with a type-preserving NBT
+viewer. The ordinary ability values are float `flySpeed: 0.05` and
+`walkSpeed: 0.1`; preserve intentional alternatives as fixture metadata, not
+accidental authoring state.
 
 ### Zone Coverage
 
@@ -284,8 +293,13 @@ do not assume any particular downloaded fixture contains this coverage.
 
 ### Editing A Fixture Outside The Game
 
-Bulk edits to a curated save can be made outside the game under
-`tools/assets/worlds/<world>_<version>/world/region/`. Back up the save first.
+Bulk edits to a curated save can be made outside the game in its region
+files: `tools/assets/worlds/<world>_<version>/world/region/` holds the
+overworld's in a save still in the 1.21.1 layout, and
+`world/dimensions/minecraft/overworld/region/` in a save Minecraft 26.3 or 26.4
+has written, which keeps the Nether's and the End's under
+`dimensions/minecraft/the_nether/` and `dimensions/minecraft/the_end/`.
+Back up the save first.
 No managed client opens that fixture directly: `world launch` copies it into
 `<gameDir>/saves/rtx-benchmark` again. Edit the fixture, launch to restage and inspect
 it, then distribute a new minor version for block/content changes. Do not run
