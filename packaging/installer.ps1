@@ -4900,14 +4900,17 @@ function Get-ArtPackDroppedFor {
       Minecraft that last wrote it, and that game drops from it a pack whose
       formats leave its own out without a trace in the file, so a pack it
       turned off cannot be told from one the player turned off and it then
-      saved. Where options.txt lists no Materials pack, and the game that
-      wrote it last is newer than every built version whose resource pack
-      format a pack declares (Get-ArtPackFormats), or, for a pack no built
-      version accepts, no older than the oldest built version, the pack is
-      taken for one that game turned off. A pack turned off in a game that
-      accepts it, options an older Minecraft than every built version
-      wrote, such as NVIDIA's 1.21.1, options that say nothing, or a pack
-      whose formats cannot be read, give $null.
+      saved. A built version may accept a pack whose formats
+      (Get-ArtPackFormats) take in its resource pack format, and any pack
+      where its catalog entry names no format, as NVIDIA's 1.21.1 in its own
+      catalog. Where options.txt lists no Materials pack, and the game that
+      wrote it last is newer than every built version that may accept a
+      pack, or, for a pack none of them may accept, no older than the oldest
+      built version, the pack is taken for one that game turned off. A pack
+      turned off in a game that may accept it, options an older Minecraft
+      than every built version wrote, such as NVIDIA's 1.21.1 in this fork's
+      catalog, options that say nothing, or a pack whose formats cannot be
+      read, give $null.
     #>
     param([string]$McDir, [object[]]$Packs)
     $path = Join-Path $McDir 'options.txt'
@@ -4933,6 +4936,12 @@ function Get-ArtPackDroppedFor {
     $named = @($script:PROJECT_CATALOG.Values | Where-Object { [int]$_.State.minecraft.dataVersion -eq $wroteIt } |
         ForEach-Object { $_.Release })
     $savedBy = if ($named.Count -eq 1) { "Minecraft $($named[0])" } else { 'a newer Minecraft' }
+    # The built versions whose catalog entry names no format, which may
+    # accept any pack.
+    $unknown = @($built | Where-Object {
+        $minecraft = $_.State.minecraft
+        -not ($minecraft.PSObject.Properties['resourcePackFormat'] -and $minecraft.resourcePackFormat -is [int])
+    })
     foreach ($pack in $Packs) {
         $declared = Get-ArtPackFormats -Path $pack.FullName
         if ($null -eq $declared) { continue }
@@ -4941,7 +4950,8 @@ function Get-ArtPackDroppedFor {
             $minecraft.PSObject.Properties['resourcePackFormat'] -and $minecraft.resourcePackFormat -is [int] -and
                 $minecraft.resourcePackFormat -ge $declared.Min -and $minecraft.resourcePackFormat -le $declared.Max
         })
-        if ($accepting.Count -eq 0) {
+        $mayAccept = @($accepting) + $unknown
+        if ($mayAccept.Count -eq 0) {
             # Made for no version this release builds, as NVIDIA's pack for
             # 1.21.1: only options a built version or a newer game saved say
             # anything about it.
@@ -4949,10 +4959,12 @@ function Get-ArtPackDroppedFor {
             return [pscustomobject]@{ Made = 'another Minecraft version'; SavedBy = $savedBy }
         }
         $newest = 0
-        foreach ($version in $accepting) { $newest = [Math]::Max($newest, [int]$version.State.minecraft.dataVersion) }
+        foreach ($version in $mayAccept) { $newest = [Math]::Max($newest, [int]$version.State.minecraft.dataVersion) }
         if ($wroteIt -le $newest) { continue }
         $releases = @($accepting | ForEach-Object { $_.Release })
-        $made = if ($releases.Count -eq 1) { "Minecraft $($releases[0]) alone" } else { "Minecraft $(Join-Series -Items $releases)" }
+        $made = if ($releases.Count -eq 0) { 'another Minecraft version' }
+            elseif ($releases.Count -eq 1) { "Minecraft $($releases[0]) alone" }
+            else { "Minecraft $(Join-Series -Items $releases)" }
         return [pscustomobject]@{ Made = $made; SavedBy = $savedBy }
     }
     return $null

@@ -586,7 +586,9 @@ Minecraft version chosen for the run:
   long as no newer one has saved the options, and so does one turned off in
   a Minecraft older than every version this release builds, such as NVIDIA's
   1.21.1, whose options begin with `version:3955`, or one whose formats or
-  options do not say.
+  options do not say. A version whose catalog entry names no resource pack
+  format, as 1.21.1 in NVIDIA's own catalog, counts as one that accepts every
+  pack.
 - **No pack installed:** the new pack is turned on just above the selected
   loader's built-in resources, which hold the mod's baseline, and below your
   own packs, so they still override it. A target whose options list names no
