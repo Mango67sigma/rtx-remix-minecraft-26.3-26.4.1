@@ -8,7 +8,9 @@ install Java, Fabric, or the RTX Remix runtime yourself.
 
 - Windows 10 or 11 on x64. This port carries no runtime for Windows on ARM,
   and its installer stops there before changing anything.
-- Minecraft Java Edition 26.3, on a Microsoft account that owns the game.
+- Minecraft Java Edition 26.3, 26.4, or 26.4.1, on a Microsoft account that
+  owns the game. The installer sets up the one you choose, 26.3 or 26.4.1;
+  see [Which Minecraft Version](#which-minecraft-version).
 - A GeForce RTX 30-series or newer GPU with NVIDIA driver 616.92 or newer.
 - About 5 GB of free disk space while installing, for the downloaded archive,
   the game, Java, and the unpacked runtime. About 3 GB stays in use afterwards.
@@ -29,19 +31,26 @@ and there are bugs yet to be found. Two things to know before a long session:
 
 - **Other mods.** It has had limited testing alongside other mods, and mods
   that change rendering or chunk loading are likely to conflict with it.
-  Distant Horizons 3.3.4 is supported experimentally: install it like any
-  Fabric mod and its distant terrain is path traced beyond your render
-  distance, up to a sixteenth of the graphics card's memory, nearest first.
-  While path tracing is on, its settings show LOD shading and transparency as
-  set by RTX Remix; turning path tracing off gives them back. It needs more
+  Distant Horizons is supported experimentally, 3.3.4 on Minecraft 26.3 and
+  3.4.1 on Minecraft 26.4: install it like any Fabric mod and its distant
+  terrain is path traced beyond your render distance, up to a sixteenth of the
+  graphics card's memory, nearest first. Distant Horizons has no build for
+  Minecraft 26.4.1 yet: its 3.4.1 starts only on 26.4. The installer sets up
+  26.4.1, so to use it, add the mod to a Minecraft 26.4 instance by hand, as
+  [Installing Without The Installer](#installing-without-the-installer)
+  describes. On 26.4 it builds its distant terrain from whole blocks while
+  path tracing is on, as 3.3.4 does. While path tracing is on, its settings show
+  LOD shading and transparency as set by RTX Remix; turning path tracing off
+  gives them back. It needs more
   memory than the mod alone: give the game a 6 GB heap, `-Xmx6G`, in place of
   the 2 GB the installer sets, or its terrain generation stalls the game in
-  garbage collection. With Entity Culling installed, what it hides from view
+  garbage collection. With Entity Culling installed, 1.11.3 on 26.3 or 1.12.3
+  on 26.4 and 26.4.1, what it hides from view
   still casts shadows and shows in reflections, held in the pose it was last seen
   in; a hidden Copper Beacon keeps only its light and its mount.
-- **Scope.** It targets Minecraft 26.3 only. Blocks, mobs, dimensions, and
-  situations the showcase never reaches have had less care, and some will look
-  wrong or run slowly.
+- **Scope.** It targets Minecraft 26.3, 26.4, and 26.4.1 only. Blocks, mobs,
+  dimensions, and situations the showcase never reaches have had less care,
+  and some will look wrong or run slowly.
 
 When something breaks, [report it](#reporting-a-bug); that is how it gets
 fixed.
@@ -49,14 +58,35 @@ fixed.
 ## Download
 
 Download the installer bundle,
-`rtx-remix-renderer-mc<minecraft-version>-<version>-installer.zip`, where
+`rtx-remix-renderer-mc26.3-mc26.4.1-<version>-installer.zip`, where
 `<version>` is the mod version followed by a build timestamp and short commit
 hash, from the
 [Releases page](https://github.com/Mango67sigma/rtx-remix-minecraft-26.3/releases/latest)
-and extract it. It holds the mod, the RTX Remix Materials texture pack, the
-RTX Remix Showcase World, and the installer that sets them up. The release
-also lists the mod, the pack, and the world as separate files, for
+and extract it. It holds the mod for both Minecraft versions, the RTX Remix
+Materials texture pack, the RTX Remix Showcase World, and the installer that
+sets them up. The release also lists the mod, one file for each Minecraft
+version, the pack, and the world as separate files, for
 [installing without the installer](#installing-without-the-installer).
+
+## Which Minecraft Version
+
+The mod runs on Minecraft 26.3 and on Minecraft 26.4, including its hotfix
+26.4.1, and the installer asks which to set up: **Minecraft 26.3** or
+**Minecraft 26.4.1**. Take the version your worlds, your other mods, and the
+servers you play on are made for: a mod made for one Minecraft version does
+not load in the other, and a server takes players on its own version only.
+
+A world that Minecraft 26.4 or 26.4.1 has opened cannot be opened by 26.3
+again: 26.4 upgrades a world the first time it opens it, the showcase world
+included. With no reason to pick, take 26.3, where the installer's cursor
+starts; you can move the install to 26.4.1 later and lose nothing, while the
+way back leaves the worlds 26.4.1 has saved behind. The installer moves an
+install between the versions in place, keeping your settings and worlds, and
+before a move back to 26.3 it names the worlds a newer Minecraft has saved and
+asks whether to go on. An install made for 26.4 goes on to 26.4.1 at its next
+upgrade without a question.
+[packaging/INSTALL.md](../packaging/INSTALL.md#minecraft-263-or-264) has the
+details.
 
 ## Which Launcher
 
@@ -86,7 +116,10 @@ Microsoft account.
 2. Double-click `install.bat`. Do not right-click and run it as administrator.
    The installer writes to your own user folders, so it refuses to run as
    administrator under another account.
-3. The installer opens a menu and preselects the right action for what is
+3. The installer first asks which Minecraft version to set up, as
+   [Which Minecraft Version](#which-minecraft-version) describes. The cursor
+   starts on the version RTX Remix is already installed for, or on Minecraft
+   26.3. It then opens a menu and preselects the right action for what is
    already on your machine: Install, Upgrade, or Repair. Press Enter to accept
    it. Answer the launcher question described above. Fabric is the only mod
    loader this port offers, so the installer does not ask for one. Upgrade and
@@ -119,20 +152,22 @@ Microsoft account.
 
 ### Installing Without The Installer
 
-If you already run a Fabric instance for Minecraft 26.3 in a launcher of
-your choice, you can install by hand from the release's standalone files on the
+If you already run a Fabric instance for Minecraft 26.3, 26.4, or 26.4.1 in a
+launcher of your choice, you can install by hand from the release's standalone
+files on the
 [Releases page](https://github.com/Mango67sigma/rtx-remix-minecraft-26.3/releases/latest).
-The installer bundle's internal component JAR is not directly installable;
+The installer bundle's internal component JARs are not directly installable;
 use the installer when downloading that bundle. The instance needs Java 25,
-Fabric Loader 0.20.1 or newer, and Fabric API 0.165.0+26.3 or newer.
+Fabric Loader 0.20.1 or newer, and Fabric API 0.165.0+26.3 or newer on
+Minecraft 26.3, or 0.169.4+26.4 or newer on 26.4 and 26.4.1.
 
-1. Copy the mod's self-contained JAR,
-   `rtx-remix-renderer-<mod-version>-mc26.3-fabric.jar`, from the release into
-   the instance's `mods\` folder. `<mod-version>` is the release's version
-   alone, such as 0.1.4, without a build stamp, and the release lists one such
-   JAR for each Minecraft version it supports, so take the one named for the
-   instance's. It carries the x64 native runtime plus the runtime textures and
-   unpacks them into the game folder on first launch.
+1. Copy the mod's self-contained JAR for the instance's Minecraft version from
+   the release into the instance's `mods\` folder:
+   `rtx-remix-renderer-<mod-version>-mc26.3-fabric.jar` for 26.3, or
+   `rtx-remix-renderer-<mod-version>-mc26.4.1-fabric.jar`, which runs on 26.4
+   and 26.4.1 alike. `<mod-version>` is the release's version alone, such as
+   0.1.4, without a build stamp. It carries the x64 native runtime plus the
+   runtime textures and unpacks them into the game folder on first launch.
 2. Copy RTX Remix Materials, `RTX-Remix-Materials-<version>.zip`, into the
    instance's `resourcepacks\` folder without extracting it, start the game,
    and turn it on in Options, Resource Packs.
@@ -219,8 +254,8 @@ checkboxes, both on by default:
   launches: the mod's name, version, and build, the Minecraft version and mod
   loader, the Remix version, your GPU model and driver, the Windows version,
   the amount of memory, and session configuration flags. The name is this
-  port's, `rtx-remix-minecraft-26.3`, so that NVIDIA can tell its reports
-  from those of its own mod.
+  port's, `rtx-remix-minecraft-26.3`, on either Minecraft version, so that
+  NVIDIA can tell its reports from those of its own mod.
 - **Technical crash information**, sent when RTX Remix crashes: the same system
   information plus the crash type and the GPU's diagnostic state. A crash report
   carries a memory snapshot of the crashed process and the runtime's
@@ -257,6 +292,8 @@ has the details.
 | Very choppy at a high render distance | Lower Minecraft's render distance, or pick a lower tier in Options, RTX Remix Settings, RTX Remix Graphics Settings. |
 | The game will not start at all | Launch the **NVIDIA RTX Remix for Minecraft** profile rather than a plain Minecraft one, and confirm the launcher is set to Java 25. |
 | A crash, a black screen, or wrong rendering with other mods installed | Remove the other mods and try again. Mods that change rendering or chunk loading are the likely conflict. If one mod turns out to be the cause, say which in your report. |
+| Fabric Loader will not start Minecraft 26.4.1 and names Distant Horizons | Distant Horizons 3.4.1 starts only on Minecraft 26.4 and has no build for 26.4.1 yet. Remove it from `mods\`, or play it on a Minecraft 26.4 instance, which the mod runs on too. |
+| Minecraft 26.3 warns that a world was saved by a newer version | Minecraft 26.4 or 26.4.1 has opened that world, and 26.3 cannot safely open it again. Do not open it in 26.3; move the install back to 26.4.1 with the installer to play it. |
 
 If none of that helps, the log is the next thing to look at. It is at
 `logs\latest.log` inside the game folder:
@@ -292,6 +329,7 @@ following:
 |---|---|
 | The mod's build | The `RTX Remix Renderer v<version> initializing` line near the top of `latest.log`; the version ends in a build stamp, which identifies the exact build. The installer names the mod `rtx-remix-renderer-fabric.jar`, so the file name alone does not; a JAR installed by hand keeps the release's name, which gives only the mod version, Minecraft version and loader, so the `latest.log` line is the only way to identify the build. |
 | Which launcher you used | Prism or Microsoft. |
+| Your Minecraft version | 26.3, 26.4, or 26.4.1, as the title screen shows it in its bottom left corner. |
 | Your GPU and driver version | The NVIDIA app, or `nvidia-smi` in a Command Prompt. |
 | Whether a laptop display is driven by the built-in graphics chip | Windows Settings, Display, Graphics. |
 | Your Windows architecture | Run `systeminfo \| findstr "System Type"`. It reports `x64-based PC` or `ARM64-based PC`. |
@@ -304,9 +342,11 @@ following:
 
 ## Updating
 
-Download the new installer bundle, extract it, and run `install.bat` again. It
-preselects Upgrade, which updates the launcher that already has the mod; choose
-Install to use the other launcher. Your worlds, settings, and any lighting
+Download the new installer bundle, extract it, and run `install.bat` again.
+Press Enter at the version question to stay on your Minecraft version, where
+the cursor starts; an install made for Minecraft 26.4 is brought up to 26.4.1.
+The installer then preselects Upgrade, which updates the launcher that already
+has the mod; choose Install to use the other launcher. Your worlds, settings, and any lighting
 profiles you have edited are kept, profiles you never changed take the new
 release's defaults, and profiles added by the new release are placed beside
 them. With RTX Remix Materials ticked, an installed copy is replaced with the

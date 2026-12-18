@@ -58,6 +58,20 @@ body:
       required: true
 
   - type: dropdown
+    id: minecraft-version
+    attributes:
+      label: Minecraft version
+      description: >-
+        The title screen shows it in its bottom left corner. The mod's build
+        line above does not name it.
+      options:
+        - "26.3"
+        - "26.4"
+        - "26.4.1"
+    validations:
+      required: true
+
+  - type: dropdown
     id: launcher
     attributes:
       label: Launcher

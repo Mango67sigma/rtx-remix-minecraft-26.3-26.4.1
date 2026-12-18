@@ -11,13 +11,43 @@ also part of every release file name.
 
 ## Unreleased
 
-NVIDIA's changes to the project through 2026-12-17 are merged and carried
-over to 26.3. None of the changes below has been tried in game on 26.3 yet:
-they build, and the mod's tests pass, but how they look and whether the new
-runtime calls work is still to be checked in a launched game.
+This release adds Minecraft 26.4 and its hotfix 26.4.1 beside 26.3, and
+NVIDIA's changes to the project through 2026-12-17 are merged and carried over
+to both. Both Minecraft versions have run the showcase-world benchmark in game
+without an error, but most of the changes below have not yet been looked at
+one by one in a launched game: they build, and the mod's tests pass.
 
 ### Added
 
+- **Minecraft 26.4 and 26.4.1.** The mod runs on Minecraft 26.4 and its
+  hotfix 26.4.1 as well as on 26.3, with Fabric. One download carries both
+  versions: the installer asks which Minecraft to set up, Minecraft 26.3 or
+  Minecraft 26.4.1, and the release lists one standalone mod for each,
+  `rtx-remix-renderer-<version>-mc26.3-fabric.jar` for 26.3 and
+  `rtx-remix-renderer-<version>-mc26.4.1-fabric.jar` for 26.4 and 26.4.1.
+  26.3 stays the default. On Minecraft 26.4 the showcase world renders as it
+  does on 26.3, and as fast, with the default graphics and with Fabulous, and
+  signs and text displays, enchanted armour and swords, chests, banners, the
+  beacon beam, the Copper Beacon, falling water and lava, rain, thunder, snow,
+  and a held torch at night look the same on both. These checks ran on
+  Minecraft 26.4.
+- The installer moves an install from one Minecraft version to the other in
+  place, keeping its settings, packs, and worlds. A world that Minecraft 26.4
+  or 26.4.1 has opened cannot be opened by 26.3 again, so before it moves an
+  install back to 26.3 the installer names the worlds a newer Minecraft has
+  saved and asks first; it never changes a world. An install made for 26.4
+  goes on to 26.4.1 without a question.
+- Distant Horizons 3.4.1 is supported on Minecraft 26.4, as 3.3.4 is on 26.3,
+  and its far terrain is path traced as on 26.3. While path tracing is on,
+  the mod has Distant Horizons build that terrain from whole blocks, as 3.3.4
+  does, without its block models, sloped water, or textured grass tops; with
+  path tracing off, Distant Horizons builds and draws its own terrain again.
+  Distant Horizons has no build for 26.4.1 yet, and
+  3.4.1 starts only on 26.4, so a player who uses it stays on 26.4, which the
+  mod runs on too. The installer moves an install to 26.4.1 and does not warn
+  about Distant Horizons.
+- With Entity Culling, use its build for your Minecraft version: 1.11.3 on
+  26.3, 1.12.3 on 26.4 and 26.4.1.
 - The Lighting settings page has a Held Lights group with an **Underwater
   Torches** switch. It is the same switch `/rtx heldlights underwater` flips,
   and it is now saved with the other settings. Off, the default, water still
@@ -50,15 +80,32 @@ runtime calls work is still to be checked in a launched game.
 - RTX Remix's crash reports and session data name the mod, its version and
   build, the Minecraft version and the loader, where they used to say only
   `java.exe` or `javaw.exe`. The name they carry is this port's,
-  `rtx-remix-minecraft-26.3`, not that of NVIDIA's mod. Nothing about the
-  player or the computer is added, and the consent questions are unchanged.
-- The release still ships for Windows x64 only. The standalone mod is
-  `rtx-remix-renderer-<version>-mc26.3-fabric.jar`, without the build stamp in
-  its name. The installer bundle keeps its name but now carries the mod
-  without its runtime and the runtime once; the installer joins the two and
-  installs the mod as `mods\rtx-remix-renderer-fabric.jar`, as before. On a
-  Windows ARM64 computer the installer now stops before it changes anything
-  and says that the release supports x64 only.
+  `rtx-remix-minecraft-26.3`, on either Minecraft version, not that of
+  NVIDIA's mod. Nothing about the player or the computer is added, and the
+  consent questions are unchanged.
+- The release still ships for Windows x64 only. The installer bundle is
+  `rtx-remix-renderer-mc26.3-mc26.4.1-<version>-installer.zip`, one download
+  for both Minecraft versions. It carries the mod for each version without its
+  runtime and the runtime once; the installer joins the chosen version's mod
+  and the runtime and installs the mod as `mods\rtx-remix-renderer-fabric.jar`,
+  as before. The standalone mods are named without the build stamp,
+  `rtx-remix-renderer-<version>-mc<minecraft>-fabric.jar`. On a Windows ARM64
+  computer the installer now stops before it changes anything and says that
+  the release supports x64 only.
+- RTX Remix Materials declares the resource pack formats of Minecraft 26.3 and
+  26.4 as one range, so both versions keep it turned on. The pack an earlier
+  release installed declares 26.3's alone, and 26.4 turns it off: keep RTX
+  Remix Materials ticked when you move an install to 26.4.1, and the
+  installer warns when it leaves such a pack in place.
+- On Minecraft 26.4, whose Default graphics setting tries Vulkan first, the
+  mod starts the game on OpenGL on every launch unless the launcher names a
+  graphics backend, as RTX Remix needs. On 26.3 that still changes only a
+  Vulkan choice.
+- The mod finds every texture atlas through Minecraft's atlas manager, the
+  only way to find one on 26.4. On 26.3 too, a layer whose texture is an atlas
+  another mod registered only with the texture manager, past Fabric API's
+  atlas registry, is no longer drawn, and the log says the atlas belongs to no
+  stitched atlas.
 - The mod moves to a newer RTX Remix runtime, `2555bbc3`, with Remix API
   0.19.0.
 
@@ -83,13 +130,57 @@ runtime calls work is still to be checked in a launched game.
   textures or a missing `rtx.conf` no longer leaves a half-written file behind
   that later launches would keep as your edit. Each file is written beside its
   target first and moved into place only once complete.
+- An installer run over an install of 0.1.4 offers Upgrade, not Repair. Since
+  0.1.4 the installed mod has one name for every build, so comparing names
+  took any build for the installed one. The installer now reads which build
+  each JAR holds, and for which Minecraft version, and shows both beside the
+  file names.
+- A mod JAR built for another architecture now says to install the JAR for
+  this computer's architecture, where it named a "dual-platform" JAR that no
+  release has.
 
 ### For Contributors
 
-- CI runs as one build workflow: the 26.3 Fabric build and tests, the universal
-  JAR's packaging and verification, which checks each bridge DLL against its
-  symbols, and the tooling suite. The release workflow uploads the bridge
-  symbols as an Actions artifact.
+- Minecraft 26.4 is built beside 26.3 from one checkout. `versions/26.4/`
+  holds only the files that differ and compiles 26.3's sources beneath them:
+  `sourceBase` in `project-state.json` names the version it inherits, a file
+  under `versions/26.4/` hides 26.3's at the same path, and
+  `versions/26.4/base-excludes.txt` lists the 26.3 files it leaves out. A
+  mixin only one version has goes in that version's
+  `rtx-remix-renderer.version.mixins.json`.
+  `.\gradlew.bat build "-PmcVersion=26.4"` builds it, and `printSourceRoots`
+  lists what it overrides and excludes. [AGENTS.md](AGENTS.md#source-inheritance) and
+  [CONTRIBUTING.md](CONTRIBUTING.md#differences-between-the-minecraft-versions)
+  say where a difference between the versions goes.
+- The 26.4 target builds and tests against Minecraft 26.4.1, and its JAR
+  depends on exactly 26.4 and 26.4.1. A catalog version's `minecraft.version`
+  may now be a patch release of its key, and `minecraft.acceptedVersions`
+  lists the releases its JAR runs on; the key, `versions/26.4/`,
+  `-PmcVersion=26.4`, and `--minecraft-version 26.4` stay.
+- One release carries every built version. `.\tools\rtx.bat release` builds
+  it: `releaseComponents` for 26.4, then `stageReleaseAssets` for 26.3, which
+  refuses another version's pieces unless they were built from the same
+  commit and tree, and stages both self-contained JARs, the Materials and
+  Showcase World zips, and the installer bundle in `build/release-assets/`.
+  The release workflow builds the same release.
+- `test` now also runs `fabricTest`, tests under Fabric Loader with every mixin
+  applied, among them `MixinApplicationTest`, which applies every mixin of a
+  version to its target and fails with the mixin's name when one no longer
+  matches, and `fabricDistantHorizonsTest`, which does the same for the
+  Distant Horizons mixins against the Distant Horizons jar each version
+  compiles against.
+- The developer tools build and launch either version:
+  `--minecraft-version 26.4` launches Minecraft 26.4.1 in a Prism instance of
+  its own, `rtx-remix-dev-mc26.4`, apart from 26.3's. A benchmark records the
+  Minecraft release it ran, `compare` warns when two runs measured different
+  releases, `doctor` fails for a version the checkout does not build, and a
+  packaged install takes the newest packaged JAR and prints the build it
+  holds.
+- CI runs as one build workflow: the build and tests of every built Minecraft
+  version, 26.3 and 26.4, each version's universal JAR's packaging and
+  verification, which checks each bridge DLL against its symbols, and the
+  tooling suite. The release workflow uploads the bridge symbols as an
+  Actions artifact.
 - `package` builds one universal JAR, and `-Parch=win64` one JAR for that
   architecture, named from the catalog's `packagedArtifact`. Universal means
   every architecture the catalog's `architectures` declares, which this fork

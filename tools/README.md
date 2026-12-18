@@ -95,6 +95,13 @@ keeps `rtx-remix-dev`, and any other gets `rtx-remix-dev-mc<version>`, such as
 See [One Instance Per Minecraft Version](docs/LAUNCHER.md#one-instance-per-minecraft-version),
 which also covers mods you add yourself, such as Entity Culling.
 
+`--minecraft-version` takes the catalog's key, not the game's release: `26.4`
+builds the 26.4 target and launches Minecraft 26.4.1, the release that target
+builds against, in the instance `rtx-remix-dev-mc26.4`, named
+`RTX Remix Dev (Minecraft 26.4.1)`. Selecting `26.4.1` fails with a hint to
+select `26.4`. The dashboard header shows `26.4 (Minecraft 26.4.1)`, and a
+benchmark records the release it launched.
+
 Do not run `gradlew build` or `tools\rtx.bat install` first, or install files
 under `%APPDATA%\.minecraft`. `rtx.bat` fetches the selected assets, compiles
 the current mod and JNI bridge through Gradle, installs them with the assets
@@ -142,8 +149,11 @@ the second benchmarks a save you imported and recorded a camera for.
   result comparison, and tooling checks as scriptable subcommands.
 - `rtx.bat versions` lists the catalog's Minecraft targets and says whether
   each is built here or only declared (`builtVersions` in
-  `project-state.json`), and which version's sources it inherits
-  (`sourceBase`). `rtx.bat target-status` reports the evidence for one
+  `project-state.json`), which version's sources it inherits
+  (`sourceBase`), and, for a version whose release differs from its key, which
+  release it builds against and which it runs on: for 26.4,
+  `builds against Minecraft 26.4.1; runs on Minecraft 26.4, 26.4.1`.
+  `rtx.bat target-status` reports the evidence for one
   target; for a version that is not built here it starts no Gradle build and
   reports its build and live checks as `not-built-here`.
 - `rtx.bat release` builds one release of every version in `builtVersions`:
@@ -170,8 +180,9 @@ the second benchmarks a save you imported and recorded a camera for.
   ambient reference target (`tests/conftest.py`), because they were written for
   it; the fork's own tests under `tests/fork/` select their version explicitly
   and hold what this port asserts, 26.3 in `*_26_3.py`, 26.4 in `*_26_4.py`, and
-  what holds for any version in files named for neither, including the two
-  transition ledgers that let
+  what holds for any version in files named for neither, such as the source
+  inheritance rules, the patch-release rules of `test_patch_releases.py`, and
+  the two transition ledgers that let
   `versions/26.3/renderer-core/` and the loader imports in
   `versions/26.3/minecraft/` only shrink.
   Use the uv-locked gate, not globally installed Ruff or ty;

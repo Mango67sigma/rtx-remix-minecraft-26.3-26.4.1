@@ -5,11 +5,14 @@ How to build and run the mod from source. If you only want to play, read
 
 ## What This Checkout Builds
 
-This checkout builds Minecraft 26.3 on Fabric only, for Windows x64, with Java
-25, the Gradle 9.9.4 wrapper and Fabric Loom 1.20.2. The port lives under `versions/26.3/`: `minecraft/` is the 26.3
+This checkout builds Minecraft 26.3 and 26.4 on Fabric only, for Windows x64,
+with Java 25, the Gradle 9.9.4 wrapper and Fabric Loom 1.20.2. 26.3 is the
+default target. The 26.4 target builds and tests against Minecraft 26.4.1, the
+hotfix of 26.4, and its JAR runs on 26.4 and 26.4.1. The port lives under `versions/26.3/`: `minecraft/` is the 26.3
 integration, `fabric/` the Fabric entry points, metadata, and Gradle project,
 and `renderer-core/` the port's own copy of the renderer core
-([why](../versions/26.3/renderer-core/README.md)). NVIDIA's shared
+([why](../versions/26.3/renderer-core/README.md)). 26.4 compiles those
+sources beneath the files under `versions/26.4/` that differ for it. NVIDIA's shared
 `renderer-core/` and its Minecraft 1.21.1 sources under `versions/1.21.1/` are
 carried byte for byte so that NVIDIA's changes merge cleanly. They are never
 edited here and are not built here: one Gradle wrapper serves the checkout,
@@ -28,8 +31,8 @@ layout and how a change is made in it.
 - **Java 25**, a JDK matching your machine's architecture. Eclipse Adoptium is
   a good choice on x64. On ARM64, where Adoptium publishes no Windows build of
   Java 25, use Microsoft Build of OpenJDK. Set `JAVA_HOME` to that JDK: the
-  native build reads it to find `jni.h`. Prism runs Minecraft 26.3 only on
-  Java 25, not a newer version, so the developer tools launch the game on
+  native build reads it to find `jni.h`. Prism runs Minecraft 26.3 and
+  26.4.1 only on Java 25, not a newer version, so the developer tools launch the game on
   `JAVA_HOME` when it is a JDK 25 and otherwise look for one in Gradle's
   toolchains and in the Eclipse Adoptium, Microsoft, and Java folders under
   Program Files.
@@ -202,7 +205,13 @@ which launches into the pinned demo world.
 This checkout builds and launches Minecraft 26.3 on Fabric, the catalog's
 default target, so `launch`, `run`, and `world launch` need no target options.
 `--minecraft-version` and `--loader` select another declared target where a
-checkout builds one; the dashboard chooses the loader for the selected version. The checkout-specific Prism instance is rewritten
+checkout builds one; the dashboard chooses the loader for the selected version.
+`.\tools\rtx.bat launch --minecraft-version 26.4` builds the 26.4 target and
+launches Minecraft 26.4.1. Each Minecraft version launches in a Prism instance
+of its own, `rtx-remix-dev` for 26.3 and `rtx-remix-dev-mc26.4` for 26.4,
+because a world that 26.4 or 26.4.1 has opened cannot be opened by 26.3 again;
+see [One Instance Per Minecraft Version](../tools/docs/LAUNCHER.md#one-instance-per-minecraft-version).
+The selected version's instance is rewritten
 with the matching game and loader components and mod set on each launch; this
 does not modify `%APPDATA%\.minecraft`.
 
@@ -213,9 +222,9 @@ own hidden `rtx-remix-renderer` pack, which sits above vanilla and below the
 packs listed after it. It removes an old generated `rtx-remix` baseline pack,
 which it recognizes by its metadata and texture inventory, leaving other packs
 alone. Whether a loader's built-in pack gets an entry is catalog data,
-`builtinResourcePackListed` in `project-state.json`: `false` for 26.3 on Fabric,
-which has no `fabric` pack, and `true`, the default, for upstream's 1.21.1
-loaders.
+`builtinResourcePackListed` in `project-state.json`: `false` for 26.3 and 26.4
+on Fabric, which have no `fabric` pack, and `true`, the default, for upstream's
+1.21.1 loaders.
 
 ### Sign In To Prism
 
@@ -231,10 +240,12 @@ Launcher 9.0 or newer, the first release whose `--help` lists `--world` beside
 
 An installed Prism uses its normal `%APPDATA%\PrismLauncher` profile and
 existing Microsoft sign-in. The tools create a distinct `RTX Remix Dev`
-instance there for each checkout, identified by the checkout name and a short
-path hash; they never modify your existing instances. An official portable
-Prism instead keeps its profile and fixed `RTX Remix Dev` instance in this
-checkout's ignored `run-prism\` folder. Do not share, copy, or attach either
+instance there for each checkout and Minecraft version, identified by the
+checkout name and a short path hash; they never modify your existing
+instances. An official portable Prism instead keeps its profile and its fixed
+instances, `RTX Remix Dev` for 26.3 and `RTX Remix Dev (Minecraft 26.4.1)` for
+26.4, in this checkout's ignored `run-prism\` folder. One sign-in serves both
+versions. Do not share, copy, or attach either
 profile's `accounts.json`; it contains account tokens. Open the selected
 profile when you need to sign in:
 
@@ -291,7 +302,7 @@ interactive readiness from the settled image.
 .\gradlew.bat build                         # development JAR
 .\gradlew.bat test                          # JUnit suite
 .\gradlew.bat package                       # self-contained universal (x64) JAR
-.\gradlew.bat releaseArchive                # universal (x64) installer ZIP
+.\gradlew.bat build "-PmcVersion=26.4"      # the same for Minecraft 26.4
 .\tools\rtx.bat release                     # release files of every built version
 ```
 
@@ -301,7 +312,7 @@ selects a Minecraft target (the catalog default, 26.3, when omitted), and
 `-Ploader` narrows configuration to one loader. Without `-Ploader`, root
 `build`, `test`, and `package` aggregate the selected version's declared
 loaders, which for 26.3 is Fabric alone, the Gradle project
-`:versions:26.3:fabric`. The explicit form is:
+`:versions:26.3:fabric`, and for 26.4 `:versions:26.4:fabric`. The explicit form is:
 
 ```powershell
 .\gradlew.bat build test "-PmcVersion=26.3" "-Ploader=fabric"
@@ -318,13 +329,21 @@ declared but not built in this checkout. `-PbuildUnlistedVersion=true`
 gets past that check, but the 1.21.1 targets need Gradle 8.11.1 and this
 checkout's wrapper is Gradle 9.9.4, which Loom 1.20.2 needs; build 1.21.1 from
 NVIDIA's repository instead. Minecraft 26.4 is built here, with
-`"-PmcVersion=26.4"`: it inherits the sources of 26.3 and holds only what
-differs. See
+`"-PmcVersion=26.4"` and `--minecraft-version 26.4`: it inherits the sources
+of 26.3 and holds only what differs. A version is selected by its key in the
+catalog, so `26.4.1`, the Minecraft release that target builds against and
+launches, is refused as an unknown version. See
 [Source Inheritance](MULTI_LOADER_ARCHITECTURE.md#source-inheritance).
 
+```powershell
+.\gradlew.bat build "-PmcVersion=26.4"
+.\gradlew.bat package "-PmcVersion=26.4"
+.\tools\rtx.bat launch --minecraft-version 26.4
+```
+
 There is no nested loader wrapper. Fabric is the default loader for developer
-commands that do not receive another selection, and the only one 26.3
-declares. `"modLoader"` in ignored `tools/config.local.json` and
+commands that do not receive another selection, and the only one 26.3 and
+26.4 declare. `"modLoader"` in ignored `tools/config.local.json` and
 `RTXREMIX_MOD_LOADER` select another declared loader where a target has one.
 
 `.\gradlew.bat compileJava` checks Java compilation without fetching or staging
@@ -332,27 +351,31 @@ the runtime or compiling the JNI bridge. It is a useful iteration check, not
 validation of native integration.
 
 `build` leaves the lightweight development JAR in
-`versions/26.3/fabric/build/libs/rtx-remix-renderer-<buildVersion>.jar`, where
+`versions/<version>/fabric/build/libs/rtx-remix-renderer-<buildVersion>.jar`, where
 `<buildVersion>` is the mod version from `project-state.json`, a UTC build
 timestamp, the short commit hash, and `-dirty` for uncommitted changes.
 A new JAR appears each minute and
 old ones accumulate there. The root `package` task produces the self-contained
 universal JAR,
-`versions/26.3/fabric/build/distributions/rtx-remix-renderer-<mod-version>-mc26.3-fabric.jar`.
+`versions/26.3/fabric/build/distributions/rtx-remix-renderer-<mod-version>-mc26.3-fabric.jar`,
+or for 26.4
+`versions/26.4/fabric/build/distributions/rtx-remix-renderer-<mod-version>-mc26.4.1-fabric.jar`,
+named for the release it builds against and running on 26.4 and 26.4.1.
 "Universal" means every architecture the catalog's `architectures` declares,
 which in this fork is x64 alone. It embeds the x64 runtime, gameplay conf
 payload, runtime textures, and baseline PBR textures, and is the one players
 install by hand.
-To try it in a normal installation of Minecraft 26.3 that already has Fabric
-Loader and Fabric API, drop it into the instance's `mods` folder; the mod needs
-nothing else to run. `-Parch=<architecture>` produces a local artifact for one
+To try it in a normal installation of its Minecraft version that already has
+Fabric Loader and Fabric API, drop it into the instance's `mods` folder; the
+mod needs nothing else to run. `-Parch=<architecture>` produces a local artifact for one
 declared architecture, here `-Parch=win64`; Gradle refuses `-Parch=arm64`,
 which the catalog does not declare.
 
-`releaseArchive` carries the thin Fabric component under `components/fabric/`
-and one shared payload per declared architecture, x64 here, under `runtime/`.
-Its installer reads
-the packaged catalog, combines the component with the host architecture's
+`releaseArchive` carries the thin Fabric component of every built version under
+`components/fabric/` and one shared payload per declared architecture, x64
+here, under `runtime/`. Its installer reads
+the packaged catalog, asks which Minecraft version to set up, combines that
+version's component with the host architecture's
 runtime into a self-contained JAR, adds the RTX Remix Materials pack and the
 showcase world, migrates old generated baseline packs, and preserves user-pack
 ordering.
@@ -379,7 +402,7 @@ permitted. The task also requires every `packaging/licenses/` file in the JAR.
 
 | `package` invocation | Output |
 |---|---|
-| `package` | One universal self-contained JAR per declared loader, with every declared architecture, here the 26.3 Fabric JAR for x64 |
+| `package` | One universal self-contained JAR per declared loader of the selected version, with every declared architecture, here that version's Fabric JAR for x64 |
 | `package -Ploader=<loader-id>` | One universal self-contained JAR for the selected loader |
 | `package -Parch=win64` | Declared loader JARs, win64 only, named with the architecture |
 | `package -Parch=arm64` | Refused here: the catalog declares no arm64. On NVIDIA's dual-architecture catalog, arm64 only, for device testing |
@@ -392,15 +415,17 @@ built versions, stages each declared runtime architecture once under
 `build/release/saves/`, and the installer scripts, documentation, and license
 notices beside them, together with `project-state.json`. It writes that layout
 as `rtx-remix-renderer-mc<minecraft-version>[-mc<minecraft-version>...]-<buildVersion>-installer.zip`
-in `build/distributions/`, one `mc<version>` for each built version in the
-catalog's order, here `rtx-remix-renderer-mc26.3-mc26.4-<buildVersion>-installer.zip`.
+in `build/distributions/`, one `mc<release>` for each built version in the
+catalog's order, naming the Minecraft release the version installs, here
+`rtx-remix-renderer-mc26.3-mc26.4.1-<buildVersion>-installer.zip`.
 The installer release is always universal: `releaseArchive`,
 `stageReleaseAssets`, and `releaseComponents` refuse `-Parch`, so every declared
 architecture's bridge and runtime is needed, here x64's alone. The installed JAR carries only the host
 architecture; on an ARM64 computer the installer stops before changing
 anything and says the release supports x64 only.
 The standalone artifacts use
-`rtx-remix-renderer-<mod-version>-mc<minecraft-version>-<loader>.jar`;
+`rtx-remix-renderer-<mod-version>-mc<minecraft-version>-<loader>.jar`, with the
+release the version builds against, `26.3` or `26.4.1`;
 local `-Parch` builds append the selected architecture after the loader.
 The baseline resource pack is built into every standalone and assembled JAR.
 
@@ -446,9 +471,9 @@ collects one universal JAR per declared loader of every built version plus the
 Materials zip, Showcase World zip, and installer bundle in
 `build/release-assets/`: for this checkout
 `rtx-remix-renderer-<mod-version>-mc26.3-fabric.jar`,
-`rtx-remix-renderer-<mod-version>-mc26.4-fabric.jar`,
+`rtx-remix-renderer-<mod-version>-mc26.4.1-fabric.jar`,
 `RTX-Remix-Materials-<version>.zip`, `RTX-Remix-Showcase-World-<version>.zip`,
-and `rtx-remix-renderer-mc26.3-mc26.4-<buildVersion>-installer.zip`. Only these release tasks fetch the pack and world;
+and `rtx-remix-renderer-mc26.3-mc26.4.1-<buildVersion>-installer.zip`. Only these release tasks fetch the pack and world;
 `build`, `test`, `package`, and `releaseComponents` never do.
 
 The pinned pack and world were made for Minecraft 1.21.1. 26.3 drops a pack
@@ -456,8 +481,8 @@ from `options.txt` unless its `pack.mcmeta` declares the game's resource pack
 format, so the `pack.mcmeta` that `materialsPackMeta` writes for the zip
 declares a range every built version accepts: `min_format` is the lowest and
 `max_format` the highest `minecraft.resourcePackFormat` in `project-state.json`
-among the built versions and the selected one, 97 (26.3) and 104 (26.4). 26.4
-drops a pack that declares 97 alone. The developer tools declare the selected
+among the built versions and the selected one, 97 (26.3) and 104 (26.4, as
+for 26.4.1). 26.4 drops a pack that declares 97 alone. The developer tools declare the selected
 version's own format, `min_format` and `max_format` alike, in the copy they
 stage for each version's instance. Without any such format the zip keeps the
 pinned pack's own `pack.mcmeta`. The world needs no change: each version
@@ -512,16 +537,17 @@ prerequisite described in [Get A Runtime](#get-a-runtime).
 
 | Goal | Use | Minecraft directory |
 |---|---|---|
-| Iterate on this repository | `tools\rtx.bat launch`, or `tools\rtx.bat` for the developer dashboard, through this checkout's Prism instance | Installed Prism's profile, or `run-prism\instances\rtx-remix-dev\.minecraft` for portable Prism |
+| Iterate on this repository | `tools\rtx.bat launch`, or `tools\rtx.bat` for the developer dashboard, through this checkout's Prism instance of the selected version; add `--minecraft-version 26.4` for 26.4 | Installed Prism's profile, or for portable Prism `run-prism\instances\rtx-remix-dev\.minecraft` (26.3) and `run-prism\instances\rtx-remix-dev-mc26.4\.minecraft` (26.4) |
 | Produce the 26.3 artifacts | `gradlew build`, or the corresponding `package` | None |
+| Produce the 26.4 artifacts | `gradlew build "-PmcVersion=26.4"`, or the corresponding `package` | None |
 | Produce the release of every built version | `tools\rtx.bat release` | None |
 | Produce one loader artifact of a built target | `gradlew build -PmcVersion=<version> -Ploader=<loader-id>` or the corresponding `package` | None |
 | Test inside an existing launcher install | `tools\rtx.bat install` after `gradlew build` | `%APPDATA%\.minecraft`, or `--game-dir DIR` |
 
-`versions/26.3/fabric/build.gradle` also keeps Fabric's standard `runClient`
-task. It runs from the repository-local `run/` directory, not the Prism
-instance, so the two share no saves, settings, or logs. The developer tools do
-not use it.
+Each version's Fabric module also keeps Fabric's standard `runClient` task,
+configured in `gradle/fabric-module.gradle`. It runs from the repository-local
+`run/` directory, which both versions share, not the Prism instance, so the
+two share no saves, settings, or logs. The developer tools do not use it.
 
 `rtx install` is an alternative to `tools\rtx.bat launch`, not a step before
 it. Build, then install from the repository root:
@@ -532,8 +558,10 @@ it. Build, then install from the repository root:
 ```
 
 The CLI bootstrap manages uv and its Python environment. The target installation
-must already have a Minecraft 26.3 profile with Fabric Loader and Fabric API;
-the command warns if Fabric API is missing. The command does not
+must already have a profile of the selected Minecraft version with Fabric
+Loader and Fabric API: Minecraft 26.3 by default, or 26.4 or 26.4.1 for
+`--minecraft-version 26.4` after `.\gradlew.bat build "-PmcVersion=26.4"`.
+The command warns if Fabric API is missing. The command does not
 install loader dependencies or launch Minecraft. Add `--game-dir DIR` to select
 another installation and `--arch win64` or `--arch arm64` to select its
 architecture. Relative paths use the repository root. Without `--loader`, the
@@ -631,7 +659,8 @@ announcement in `latest.log`.
 
 A new `git worktree add` checkout includes the integrated Java and JNI sources,
 but not its ignored runtime directories, saves, or options. Installed Prism
-reuses its normal sign-in and gives the worktree a distinct instance. Portable
+reuses its normal sign-in and gives the worktree distinct instances, one for
+each Minecraft version it launches. Portable
 Prism uses that worktree's ignored `run-prism\` profile, so sign it in before
 its first launch. Portable copies can run worktrees side by side; one installed
 Prism executable serves one launch at a time. Gradle fetches the runtime that
@@ -655,14 +684,15 @@ removes its stale registration.
 | `JAVA_HOME is not set`, or `jni.h not found` | `JAVA_HOME` unset or pointing at a JRE rather than a JDK 25 |
 | `Minecraft 1.21.1 is declared in project-state.json but is not built in this checkout` | `-PmcVersion=1.21.1` selected NVIDIA's target, which this checkout carries as source only. Leave `-PmcVersion` out to build 26.3; see [Other Commands](#other-commands) |
 | `Unknown Minecraft version '26'` | PowerShell split an unquoted `-PmcVersion=26.3`. Quote it, `"-PmcVersion=26.3"`, or leave it out |
+| `Unknown Minecraft version '26.4.1'` | A version is selected by its catalog key. Select `26.4`, which builds against and launches Minecraft 26.4.1 |
 | Gradle cannot fetch the SDK | Check network access to the Packman remote, or stage a matching local runtime. See [Get A Runtime](#get-a-runtime) |
 | A launch reports that Prism Launcher is not installed | Install it from [prismlauncher.org](https://prismlauncher.org), or point `prism.executable` in `tools/config.local.json` at its `prismlauncher.exe` |
 | A launch opens Prism and stops with sign-in steps | No Microsoft account that owns Minecraft is signed in to the selected Prism profile, or `prism.account` names another. See [Sign In To Prism](#sign-in-to-prism) |
 | A launch reports that Prism is already running | Close the selected Prism window and launch again |
-| A launch reports that Minecraft 26.3 in Prism needs a 64-bit JDK 25 | `JAVA_HOME` names another Java version or architecture, and no JDK 25 for this machine is installed where the tools look. Install one and set `JAVA_HOME` to it |
+| A launch reports that Minecraft 26.3 or 26.4.1 in Prism needs a 64-bit JDK 25 | `JAVA_HOME` names another Java version or architecture, and no JDK 25 for this machine is installed where the tools look. Install one and set `JAVA_HOME` to it |
 | A JVM option set in `JAVA_TOOL_OPTIONS` has no effect | Prism does not pass it to the game. Use `launch.jvmArgs`; see [JVM Arguments](TUNING.md#jvm-arguments) |
 | `Failed to initialize RTX Remix` with error code 8, and the game renders vanilla | The staged runtime predates the API in `rtxremix-java/native/include/remix_c.h`. Stage one of the runtimes listed in [Get A Runtime](#get-a-runtime) |
-| `RTX Remix needs the OpenGL graphics backend, but Minecraft is running on Vulkan`, and the game renders vanilla | The game started on Vulkan: the launcher passed `--graphicsBackend VULKAN`, `-Drtxremix.forceOpenGl=false` is set while Video Settings, Graphics API prefers Vulkan, or OpenGL could not start and the game fell back to Vulkan. Remove the argument or the property, and check `latest.log` for an OpenGL startup error; see [Graphics Backend](TUNING.md#graphics-backend) |
+| `RTX Remix needs the OpenGL graphics backend, but Minecraft is running on Vulkan`, and the game renders vanilla | The game started on Vulkan: the launcher passed `--graphicsBackend VULKAN`, `-Drtxremix.forceOpenGl=false` is set while Video Settings, Graphics API prefers Vulkan (or, on 26.4, is left on Default, which tries Vulkan first), or OpenGL could not start and the game fell back to Vulkan. Remove the argument or the property, and check `latest.log` for an OpenGL startup error; see [Graphics Backend](TUNING.md#graphics-backend) |
 | `UnsatisfiedLinkError` naming `remixbridge` | The bridge did not compile, or it was compiled for the other architecture. Re-run the build and check that `-Parch` matches the staged runtime |
 | Minecraft still uses an old local runtime build | The staged runtime is a copy; run `tools\rtx.bat sdk restage` |
 | The build fails at `fetchRuntimeTextures` | Packman could not pull the runtime textures pinned in `packman/textures.packman.xml`. Check access to Packman's download host |
@@ -686,7 +716,8 @@ says `FATAL: loaded Remix runtime is missing required vtable tail entries`.
 An `UnsatisfiedLinkError` after changing a Java native declaration instead
 points to a bridge that was not rebuilt or loaded, or the wrong architecture.
 
-`:versions:26.3:fabric:verifyPackageJar -Parch=win64` checks the
+`:versions:26.3:fabric:verifyPackageJar -Parch=win64`, or
+`:versions:26.4:fabric:verifyPackageJar "-PmcVersion=26.4" -Parch=win64`, checks the
 single-architecture package contents without running the tests. The universal
 JAR and installer need the toolchain of every declared architecture, here
 x64's alone.

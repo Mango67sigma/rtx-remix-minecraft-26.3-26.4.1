@@ -2,13 +2,13 @@
 
 > **Unofficial port.** This repository is a community fork of NVIDIA's
 > [RTX Remix for Minecraft](https://github.com/NVIDIAGameWorks/rtx-remix-minecraft),
-> ported to Minecraft 26.3. It is not affiliated with, endorsed by, or supported
-> by NVIDIA. Report problems with this port on
+> ported to Minecraft 26.3 and 26.4. It is not affiliated with, endorsed by, or
+> supported by NVIDIA. Report problems with this port on
 > [this repository's issue tracker](https://github.com/Mango67sigma/rtx-remix-minecraft-26.3/issues),
 > not to NVIDIA.
 
-Play Minecraft Java Edition 26.3 with real-time path tracing on a GeForce RTX
-GPU, powered by NVIDIA RTX Remix.
+Play Minecraft Java Edition 26.3, 26.4, or 26.4.1 with real-time path tracing
+on a GeForce RTX GPU, powered by NVIDIA RTX Remix.
 
 ## What To Expect
 
@@ -26,18 +26,20 @@ Three areas have had less attention than the rest:
 - **Other mods.** It has had limited testing alongside other mods, and a
   renderer that takes over the scene the way this one does is likely to
   conflict with anything that changes rendering or the chunk pipeline.
-  [Distant Horizons](https://modrinth.com/mod/distanthorizons) 3.3.4 is
-  supported experimentally: its distant terrain is path traced, so far land
-  casts shadows and shows in reflections, while Distant Horizons still decides
-  what is built and at what detail. Other versions of it are left to
-  themselves, and their terrain shows only with path tracing off.
+  [Distant Horizons](https://modrinth.com/mod/distanthorizons) is supported
+  experimentally, 3.3.4 on Minecraft 26.3 and 3.4.1 on Minecraft 26.4: its
+  distant terrain is path traced, so far land casts shadows and shows in
+  reflections, while Distant Horizons still decides what is built and at what
+  detail. Other versions of it are left to themselves, and their terrain shows
+  only with path tracing off. Distant Horizons has no build for Minecraft
+  26.4.1 yet, so use it on Minecraft 26.4.
 - **A full playthrough.** Blocks, mobs, dimensions, and situations the showcase
   never reaches have had less care, and some will look wrong or run slowly.
-- **Other versions.** This port targets Minecraft 26.3 on Fabric only. NVIDIA's
-  own release targets Minecraft 1.21.1 with Fabric, Forge, and NeoForge; this
-  repository carries those sources unchanged so that NVIDIA's work merges in,
-  but does not build them. Ports to newer versions are something we hope the
-  community takes on.
+- **Other versions.** This port targets Minecraft 26.3, 26.4, and its hotfix
+  26.4.1, on Fabric only. NVIDIA's own release targets Minecraft 1.21.1 with
+  Fabric, Forge, and NeoForge; this repository carries those sources
+  unchanged so that NVIDIA's work merges in, but does not build them. Ports to
+  newer versions are something we hope the community takes on.
 
 We hope the community helps fill it out. If something breaks,
 [report it](docs/PLAYING.md#reporting-a-bug); if you can fix it, see
@@ -46,28 +48,34 @@ We hope the community helps fill it out. If something breaks,
 ## Download
 
 Download the installer bundle,
-`rtx-remix-renderer-mc<minecraft-version>-<version>-installer.zip`, where
-`<version>` is the mod version followed by a build timestamp and short commit
-hash, from the
+`rtx-remix-renderer-mc<minecraft-version>[-mc<minecraft-version>...]-<version>-installer.zip`,
+where `<version>` is the mod version followed by a build timestamp and short
+commit hash, from the
 [Releases page](https://github.com/Mango67sigma/rtx-remix-minecraft-26.3/releases/latest);
-for this port it is `rtx-remix-renderer-mc26.3-<version>-installer.zip`.
-It holds the thin mod component for Fabric, the Windows x64 native runtime,
-the
+for this port it is `rtx-remix-renderer-mc26.3-mc26.4.1-<version>-installer.zip`,
+one download for both Minecraft versions.
+It holds the thin mod component for Fabric of each version, the Windows x64
+native runtime, the
 [RTX Remix Materials pack and the RTX Remix Showcase World](#showcase-world-and-materials-pack),
-and the installer that sets them up. The installer combines that component
-with the host architecture's runtime and installs the resulting
-self-contained JAR. For manual installation, download the universal JAR
-published separately with the release,
-`rtx-remix-renderer-<mod-version>-mc26.3-fabric.jar`; it contains the x64
-native runtime, the only architecture this port supports.
+and the installer that sets them up. The installer asks which Minecraft version
+to set up, combines that version's component with the host architecture's
+runtime, and installs the resulting self-contained JAR. For manual
+installation, download the universal JAR for your Minecraft version, published
+separately with the release: `rtx-remix-renderer-<mod-version>-mc26.3-fabric.jar`
+for Minecraft 26.3, or `rtx-remix-renderer-<mod-version>-mc26.4.1-fabric.jar`
+for Minecraft 26.4 and 26.4.1. Each contains the x64 native runtime, the only
+architecture this port supports.
 
 ## Install in four steps
 
 1. Extract the installer bundle.
-2. Double-click `install.bat` and follow the menu. Pick a launcher, keep
+2. Double-click `install.bat` and follow the menu. Choose the Minecraft
+   version, Minecraft 26.3 or Minecraft 26.4.1, pick a launcher, keep
    RTX Remix Renderer, RTX Remix Materials, and RTX Remix Showcase World
    ticked, and press Enter on Continue. Fabric is the only loader this port
-   offers, so the installer does not ask for one.
+   offers, so the installer does not ask for one. A world that Minecraft 26.4
+   or 26.4.1 has opened cannot be opened by 26.3 again, so if you are not
+   sure, take 26.3, where the cursor starts: you can move on to 26.4.1 later.
 3. Sign in, and launch the **NVIDIA RTX Remix for Minecraft** profile from
    your launcher.
 4. Open Singleplayer and choose **NVIDIA RTX Demo**. The world was saved in
@@ -80,7 +88,8 @@ The step-by-step version, with launcher advice and troubleshooting, is in
 ## Requirements
 
 - Windows 10 or 11 on x64. This port carries no runtime for Windows on ARM.
-- Minecraft Java Edition 26.3, on a Microsoft account that owns the game.
+- Minecraft Java Edition 26.3, 26.4, or 26.4.1, on a Microsoft account that
+  owns the game. The installer sets up 26.3 or 26.4.1.
 - A GeForce RTX 30-series or newer GPU with NVIDIA driver 616.92 or newer.
 - About 5 GB of free disk space while installing; about 3 GB stays in use.
 - An internet connection while the installer runs.
@@ -88,7 +97,8 @@ The step-by-step version, with launcher advice and troubleshooting, is in
 
 Java 25, Fabric Loader, Fabric API, and the RTX Remix runtime are installed for
 you by the release installer. The mod starts Minecraft on its OpenGL graphics
-backend, which RTX Remix needs, whatever the Graphics API video setting says.
+backend, which RTX Remix needs, whatever the Graphics API video setting says;
+on 26.4, whose Default setting tries Vulkan first, it does so on every launch.
 
 Building and running from source has its own
 [prerequisites](docs/GETTING_STARTED.md#prerequisites), including Prism
@@ -183,6 +193,7 @@ To add either by hand, take `RTX-Remix-Materials-<version>.zip` or
 | `versions/26.3/minecraft/` | This port's Minecraft 26.3 integration: capture, game integration, UI, and tests |
 | `versions/26.3/fabric/` | This port's Fabric entry points, metadata, and Gradle project |
 | `versions/26.3/renderer-core/` | This port's own copy of the renderer core, kept until the port moves onto the shared one ([why](versions/26.3/renderer-core/README.md)) |
+| `versions/26.4/` | The Minecraft 26.4 target: it compiles the 26.3 sources and holds only the files that differ for 26.4, and its Gradle project |
 | `renderer-core/` | NVIDIA's shared loader-neutral renderer core; carried unchanged, not built here |
 | `versions/1.21.1/` | NVIDIA's Minecraft 1.21.1 integration and loader adapters; carried unchanged, not built here |
 | `project-state.json` | The catalog of Minecraft targets, loaders, and pins that the build, tools, installer, and CI read |
@@ -207,7 +218,9 @@ each commit with `git commit -s` to certify it under the
 no Contributor License Agreement to sign. See [CONTRIBUTING.md](CONTRIBUTING.md)
 for the full guidelines.
 
-This checkout builds Minecraft 26.3 on Fabric only, from `versions/26.3/`.
+This checkout builds Minecraft 26.3 and 26.4 on Fabric only: 26.3 from
+`versions/26.3/`, the default target, and 26.4, built against 26.4.1, from the
+same sources beneath the files under `versions/26.4/` that differ.
 It follows NVIDIA's layout, in which `project-state.json` declares every
 Minecraft target and loader and the neutral root enumerates that catalog for
 build, test, package, and release tasks. NVIDIA's shared `renderer-core/` and

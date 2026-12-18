@@ -67,12 +67,15 @@ Microsoft account selected in that Prism profile; use
 `--minecraft-version` selects another, such as
 `tools\rtx.bat run --minecraft-version 26.4`. It then builds that version's
 module, and `<gameDir>` is that version's
-[own instance](LAUNCHER.md#one-instance-per-minecraft-version). Runs of every
-version land in the one results folder. Each manifest records the version it
-measured as `config.minecraftVersion`, beside `config.modLoader`; `list` and
+[own instance](LAUNCHER.md#one-instance-per-minecraft-version); for 26.4 the
+game is Minecraft 26.4.1, the release that version builds against. Runs of every
+version land in the one results folder. Each manifest records the release it
+measured as `config.minecraftVersion`, beside `config.modLoader`: `26.4.1` for
+`--minecraft-version 26.4`. `list` and
 the dashboard show it, and `compare` warns when its two runs measured
-different versions, because their frame times then compare the games as much
-as the change under test.
+different releases, because their frame times then compare the games as much
+as the change under test: a run of 26.4 from before the line moved to 26.4.1
+against one of 26.4.1 prints `A measured Minecraft 26.4, B Minecraft 26.4.1`.
 
 ## How A Run Works
 
@@ -454,7 +457,8 @@ game's own data fixer derives from an old `graphicsMode`: `cutoutLeaves`,
 `weatherRadius`, `vignette`, and `improvedTransparency`. Minecraft 26.4 derives
 the same four; `improvedFog`, which it added to its presets, is not among
 them and keeps the game's default. The file's `version`
-line holds the game's DataVersion, 5023 for 26.3 and 5136 for 26.4. An existing
+line holds the game's DataVersion, 5023 for 26.3 and 5141 for the 26.4 target,
+Minecraft 26.4.1's. An existing
 file with no such
 line or an older one is restamped, because the game's data fixers would
 otherwise set its `graphicsPreset` back to `custom`; every other line of it

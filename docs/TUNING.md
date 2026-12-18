@@ -23,19 +23,22 @@ unless the key name says otherwise.
 
 ## Graphics Backend
 
-The GL interop needs Minecraft's OpenGL backend. Minecraft 26.3 can also run
-on Vulkan, chosen by the `--graphicsBackend` launch argument or by Graphics API
-in Video Settings.
+The GL interop needs Minecraft's OpenGL backend. Minecraft 26.3 and 26.4 can
+also run on Vulkan, chosen by the `--graphicsBackend` launch argument or by
+Graphics API in Video Settings.
 
 | Key | Effect | Owner |
 |---|---|---|
 | `rtxremix.forceOpenGl` | Start the game on OpenGL when the launcher passes no `--graphicsBackend`, overriding the Graphics API option, through the same path the launch argument takes. Set to false to leave the choice to the launcher and the option. On any backend but OpenGL the renderer refuses to initialize, logs `RTX Remix needs the OpenGL graphics backend, but Minecraft is running on ...`, and the game renders through vanilla | `GraphicsBackendPolicy`, `MinecraftClientMixin` |
 
 A launcher that passes `--graphicsBackend` always wins over this property.
-Only `VULKAN` tries Vulkan first; with any choice the game falls back to the
-other backend when the first cannot start, and on Vulkan the renderer refuses
-to initialize. Neither the developer tools nor the installer pass that
-argument.
+On 26.3 only `VULKAN` tries Vulkan first. On 26.4 the Default setting tries
+Vulkan first too, so there the force applies on every launch without the
+argument, a default install included, and is what lets the renderer come up
+at all. With any choice the game falls back to the other backend when the
+first cannot start, and on Vulkan the renderer refuses to initialize. The
+renderer logs the preference the force overrode. Neither the developer tools
+nor the installer pass that argument.
 
 ## Terrain Capture
 
@@ -168,7 +171,8 @@ their distance.
 
 ## LOD Terrain
 
-With Distant Horizons 3.3.4 installed, the terrain it builds beyond Minecraft's
+With the Distant Horizons each Minecraft version supports installed, 3.3.4 on
+26.3 and 3.4.1 on 26.4, the terrain it builds beyond Minecraft's
 render distance is path traced: each of its sections becomes one Remix mesh,
 built on low-priority threads and installed on the render thread under a frame
 budget, while Distant Horizons draws nothing and uploads nothing to the GPU.
@@ -178,6 +182,15 @@ complete, since only then does Distant Horizons build the ground under its
 water. Ending capture gives both back. Any other Distant Horizons version is
 left to itself, and the log says so: it draws its own terrain, which the
 path-traced image covers, so that terrain shows only with path tracing off.
+
+Distant Horizons 3.4.1 builds its terrain in a 24-byte vertex format with
+block models, sloped water, and textured grass tops, which the capture does
+not read. While the capture runs, the 26.4 build holds it to the 16-byte
+format 3.3.4 builds, whole blocks, and gives its own format back when capture
+stops (`BlazeDhRenderApiDefinitionMixin`). Distant Horizons rebuilds a section
+whose buffers are in the other format, so on 26.4 starting capture rebuilds
+every section once and stopping it twice. Distant Horizons 3.4.1 starts only on
+Minecraft 26.4, not 26.4.1.
 
 Distant Horizons generates its distant terrain with Minecraft's world generator
 on its own threads, and that allocation rate is more than the 2 GB heap of
@@ -222,7 +235,7 @@ its render-thread work, and these per-frame counters:
 | `Lod.Held` | Installed sections kept hidden while a section they overlap lingers |
 | `Lod.Starved` | Sections past the cap's radius, not rebuilt; each keeps any mesh it had |
 
-The log reports each change of state:
+The log reports each change of state; on 26.4 it names 3.4.1:
 
 ```text
 Distant Horizons 3.3.4 found; Remix path traces its LOD terrain
@@ -253,7 +266,9 @@ every section again.
 ## Entity Culling
 
 With Entity Culling installed, in any version whose culling flags the mod can
-read, what it hides from vanilla's render stays in the path-traced scene, where
+read, such as the builds each Minecraft version compiles against, 1.11.3 on
+26.3 and 1.12.3 on 26.4, what it hides from vanilla's render stays in the
+path-traced scene, where
 it still casts shadows and shows in reflections. An entity it culls, one no ray
 from the camera reaches, stays as far as vanilla itself would render it, within
 the capture's budget of 256 entities. It replays the pose recorded on its first
@@ -332,10 +347,10 @@ loaders or to clients the developer tools launch.
 
 | Property | Effect |
 |---|---|
-| `-PmcVersion=<version>` | Select a Minecraft target from `project-state.json`. Defaults to 26.3; a version outside `builtVersions`, such as 1.21.1, is refused. Quote it in PowerShell |
-| `-Ploader=<loader-id>` | Configure and build only one loader for the selected Minecraft target; 26.3 declares only `fabric` |
+| `-PmcVersion=<version>` | Select a Minecraft target from `project-state.json` by its key: `26.3`, the default, or `26.4`, which builds against Minecraft 26.4.1. A version outside `builtVersions`, such as 1.21.1, is refused. Quote it in PowerShell |
+| `-Ploader=<loader-id>` | Configure and build only one loader for the selected Minecraft target; 26.3 and 26.4 declare only `fabric` |
 | `-PbuildUnlistedVersion=true` | Configure a declared version that `builtVersions` leaves out. 1.21.1 still does not build with this checkout's Gradle 9.9.4 wrapper |
-| `-Parch=win64` or `-Parch=arm64` | Build and package one architecture instead of both. The installer release tasks (`releaseArchive`, `stageReleaseAssets`) are always universal and refuse it |
+| `-Parch=win64` | Build and package one declared architecture, in a JAR named for it. The catalog declares `win64` alone, so `-Parch=arm64` is refused. The installer release tasks (`releaseComponents`, `releaseArchive`, `stageReleaseAssets`) are always universal and refuse it |
 | `-PrtxPreset=<low|medium|high|ultra>` | Sets `rtxremix.preset`, which selects Remix's graphics tier for that session only |
 | `-PmcQuickPlayServer=<host:port>` | Join a server on launch |
 | `-PbenchmarkJfrPath=<file.jfr>` | Starts a JFR recording, sets `rtxremix.benchmark.jfrPath`, and turns Java phases on |
@@ -428,9 +443,10 @@ explain it.
 ## Files In The Game Directory
 
 Paths are relative to the game directory, which is the checkout-specific Prism
-instance for a client the developer tools launch and the instance or profile
-directory for an installed client. Portable Prism keeps the former at
-`run-prism/instances/rtx-remix-dev/.minecraft`.
+instance of the selected Minecraft version for a client the developer tools
+launch and the instance or profile directory for an installed client.
+Portable Prism keeps the former at `run-prism/instances/rtx-remix-dev/.minecraft`
+for 26.3 and `run-prism/instances/rtx-remix-dev-mc26.4/.minecraft` for 26.4.
 
 | Path | Owner | Access | Deleting it |
 |---|---|---|---|

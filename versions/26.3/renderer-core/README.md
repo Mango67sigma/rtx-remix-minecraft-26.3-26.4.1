@@ -10,7 +10,10 @@ catalog names it as the 26.3 target's `rendererCore` in
 [`project-state.json`](../../../project-state.json), and
 `gradle/loader-module.gradle` compiles it with `versions/26.3/minecraft/` and
 `versions/26.3/fabric/` as one source set. The shared `renderer-core/` is not
-compiled into the 26.3 JAR.
+compiled into the 26.3 JAR. Minecraft 26.4, whose `sourceBase` is 26.3,
+compiles this directory too, beneath its own files: there is no
+`versions/26.4/renderer-core/`, and a core class that differs on 26.4 is a file
+at the same package path under `versions/26.4/minecraft/main/java/`.
 
 ## Why It Exists
 
@@ -26,9 +29,11 @@ gone.
 ## The Rule: It Only Shrinks
 
 - Add no file here. New 26.3 code and tests go in `versions/26.3/minecraft/`
-  or `versions/26.3/fabric/`.
+  or `versions/26.3/fabric/`, and code only 26.4 has in
+  `versions/26.4/minecraft/`.
 - A fix to shared renderer logic for 26.3 goes into the matching file here,
-  never into `renderer-core/`.
+  never into `renderer-core/`. It is a fix for 26.4 as well, unless 26.4
+  overrides that file, in which case its copy needs the fix too.
 - When an upstream merge changes a file in `renderer-core/`, port that change
   to its counterpart here, found by class and content rather than by path. For
   example, under `src/com/nvidia/rtxremix/`, `core/DirectoryRuntimePayload.java`

@@ -1,8 +1,8 @@
 # Security
 
 This repository is an unofficial community fork of NVIDIA's RTX Remix for
-Minecraft, ported to Minecraft 26.3. It is not affiliated with, endorsed by, or
-supported by NVIDIA.
+Minecraft, ported to Minecraft 26.3 and 26.4. It is not affiliated with,
+endorsed by, or supported by NVIDIA.
 
 Report vulnerabilities in the fork's own code (the mod, its tools, and its
 installer) to the fork, through GitHub's private vulnerability reporting at
@@ -15,6 +15,7 @@ Please include the following information:
 - The `RTX Remix Renderer v<version> initializing` line near the top of
   `logs\latest.log`, whose version carries the build stamp and commit (or, for
   a JAR installed by hand, its file name)
+- The Minecraft version, 26.3, 26.4, or 26.4.1
 - Type of vulnerability and its impact
 - Instructions to reproduce the vulnerability, and proof-of-concept or exploit
   code if you have it

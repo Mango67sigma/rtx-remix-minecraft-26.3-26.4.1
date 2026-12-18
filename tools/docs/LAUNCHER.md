@@ -26,7 +26,9 @@ screen.
 
 The **Minecraft** row at the top of the header names the version the session
 builds and launches, the catalog default unless the dashboard was started for
-another: `tools\rtx.bat --minecraft-version 26.4` opens it for Minecraft 26.4.
+another: `tools\rtx.bat --minecraft-version 26.4` opens it for Minecraft 26.4,
+and the row reads `26.4 (Minecraft 26.4.1)`, the release that version builds
+against and launches.
 The dashboard has no version picker; every launch and benchmark it starts is
 for that version, in [that version's instance](#one-instance-per-minecraft-version).
 
@@ -81,7 +83,7 @@ the dashboard opens; it uses its saved choices rather than the flag-mode options
 | Flag | Values | Meaning |
 |------|--------|---------|
 | `--mode` | `menu`, `play`, `benchmark` | What to do. See the mapping below |
-| `--minecraft-version` | a version from `project-state.json` | Minecraft target to build, stage, and run, in that version's own Prism instance. Defaults to the environment, then the catalog default, 26.3. A version the catalog's `builtVersions` leaves out, such as upstream's 1.21.1, fails at the Gradle step |
+| `--minecraft-version` | a version key from `project-state.json` | Minecraft target to build, stage, and run, in that version's own Prism instance. `26.4` launches Minecraft 26.4.1, the release it builds against; `26.4.1` is no key and fails with a hint to select `26.4`. Defaults to the environment, then the catalog default, 26.3. A version the catalog's `builtVersions` leaves out, such as upstream's 1.21.1, fails at the Gradle step |
 | `--loader` | a loader ID that version declares in `project-state.json` (`fabric` for 26.3 and 26.4) | Mod loader to build, stage in Prism, and run. Defaults to the environment/config selection |
 | `--sdk` | `release`, `tracy` | Forwarded as `--sdk-variant`. Defaults to `release` |
 | `--world` | `<name>`, `none` | World to launch or benchmark. The sentinel `none` is case-insensitive; in play mode it opens the main menu, and benchmarks reject it |
@@ -201,6 +203,14 @@ worlds, options, and mods stay where they are. `prism.instance_identity` owns
 the rule, and `client.active()` points `util.RUN_DIR` at the selected version's
 game directory before a command reads it.
 
+An instance's ID carries the version's catalog key, and its name the Minecraft
+release it runs: `rtx-remix-dev-mc26.4` is named
+`RTX Remix Dev (Minecraft 26.4.1)`. A version whose line moves to a patch
+release keeps its instance, so its worlds and options carry over, since the
+newer release opens the worlds the older one saved. The instance the tools
+made for 26.4 moves to 26.4.1 the next time they write its `mmc-pack.json`,
+and its `options.txt` is restamped from data version 5136 to 5141.
+
 Each instance holds its own `saves/`, `options.txt`, `mods/`, `resourcepacks/`,
 `config/rtxremix.json`, logs, `hang-dumps/`, and benchmark staging. A launch
 writes only into the selected version's instance: the mod JAR and Fabric API
@@ -213,15 +223,18 @@ under `tools/results/`; and the runtime and JNI bridge.
 The tools write only Minecraft and the mod loader into an instance's
 `mmc-pack.json`, before every launch. Prism adds the rest when it loads the
 instance, including LWJGL at the version that Minecraft's own metadata asks
-for, which differs between versions (3.4.3 for 26.3, 3.4.3-mojang for 26.4).
+for, which differs between versions (3.4.3 for 26.3, 3.4.3-mojang for 26.4 and
+26.4.1).
 
 The tools install the mod and Fabric API and no other mod. A mod you add
 yourself goes into the `mods` folder of each instance you want it in, in its
 build for that instance's Minecraft version. For Entity Culling those are the
 builds each target compiles against, named in
-`versions/<version>/fabric/build.gradle`: 1.11.3 for 26.3 and 1.12.3 for 26.4.
-Distant Horizons has no build for 26.4 that the mod supports, so leave it out
-of that instance.
+`versions/<version>/fabric/build.gradle`: 1.11.3 for 26.3 and 1.12.3 for 26.4,
+which also runs on 26.4.1. For Distant Horizons the mod supports 3.3.4 on 26.3
+and 3.4.1 on 26.4, but 3.4.1 depends on exactly Minecraft 26.4, and the 26.4
+instance runs 26.4.1, with which Fabric Loader refuses to start it; leave it
+out of that instance.
 
 ## Development Clients
 

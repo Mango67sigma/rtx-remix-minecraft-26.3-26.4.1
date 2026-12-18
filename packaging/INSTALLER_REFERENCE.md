@@ -21,10 +21,12 @@ gives **Upgrade**; the packaged build itself gives **Repair**. The installed
 file is `rtx-remix-renderer-fabric.jar` whatever its version, so the installer
 reads the build from inside each JAR, the installed one and the packaged
 component: the `version` in its `fabric.mod.json`, which holds the release's
-version, the build time, and the commit, and the Minecraft version it depends
+version, the build time, and the commit, and the Minecraft releases it depends
 on. Both have to agree for Repair, and the detected-state block shows them
-beside the file names. A JAR that does not say, such as one another loader's
-installer left, is compared by file name instead. When the first
+beside the file names, such as `<build> for Minecraft 26.4 and 26.4.1` for the
+26.4 JAR, which depends on exactly those two releases. A JAR that does not
+say, such as one another loader's installer left, is compared by file name
+instead. When the first
 item is Upgrade or Repair, a plain **Install** is offered below it. With the
 mod in only one launcher, Upgrade and Repair keep that launcher without asking;
 Install asks, so it is how to install into the other launcher. The exception
@@ -50,6 +52,14 @@ When a bundle carries more than one Minecraft version, as this release's does
 with 26.3 and 26.4, the installer asks for the version first, before the main
 menu; a bundle with one packaged version selects it automatically. See
 [Choosing The Minecraft Version](#choosing-the-minecraft-version).
+
+A version is the catalog key in `project-state.json`, and each installs one
+Minecraft release, its `minecraft.version`: 26.3 installs Minecraft 26.3, and
+26.4 installs Minecraft 26.4.1, a patch release of 26.4. The mod for 26.4 runs
+on the releases its `minecraft.acceptedVersions` lists, 26.4 and 26.4.1. The
+installer names a version by its release wherever it means the game: in the
+version question, the detected state, the messages, the Prism component, and
+the Microsoft launcher's version entry and profile.
 Install then asks for the mod loader when the target declares more than one;
 this release's Minecraft 26.3 and 26.4 targets declare Fabric alone, so it is
 used without asking. Upgrade and Repair preserve an unambiguous loader already
@@ -96,7 +106,7 @@ declaration fails before the installer writes anything. A release only offers
 versions with staged component subtrees. This fork's catalog also declares
 NVIDIA's Minecraft 1.21.1 targets, carried as source; the release stages
 only the Fabric components of 26.3 and 26.4 in `components\fabric\`, whose JAR
-names carry `-mc26.3-` and `-mc26.4-`, so it offers those two.
+names carry `-mc26.3-` and `-mc26.4.1-`, so it offers those two.
 
 A run chosen from the menu ends by waiting for a key, so the window a
 double-clicked `install.bat` opens stays up to show the result or the error.
@@ -112,7 +122,7 @@ to stage:
 |---|---|
 | `install.bat`, `installer.ps1`, `migrate_resource_packs.ps1` | The installer |
 | `project-state.json` | The release's catalog: every Minecraft version it declares, each with its Fabric Loader, Fabric API, Java, data version, and resource pack format, and `builtVersions`, the versions the release line builds |
-| `components\fabric\rtx-remix-renderer-<mod-version>-mc<minecraft-version>-fabric-thin.jar` | The mod without a runtime, one JAR for each Minecraft version the bundle carries. This release: `...-mc26.3-fabric-thin.jar` and `...-mc26.4-fabric-thin.jar` |
+| `components\fabric\rtx-remix-renderer-<mod-version>-mc<release>-fabric-thin.jar` | The mod without a runtime, one JAR for each Minecraft version the bundle carries, named for the release that version installs. This release: `...-mc26.3-fabric-thin.jar` and `...-mc26.4.1-fabric-thin.jar` |
 | `runtime\native\remix-sdk-win64\` | The RTX Remix runtime and the bridge for x64, once, for every version |
 | `runtime\native\rtx.conf`, `runtime\native\textures\`, `runtime\native\rtx-remix\` | The runtime's configuration, its textures, and the lighting profiles |
 | `runtime\packaging\licenses\` | The license texts that go into the assembled JAR |
@@ -129,8 +139,9 @@ declares, the installer looks for a component, in this order:
    versions, and the installer accepts it.
 2. With a catalog that declares a single version, a folder
    `components\<loader-id>\`, as in NVIDIA's own bundles.
-3. A JAR in `components\<loader-id>\` whose name holds `-mc<minecraft-version>-`.
-   This is how the release names both versions' components in the one
+3. A JAR in `components\<loader-id>\` whose name holds `-mc<release>-`, the
+   release the version installs: `-mc26.3-` for 26.3 and `-mc26.4.1-` for
+   26.4. This is how the release names both versions' components in the one
    `components\fabric\` folder.
 
 A version with a component is offered, and a version without one is not: the
@@ -156,16 +167,22 @@ install for one of them that is installed again for the other is one install
 that moves, as [Moving An Install To Another Minecraft
 Version](#moving-an-install-to-another-minecraft-version) describes. A
 catalog without `builtVersions`, as NVIDIA's, treats every version it declares
-that way.
+that way. An install on any release of a version's line, its key or a patch
+release of it, is that version's install: one on Minecraft 26.4 is the 26.4
+version's, and installing for 26.4 moves it on to 26.4.1 without a move's
+warnings.
 
 ## Choosing The Minecraft Version
 
 An interactive run of a bundle with more than one version opens with **Which
 Minecraft version should this installation use?** and one item for each
-version the bundle carries. The choice holds for the whole run: the main menu
-that follows shows it as `Minecraft:` at the top of the detected-state block,
-and the loader pin, the Fabric API, the packaged component, and the
-Upgrade-or-Repair comparison below it are that version's.
+version the bundle carries, labelled with the release it installs:
+`Minecraft 26.3` and `Minecraft 26.4.1`. The choice holds for the whole run:
+the main menu that follows shows it as `Minecraft:` at the top of the
+detected-state block, such as
+`Minecraft: 26.4.1 (this download also carries 26.3)`, and the loader pin,
+the Fabric API, the packaged component, and the Upgrade-or-Repair comparison
+below it are that version's.
 
 - **With RTX Remix already installed,** each version's item says where:
   `installed in Prism`, `installed in the Microsoft launcher`, or both. The
@@ -173,8 +190,11 @@ Upgrade-or-Repair comparison below it are that version's.
   Minecraft version it has. The installed version of a Prism instance is the
   Minecraft the instance starts, from its `mmc-pack.json`, and that of the
   Microsoft launcher's game folder is the one the mod JAR in `mods\` says it is
-  for. A Prism instance that has no mod in it any more, as after Uninstall,
-  still counts, and its item says `the RTX Remix Prism instance runs it`.
+  for, the first release it depends on. Either counts for the version whose
+  line it is on, so an instance on Minecraft 26.4 starts the cursor on the
+  item `Minecraft 26.4.1`. A Prism instance that has no mod in it any more,
+  as after Uninstall, still counts, and its item says
+  `the RTX Remix Prism instance runs it`.
   Where the two launchers hold installs for different versions, or the install
   is for a version the bundle does not carry, the cursor starts on the default
   version.
@@ -182,17 +202,19 @@ Upgrade-or-Repair comparison below it are that version's.
   `defaultMinecraftVersion`, 26.3 for this release. It is the release line's
   primary target, the version every earlier release of this port was made
   for. It is also the choice a later move leaves open: an install can move on
-  from 26.3 to 26.4 with nothing lost, while a world that 26.4 has saved does
-  not go back to 26.3.
+  from 26.3 to 26.4.1 with nothing lost, while a world that 26.4 or 26.4.1 has
+  saved does not go back to 26.3.
 - **Choosing another version than the installed one** moves the install once
   the mod is installed, and the main menu then says so: its headline reads
   `The mod is installed for Minecraft 26.3. Upgrade moves that install to
-  Minecraft 26.4.`
+  Minecraft 26.4.1.` An install on Minecraft 26.4, for which the menu offers
+  Upgrade, is not moved but brought up to 26.4.1.
 
 An unattended run has no question: `-MinecraftVersion` is required, and the
 run stops with exit code `2` and `-MinecraftVersion 26.3|26.4 is required with
--Unattended.` without it. Given another version than the installed one, the
-run moves the install.
+-Unattended.` without it. It takes a version's key or the release it installs,
+so `26.4.1` names the version 26.4. Given another version than the installed
+one, the run moves the install.
 
 ## Modes
 
@@ -232,20 +254,27 @@ Installing the mod, with Install, Upgrade, or Repair, for another Minecraft
 version than the one a game folder holds moves that install. It stays one
 install: one Prism instance or one launcher profile, one `mods` folder, the
 same settings, packs, and worlds. This is how an install goes from 26.3 to
-26.4 or back with this release's bundle, and how an install an earlier
+26.4.1 or back with this release's bundle, and how an install an earlier
 release made, NVIDIA's for Minecraft 1.21.1 included, comes to a version this
 release carries. With RTX Remix Renderer unticked, or `-Mod Skip`, nothing
 moves: the pack and the world go into the game folder as it is, for the
 version it holds, and the installer says so when another version was chosen.
+
+An install on an earlier release of the chosen version's line, Minecraft 26.4
+for the version 26.4, goes on to the release the version installs, 26.4.1, as
+part of the same install: nothing below is said or asked, since nothing is
+lost going forward. In Prism the installer prints `Updated the Prism
+instance's Minecraft from 26.4 to 26.4.1.`; in the Microsoft launcher the
+profile for 26.4.1 takes over from the one for 26.4, as below.
 
 **What the installer says first.** Once the launcher and the loader are
 settled and before it changes anything, the installer compares the version of
 the install in the game folder with the chosen one.
 
 - A move to a newer Minecraft prints `Moving this install from Minecraft 26.3
-  to Minecraft 26.4.` and what that means for worlds: Minecraft 26.4 upgrades
-  each world when it first opens it, and Minecraft 26.3 cannot safely open a
-  world after that.
+  to Minecraft 26.4.1.` and what that means for worlds: Minecraft 26.4.1
+  upgrades each world when it first opens it, and Minecraft 26.3 cannot safely
+  open a world after that.
 - A move back to an older Minecraft warns that the older game cannot safely
   open a world a newer Minecraft has saved, and names the worlds in `saves\`
   that one has, read from the data version in each world's `level.dat`. With
@@ -271,8 +300,10 @@ Minecraft, marked volatile: Intermediary Mappings and LWJGL. Prism adds those
 again at the
 versions the new Minecraft calls for the next time it loads the instance, and
 would refuse an instance whose Intermediary Mappings require the old
-Minecraft. Minecraft 26.4 names another LWJGL than 26.3, `3.4.3-mojang` for
-`3.4.3`, so a move between the two depends on this in both directions. The
+Minecraft. Minecraft 26.4 and 26.4.1 name another LWJGL than 26.3,
+`3.4.3-mojang` for `3.4.3`, so a move between the versions depends on this in
+both directions, and a step from 26.4 to 26.4.1 has its Intermediary Mappings
+resolved again. The
 installer prints the Minecraft change and each component it
 drops, and keeps the previous file as `mmc-pack.json.bak`. A `mmc-pack.json`
 that cannot be read stops the install before the mod is touched.
@@ -309,19 +340,25 @@ its own.
 
 **The Microsoft launcher.** The Fabric installer makes the target's version
 entry, `versions\fabric-loader-<loader>-<minecraft-version>\`, and registers
-its profile, `fabric-loader-<minecraft-version>`. Where the install moves
-between two versions the release line builds, 26.3 and 26.4, the profile it
+its profile, `fabric-loader-<minecraft-version>`, both named for the release
+the version installs: `fabric-loader-0.20.1-26.4.1` and
+`fabric-loader-26.4.1` for 26.4. Where the install moves
+between two versions the release line builds, 26.3 and 26.4, or from 26.4 on
+to 26.4.1, the profile it
 had would now start the other Minecraft over the target's mod, so the new
 profile takes over from it: it gets the settings it lacks from the old one,
 such as JVM arguments you set there, and the old one is removed. One
 `NVIDIA RTX Remix for Minecraft` profile is left, for the chosen version. Only
-the installer's own profile goes: one for the other version's Fabric Loader
+the installer's own profile goes: one for the other version's Fabric Loader,
+or another release of the chosen version's line,
 that still carries the installer's name and runs from the same game folder. A
 profile you renamed, or gave a game folder of its own, is yours and stays. In
 the shared `mods` folder, the Fabric API the catalog pins for the other built
-version, `fabric-api-0.165.0+26.3.jar` or `fabric-api-0.169.4+26.4.jar`, is
+version, `fabric-api-0.165.0+26.3.jar` or `fabric-api-0.169.5+26.4.1.jar`, is
 removed once the target's is in place; any other `fabric-api-*.jar` there is
-left alone, since another Fabric profile may use it.
+left alone, since another Fabric profile may use it. That includes an earlier
+Fabric API for 26.4, such as `fabric-api-0.169.4+26.4.jar`, beside which
+Fabric Loader starts the newer.
 
 An install made for a version this release line does not build, NVIDIA's for
 Minecraft 1.21.1, keeps its profile: the Microsoft launcher gets a profile
@@ -390,11 +427,11 @@ installed. The chosen version's own format is `minecraft.resourcePackFormat` in
 `project-state.json`.
 
 - **The archive's pack leaves the chosen Minecraft out.** The step fails with
-  `declares resource pack format 97, and Minecraft 26.4 has 104, so the game
+  `declares resource pack format 97, and Minecraft 26.4.1 has 104, so the game
   would turn it off`, and installs no pack. A release's zip covers every
   version the bundle carries, so this means a faulty download.
 - **An installed pack is left in place that leaves the chosen Minecraft out,**
-  as when an install moves to 26.4 with RTX Remix Materials unticked or
+  as when an install moves to 26.4.1 with RTX Remix Materials unticked or
   without `-ArtPack Install`. The run still succeeds and warns that the game
   turns that pack off, and that running the installer again with the pack
   ticked replaces it.
@@ -438,14 +475,14 @@ folder. The installer unpacks it into the game folder's
 `saves\NVIDIA RTX Demo\`, which Singleplayer lists as NVIDIA RTX Demo. The
 world was saved in Minecraft 1.21.1, and the one zip serves both versions: the
 installer leaves the world as it is, and the Minecraft it is installed for,
-26.3 or 26.4, upgrades it the first time it is opened, after asking whether to
+26.3 or 26.4.1, upgrades it the first time it is opened, after asking whether to
 back it up. From then on that copy belongs to that Minecraft or a newer one.
 
 - **A world already there** under that name is never replaced or changed,
   since it may hold your progress or your edits. The installer says it kept
   it. For a fresh copy, rename or delete that folder and run the installer
   again with the world ticked.
-- **A world already there that a newer Minecraft has saved,** as after 26.4
+- **A world already there that a newer Minecraft has saved,** as after 26.4.1
   upgraded it and the install moved back to 26.3, is kept the same way, and
   the installer warns that the chosen Minecraft cannot safely open it, and
   its closing steps say not to open it in place of how to. For a copy the
@@ -521,7 +558,7 @@ Microsoft launcher to close.
 # Fresh install with the usual defaults, for Minecraft 26.3
 install.bat -Mode Install -Unattended -Launcher Prism -MinecraftVersion 26.3 -ModLoader Fabric
 
-# The same for Minecraft 26.4
+# The same for Minecraft 26.4, which installs Minecraft 26.4.1
 install.bat -Mode Install -Unattended -Launcher Prism -MinecraftVersion 26.4 -ModLoader Fabric
 
 # The mod, RTX Remix Materials turned on, and the RTX Remix Showcase World
@@ -530,7 +567,7 @@ install.bat -Mode Install -Unattended -Launcher Prism -MinecraftVersion 26.3 -Mo
 # Upgrade the mod and bring an installed RTX Remix Materials pack up to date
 install.bat -Mode Upgrade -Unattended -Launcher Prism -MinecraftVersion 26.3 -ModLoader Fabric -ArtPack Install
 
-# Move an install made for 26.3 to Minecraft 26.4, with the pack, or upgrade one that is on 26.4
+# Move an install made for 26.3 to Minecraft 26.4.1, with the pack, or upgrade one on 26.4 or 26.4.1
 install.bat -Mode Upgrade -Unattended -Launcher Prism -MinecraftVersion 26.4 -ModLoader Fabric -ArtPack Install
 
 # Add only the world to the RTX Remix Prism instance an earlier run made
@@ -553,7 +590,8 @@ install.bat -Mode Install -Unattended -Launcher Prism -MinecraftVersion 26.3 -Mo
 launcher are present. The installer refuses to pick one silently, and the run
 fails with exit code `1`. `-MinecraftVersion` and `-ModLoader` must name a
 target declared by the bundle's `project-state.json` for every unattended
-operation, and the version has to be one the bundle carries, 26.3 or 26.4.
+operation, and the version has to be one the bundle carries, 26.3 or 26.4;
+`26.4.1`, the release 26.4 installs, names 26.4 too.
 The version named is the version installed: an Install, Upgrade, or Repair
 that names another version than the game folder holds moves the install, and
 prints what that means for worlds without asking; see [Moving An Install To
@@ -584,7 +622,7 @@ and the instance could not launch before the run either.
 |---|---|---|
 | `-Mode` | `Install`, `Upgrade`, `Repair`, `Uninstall`, `Export` | The operation. Omit for the menu |
 | `-Launcher` | `Prism`, `Microsoft` | Skip the launcher question. Required in `-Unattended` when both are present |
-| `-MinecraftVersion` | A Minecraft version declared by `project-state.json` that the bundle carries (`26.3` or `26.4` for this release) | Select the Minecraft target, and skip the version question. Naming another version than the installed one moves the install. Required for every unattended operation |
+| `-MinecraftVersion` | A Minecraft version declared by `project-state.json` that the bundle carries (`26.3` or `26.4` for this release), or the release a version installs (`26.4.1` for 26.4) | Select the Minecraft target, and skip the version question. Naming another version than the installed one moves the install. Required for every unattended operation |
 | `-ModLoader` | A loader display name declared by `project-state.json` (`Fabric` for this release's 26.3 and 26.4 targets) | Select the mod loader and packaged JAR. Required for every unattended operation |
 | `-Unattended` | switch | No prompts, and the launcher is not opened afterwards. Errors instead of questions |
 | `-AcknowledgeDataLoss` | switch | Required alongside `-Unattended -Mode Uninstall` |

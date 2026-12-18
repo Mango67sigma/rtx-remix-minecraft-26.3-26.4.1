@@ -36,7 +36,7 @@ the first frame of the next world, during their reinitialization.
    invalidates the compiled geometry, then call it to reload vanilla terrain.
 3. Call `recaptureTerrainForRemix(client, built)` to explicitly queue that set.
 
-In 26.3 the reload itself is deferred: `allChanged()` makes a fresh
+In 26.3 and 26.4 the reload itself is deferred: `allChanged()` makes a fresh
 `SectionUpdateTracker` and asks for the old view area to be replaced, and the
 next `LevelExtractor.extract` does that through
 `LevelRenderer.invalidateCompiledGeometry`. The queued set waits for that point
@@ -95,12 +95,24 @@ capture failure: the block-entity crumbling overlay; shadow and outline
 copies; anything a mod renders through Fabric's `submitCustom` nodes; and
 particles on the item atlas or a mod atlas, such as the crumbs of a breaking
 tool or eaten food, which have no Remix material route yet. Text on grayscale
-glyph pages, which 26.3 draws with the `TEXT_GRAYSCALE` pipelines, is captured
-but has not yet been checked in game. Enchantment glint is drawn by 26.3 as a
+glyph pages, which 26.3 draws with the `TEXT_GRAYSCALE` pipelines and 26.4
+with the grayscale variants of its text pipeline, is captured but has not yet
+been checked in game. Enchantment glint is drawn by 26.3 and 26.4 as a
 second sampler of the item's own pipeline, and the capture bakes it into the
 emission of the surface's own material, only with `rtxremix.entity.glint` set
 (`RemixEntitySubmitter.glintFor`). Vanilla's separate glint passes, over
 patterned shields and trimmed armour, and glinted block items carry no glint.
+The bake follows the surface texture's coordinates, so an item's static sheen
+depends on where its sprite sits in the item atlas: a resource pack, or the
+other Minecraft version, whose item atlas holds other sprites, can give the
+same item another glint pattern without anything being wrong.
+
+On 26.4 a render type's pipeline is read through `RenderTypePipelineAccessor`,
+a mixin, so classifying a real render type in a plain JVM test throws
+`ClassCastException`; such a test runs in `fabricTest`. A layer whose texture
+is an atlas that only a mod registered with the texture manager, past
+`AtlasManager` and Fabric's atlas registry, is not found as an atlas: the log
+says it `belongs to no stitched atlas`, and the layer is not drawn.
 
 Minecraft's model parts are rigid: their pivot belongs in the instance
 transform, not a skinning stream. Skinning would add CPU mesh work in the

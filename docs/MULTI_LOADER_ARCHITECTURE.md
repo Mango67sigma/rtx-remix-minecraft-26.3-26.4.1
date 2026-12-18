@@ -136,20 +136,23 @@ as NVIDIA wrote it so that its changes merge cleanly, and describes NVIDIA's
 targets, not what this checkout builds.*
 
 This checkout is the unofficial community port of the renderer to Minecraft
-26.3, not affiliated with or supported by NVIDIA. It builds, tests, and
-packages Minecraft 26.3 and 26.4 on Fabric only, and releases 26.3, for
+26.3 and 26.4, not affiliated with or supported by NVIDIA. It builds, tests,
+packages, and releases Minecraft 26.3 and 26.4 on Fabric only, for
 Windows x64, with Java 25, the
-Gradle 9.9.4 wrapper and Fabric Loom 1.20.2. Upstream's 1.21.1 sources
+Gradle 9.9.4 wrapper and Fabric Loom 1.20.2; 26.3 is the default target.
+Upstream's 1.21.1 sources
 (`versions/1.21.1/`) and shared core (`renderer-core/`) are carried
 byte-identical to NVIDIA's so that NVIDIA's changes merge cleanly. They are
 never edited here, and they are not built here: one Gradle wrapper serves the
-checkout, 26.3 needs Gradle 9.9 and Java 25,
+checkout, 26.3 and 26.4 need Gradle 9.9 and Java 25,
 and upstream's 1.21.1 targets need Gradle 8 (ForgeGradle 6, Loom 1.9). The
 catalog records that in `builtVersions`.
 
 Minecraft 26.4 on Fabric is built beside 26.3. It inherits the sources of 26.3
 and holds only what differs. [Source Inheritance](#source-inheritance)
-describes the mechanism.
+describes the mechanism. The 26.4 target is the line of Minecraft 26.4: it
+builds and tests against the hotfix 26.4.1, and its JAR runs on 26.4 and
+26.4.1 alone. One release carries both versions.
 
 ### Layout
 
@@ -165,7 +168,7 @@ versions/
     fabric/               Fabric entry points, metadata, access widener, Gradle project
     renderer-core/        the port's own copy of the core (src, main/resources, test)
   26.4/                   built: inherits 26.3 and holds what differs
-    minecraft/            the files that override 26.3's (main/java, main/resources, test/java)
+    minecraft/            the files that override 26.3's and those only 26.4 has (main/java, main/resources, test/java)
     fabric/               the Gradle project, with its optional mods
     base-excludes.txt     the 26.3 files 26.4 does not compile
 ```
@@ -255,7 +258,21 @@ that version has; the 26.4 copy hides the 26.3 one. `fabric.mod.json`
 registers both. A mixin class only 26.3 has is also listed in
 `versions/26.4/base-excludes.txt`, while a mixin both versions have under one
 name, with a body that differs, is overridden like any other file and stays in
-the shared config.
+the shared config. Both versions keep `defaultRequire` 1, so no injector is
+made optional to fit both, and the access widener stays one file whose entries
+exist in both versions; a member one version lacks is reached through an
+accessor mixin in the other's config.
+
+Where the versions differ, the difference goes in the first place that holds
+it: one source for both, when the API both versions share serves and the
+change is neutral for 26.3; a seam, a small class with the same name and
+methods in both trees that holds only the expressions that differ; or, when
+most of a file differs, a whole-file variant. A class 26.4 overrides keeps the
+non-private signatures of 26.3's, which `tools/tests/fork/test_source_inheritance.py`
+checks. [AGENTS.md](../AGENTS.md#source-inheritance) lists what 26.4 holds
+today, and
+[CONTRIBUTING.md](../CONTRIBUTING.md#differences-between-the-minecraft-versions)
+how to add to it.
 
 JVM tests follow the selected target the same way. A test that reads a source
 file finds it through `TargetSources`, which reads the roots
@@ -263,7 +280,8 @@ file finds it through `TargetSources`, which reads the roots
 system properties, own roots first.
 
 26.4 is in `builtVersions`: `"-PmcVersion=26.4"` selects it, and it compiles,
-runs its own tests and the ones it inherits, and packages its own JAR.
+runs its own tests and the ones it inherits, and packages its own JAR, and a
+release carries it beside 26.3.
 
 ### Catalog Fields The Fork Adds
 
@@ -271,11 +289,27 @@ Each field has a default that leaves NVIDIA's 1.21.1 block valid unchanged.
 
 | Field | Meaning | Default when absent | Readers |
 |---|---|---|---|
-| `builtVersions` (root) | The versions this checkout builds, tests, and releases; any other declared version is catalog data only, with the sources upstream carries for it (1.21.1) or before its port is finished. Must list the default version. Here `["26.3", "26.4"]` | Every declared version | `settings.gradle` refuses an unlisted `-PmcVersion` unless `-PbuildUnlistedVersion=true`; `validate-project-state.ps1` builds the CI matrix and release target from it; `rtx versions` and `target-status` report it |
+| `builtVersions` (root) | The versions this checkout builds, tests, and releases; any other declared version is catalog data only, with the sources upstream carries for it (1.21.1) or before its port is finished. Must list the default version. Here `["26.3", "26.4"]` | Every declared version | `settings.gradle` refuses an unlisted `-PmcVersion` unless `-PbuildUnlistedVersion=true`; `validate-project-state.ps1` builds the CI matrix and the versions a release carries from it; `gradle/release-versions.gradle` and `rtx release` build one release of them all; `rtx versions` and `target-status` report it |
 | `versions.<v>.sourceBase` | The declared version whose Minecraft module, loader module of the same loader id, and renderer core the version compiles beneath its own modules. It is another version, has no `sourceBase` itself, and declares every loader id the version declares. `26.3` for 26.4 | The version inherits nothing | `settings.gradle` validates it; `gradle/loader-module.gradle` composes the source sets; the validator and the tools validate it, and the validator and `rtx versions` report it |
 | `versions.<v>.rendererCore` | Repository-relative directory whose `src`, `main/resources`, and `test` are the target's renderer core. Here `versions/26.3/renderer-core`, for 26.3 and, through its `sourceBase`, 26.4 | The base's for a version with a `sourceBase`, else `renderer-core` | `settings.gradle`, `gradle/loader-module.gradle`, the validator, the tools |
-| `versions.<v>.minecraft.resourcePackFormat` | The resource pack format the target's RTX Remix Materials zip and the tools' staged art pack declare, as `min_format` = `max_format`, with `pack_format` and `supported_formats` removed. Here 97 | The pinned pack's own `pack.mcmeta` | Root `build.gradle` (`materialsPackMeta`), the tools' art-pack staging |
-| `versions.<v>.loaders.<l>.builtinResourcePackListed` | Whether the loader's `builtinResourcePack` is written to `options.txt`. `false` for 26.3 Fabric, which keeps mod resources in a hidden pack above vanilla; a stale `fabric` entry is removed instead | `true` | The tools' `options.txt` writer, `packaging/installer.ps1`, `packaging/migrate_resource_packs.ps1`, the validator |
+| `versions.<v>.minecraft.resourcePackFormat` | The target game's resource pack format. The tools' staged art pack declares the selected version's as `min_format` = `max_format`, and the RTX Remix Materials zip the range from the lowest to the highest among the built versions, with `pack_format` and `supported_formats` removed. Here 97 for 26.3 and 104 for 26.4 | The pinned pack's own `pack.mcmeta` | Root `build.gradle` (`materialsPackMeta`), the tools' art-pack staging, `packaging/installer.ps1`, which refuses a pack whose range leaves the chosen version out |
+| `versions.<v>.minecraft.acceptedVersions` | The Minecraft releases the version's JAR runs on, oldest first, each the key or a patch release of it, `minecraft.version` among them. A Fabric JAR that runs on more than one depends on an array of exactly those releases, which `gradle/loader-module.gradle` writes in place of the one release NVIDIA's unchanged `fabric.mod.json` template names; `processResources` fails unless the written metadata lists them. `["26.4", "26.4.1"]` for 26.4 | `minecraft.version` alone | `settings.gradle` validates it; `gradle/loader-module.gradle`, `gradle/fabric-module.gradle` (`fabricDistantHorizonsTest`), the validator, the tools; the installer reads the releases from the JAR's own metadata |
+| `versions.<v>.loaders.<l>.builtinResourcePackListed` | Whether the loader's `builtinResourcePack` is written to `options.txt`. `false` for 26.3 and 26.4 Fabric, which keep mod resources in a hidden pack above vanilla; a stale `fabric` entry is removed instead | `true` | The tools' `options.txt` writer, `packaging/installer.ps1`, `packaging/migrate_resource_packs.ps1`, the validator |
+
+The fork also replaces one rule of NVIDIA's schema. NVIDIA's
+`minecraft.version` equals its version key; the fork's is the key or a patch
+release of it, the key, a dot, and a number, so a line can move to a hotfix of
+its Minecraft and keep its key, its `versions/<key>/` modules, its
+`-PmcVersion`, and its development instance. 26.4's `minecraft.version` is
+`26.4.1`, data version 5141, with Fabric API `0.169.5+26.4.1` and the declared
+range `>=0.169.4+26.4`. `settings.gradle`, `validate-project-state.ps1`,
+`tools/src/rtx_tools/loader_registry.py`, and `packaging/installer.ps1`
+enforce the rule. The key selects a version, in Gradle, the tools, and the
+installer's `-MinecraftVersion`, which also takes the release; the release
+names what is built against and installed, the artifacts, the installer's
+components, labels, and launcher profiles, and the version a benchmark
+records. NVIDIA's `versionRange` for 26.4 reads `[26.4,26.4.1]`, in agreement
+with `acceptedVersions`.
 
 One field NVIDIA's schema already has takes another value here:
 `architectures` (root) is `["win64"]` where NVIDIA declares
@@ -292,34 +326,45 @@ default target `defaultMinecraftVersion` (26.3).
 
 ### Commands And Artifacts
 
-A bare `.\gradlew.bat build`, `test`, `package`, or `stageReleaseAssets` builds the
+A bare `.\gradlew.bat build`, `test`, or `package` builds the
 26.3 Fabric target; `-PmcVersion` and `-Ploader` are optional, and a dotted
 `-PmcVersion` must be quoted in PowerShell. `"-PmcVersion=26.4"` builds the 26.4
-Fabric target, whose JARs are built under `versions/26.4/fabric/build/`, the
-self-contained one as `rtx-remix-renderer-<mod-version>-mc26.4-fabric.jar`. `-PmcVersion=1.21.1` stops at settings evaluation with
+Fabric target, whose JARs are built under `versions/26.4/fabric/build/`.
+`-PmcVersion=1.21.1` stops at settings evaluation with
 a message that the version is declared in `project-state.json` but not built in
 this checkout.
 
 | Artifact | Path |
 |---|---|
-| Development JAR | `versions/26.3/fabric/build/libs/rtx-remix-renderer-<buildVersion>.jar` |
-| Self-contained JAR | `versions/26.3/fabric/build/distributions/rtx-remix-renderer-<mod-version>-mc26.3-fabric.jar`, universal, which here is x64 alone; `-Parch=win64` appends the architecture |
-| Installer bundle | `build/distributions/rtx-remix-renderer-mc26.3-<buildVersion>-installer.zip`, with the thin Fabric component under `components/fabric/` and the x64 runtime under `runtime/`; always universal |
+| Development JAR | `versions/<version>/fabric/build/libs/rtx-remix-renderer-<buildVersion>.jar` |
+| Self-contained JAR | `versions/26.3/fabric/build/distributions/rtx-remix-renderer-<mod-version>-mc26.3-fabric.jar` and `versions/26.4/fabric/build/distributions/rtx-remix-renderer-<mod-version>-mc26.4.1-fabric.jar`, named for the release each builds against, universal, which here is x64 alone; `-Parch=win64` appends the architecture |
+| Installer bundle | `build/distributions/rtx-remix-renderer-mc26.3-mc26.4.1-<buildVersion>-installer.zip`, with each built version's thin Fabric component under `components/fabric/` and the x64 runtime once under `runtime/`; always universal |
 | Installed mod | `<game>/mods/rtx-remix-renderer-fabric.jar`, replacing the versioned `rtx-remix-renderer-*.jar` earlier fork releases installed |
 
-`tools\rtx.bat launch`, `run`, and `install` default to 26.3 and Fabric. The
-installer in the bundle offers Minecraft 26.3 alone and does not ask for a
-loader. CI builds only the versions in `builtVersions`, and the release
-workflow releases the catalog default, tagged `v<mod.version>`.
+Gradle configures one version per invocation, so a release is
+`.\tools\rtx.bat release`: `releaseComponents "-PmcVersion=26.4"` builds and
+records 26.4's pieces, and `stageReleaseAssets` for 26.3 assembles the release
+after `verifyReleaseComponents` has found every version's pieces built from
+the current commit and tree (`gradle/release-versions.gradle`). It stages the
+two self-contained JARs, the RTX Remix Materials and Showcase World zips, and
+the installer bundle in `build/release-assets/`.
+
+`tools\rtx.bat launch`, `run`, and `install` default to 26.3 and Fabric;
+`--minecraft-version 26.4` selects 26.4, which launches Minecraft 26.4.1 in a
+Prism instance of its own. The installer in the bundle asks which Minecraft
+version to install, `Minecraft 26.3` or `Minecraft 26.4.1`, and does not ask
+for a loader. CI builds, tests, and packages each version in `builtVersions`,
+and the release workflow builds the release of all of them, tagged
+`v<mod.version>`.
 
 ### Boundaries That Still Hold
 
 Every boundary and invariant of the port holds in the new layout, with paths
-under `versions/26.3/`:
+under `versions/26.3/` and, for what 26.4 holds, `versions/26.4/`:
 
 - Only mixins live in the mixin package,
-  `versions/26.3/minecraft/main/java/com/nvidia/rtxremix/minecraft/mixin/`
-  and its Fabric counterpart (`MixinPackageBoundaryTest`).
+  `versions/26.3/minecraft/main/java/com/nvidia/rtxremix/minecraft/mixin/`,
+  its 26.4 counterpart, and its Fabric counterpart (`MixinPackageBoundaryTest`).
 - Nothing outside `lod/dh/` and `mixin/distanthorizons/` names a Distant
   Horizons type, and nothing outside `entity/ec/` an Entity Culling type
   (`EntityCullingBoundaryTest`); both mods stay compile-only dependencies,

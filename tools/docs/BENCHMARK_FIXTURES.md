@@ -52,8 +52,11 @@ saved no longer opens in an earlier one, so after an update from a later
 version the command names the built versions the fixture is lost to:
 
 ```text
-The save came from the Minecraft 26.4 instance. A world that Minecraft 26.4 has saved no longer opens in Minecraft 26.3, so launch this fixture with --minecraft-version 26.4.
+The save came from the Minecraft 26.4.1 instance. A world that Minecraft 26.4.1 has saved no longer opens in Minecraft 26.3, so launch this fixture with --minecraft-version 26.4.
 ```
+
+The message names the release the instance runs, 26.4.1, and the
+`--minecraft-version` that selects it, 26.4.
 
 To keep a world for every version, edit and update it in the earliest one, the
 default, and let each later version upgrade its staged copy. Keep a world that

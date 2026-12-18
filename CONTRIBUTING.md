@@ -4,7 +4,7 @@ This project is maintained by NVIDIA and released under the Apache License,
 Version 2.0. Contributions are welcome.
 
 This repository is an unofficial community port of NVIDIA's project to
-Minecraft 26.3, not affiliated with or supported by NVIDIA. Contributions to
+Minecraft 26.3 and 26.4, not affiliated with or supported by NVIDIA. Contributions to
 the port are made here, on
 [this repository](https://github.com/Mango67sigma/rtx-remix-minecraft-26.3);
 [Syncing With Upstream](#syncing-with-upstream) describes how NVIDIA's own
@@ -25,7 +25,9 @@ for any change is which repository it belongs in.
   pipelines, the gameplay-driven conf layers, the settings screen, and the
   mixins that feed them in `versions/26.3/minecraft/`; the Fabric entry points
   and metadata in `versions/26.3/fabric/`; and the port's own copy of the
-  renderer core in `versions/26.3/renderer-core/`.
+  renderer core in `versions/26.3/renderer-core/`. Minecraft 26.4 compiles
+  these files beneath its own under `versions/26.4/`, which hold what differs
+  for 26.4.
 - NVIDIA's loader-neutral `renderer-core/` and its Minecraft 1.21.1
   integration and Fabric, Forge, and NeoForge adapters under
   `versions/1.21.1/` are carried here byte for byte so that NVIDIA's changes
@@ -83,6 +85,14 @@ which directory holds it; search all three. New 26.3 tests go under
 for Fabric-only wiring), never under `versions/26.3/renderer-core/test/`,
 whose file list may only shrink.
 
+Minecraft 26.4 compiles the same three directories beneath its own,
+`versions/26.4/minecraft/` and `versions/26.4/fabric/`. A file there hides the
+26.3 file at the same path, so before you change a class, look for its 26.4
+copy too; `.\gradlew.bat printSourceRoots "-PmcVersion=26.4"` lists every file
+26.4 overrides and every 26.3 file it leaves out.
+[Differences Between The Minecraft Versions](#differences-between-the-minecraft-versions)
+says where a difference goes.
+
 From there, read by pipeline rather than by file. Packages are named for what
 they own, so the package holding a problem is usually the package named after
 it, and the class-level Javadoc in each one carries the design decisions that
@@ -130,6 +140,13 @@ renderer logic for 26.3 goes into the matching file under
 `versions/26.3/minecraft/`. `tools/tests/fork/test_transition_ledgers.py`
 holds both lists and fails on a new entry; when a file leaves either list,
 delete its line from the ledger beside the test.
+
+**A change to a 26.3 file is a change to 26.4.** Everything under
+`versions/26.3/` that 26.4 neither overrides nor excludes is compiled into the
+26.4 JAR too, so build and test both targets, `.\gradlew.bat build` and
+`.\gradlew.bat build "-PmcVersion=26.4"`, and launch both for a change you can
+see. Nothing decides between the versions at run time: no preprocessor, no
+check of the Minecraft version, no reflection.
 
 **Runtime file changes touch three places at once.** The per-architecture native
 compile tasks, `setupRuntime`, and `package` must agree on what a runtime
@@ -252,10 +269,12 @@ A `HEAD` cancel, `@Redirect`, `@WrapOperation`, or `@WrapWithCondition` that
 skips a render method must leave the net state its caller expects. Disassemble
 both ends of the target with `javap -p -c` before changing it.
 
-Minecraft 26.3 draws through `RenderPass` objects. A draw sets its pipeline
-and its uniforms and samplers on the pass with `setPipeline` and `setUniform`,
-and the GL backend applies that state at each draw, so a skipped draw leaves no
-stray GL state behind. Three things still need checking:
+Minecraft 26.3 and 26.4 draw through `RenderPass` objects. A draw sets its
+pipeline and its uniforms and samplers on the pass with `setPipeline` and
+`setUniform`, and the GL backend applies that state at each draw, so a skipped
+draw leaves no stray GL state behind. 26.4 also creates a pass for a
+`RenderPassLayout` and compiles a pipeline for one subpass of a layout, which
+the pass checks when the pipeline is bound. Three things still need checking:
 
 - **Bindings later draws read.** A binding set on a pass stays set for the rest
   of that pass. `ChunkSectionsToRender.renderGroup` sets `TerrainUniform`, the
@@ -268,18 +287,24 @@ stray GL state behind. Three things still need checking:
   `WeatherEffectRenderer.prepare` uploads vanilla's weather vertex buffer. Both run before the pass that draws
   them. Skip a draw, not the preparation another consumer needs: the weather
   capture reads the buffer `prepare` filled.
-- **Passes a method opens itself.** `ChunkSectionsToRender.renderOit` and
-  `CloudRenderer.renderOit` each open and close their own order-independent
+- **Passes a method opens itself.** On 26.3, `ChunkSectionsToRender.renderOit`
+  and `CloudRenderer.renderOit` each open and close their own order-independent
   transparency pass with try-with-resources, so skipping either is
-  self-contained.
+  self-contained. 26.4 has neither: under improved transparency it draws
+  terrain through `renderLayers` straight from `LevelRenderer.executeOit`,
+  inside the pass each OIT stage shares with the features, the world border,
+  the weather, and the cloud blit, which set their own pipelines and samplers,
+  and it draws clouds through `CloudRenderer.render` in a Clouds pass of its
+  own that clears its target as it opens, so a cancelled cloud draw leaves
+  what vanilla leaves with clouds off.
 
-What the mod cancels in 26.3, each only while Remix renders the world:
+What the mod cancels, each only while Remix renders the world:
 
 | Hook | Vanilla method | Why it needs no replay |
 |---|---|---|
-| `ChunkSectionsToRenderMixin` | `ChunkSectionsToRender.renderGroup` and `renderOit`, at the head | Pure terrain draws; the visibility walk, compiles, and uploads around them still run |
-| `WeatherEffectRendererMixin` | The private `WeatherEffectRenderer.render(WeatherRenderState, RenderPass, RenderPipeline)`, which both `render` and `renderOit` call | It sets its own pipeline and bindings; `prepare` still runs and is captured at its return |
-| `CloudRendererMixin` | `CloudRenderer.prepare`, `render`, and `renderOit`, decided once in `prepare` for the frame | `prepare` touches only the cloud renderer's own buffers, so when vanilla clouds return it rebuilds what changed |
+| `ChunkSectionsToRenderMixin` | On 26.3 `ChunkSectionsToRender.renderGroup` and `renderOit`; on 26.4, whose variant overrides the mixin, `renderLayers`, which `renderGroup` and `LevelRenderer.executeOit` call; at the head | Pure terrain draws; the visibility walk, compiles, and uploads around them still run |
+| `WeatherEffectRendererMixin` | On 26.3 the private `WeatherEffectRenderer.render(WeatherRenderState, RenderPass, RenderPipeline)`, which both `render` and `renderOit` call; on 26.4, whose variant overrides the mixin, the public `render(WeatherRenderState, RenderPass, OitStage)`, which both transparency modes call | It sets its own pipeline and bindings; `prepare` still runs and is captured at its return |
+| `CloudRendererMixin`, and on 26.3 `CloudRendererOitMixin` | `CloudRenderer.prepare` and `render`, and on 26.3 `renderOit`, decided once in `prepare` for the frame | `prepare` touches only the cloud renderer's own buffers, so when vanilla clouds return it rebuilds what changed |
 | `LevelRendererParticleMixin` | `ParticlesRenderState.submit` in `LevelRenderer.submitFeatures` | Skipping a submit queues no nodes and opens no pass; ticking and extraction still run |
 
 Entity, block-entity, first-person, block-damage, and block-outline capture
@@ -309,7 +334,9 @@ Minecraft 26.1 and later ship unobfuscated, so the names in the game's own
 jar are the names the mod targets: no mappings, no refmap. The merged jar Loom
 caches is enough for `javap`; `gradlew genSources` additionally writes a
 decompiled sources jar next to the processed jar under
-`.gradle/loom-cache/minecraftMaven/net/minecraft/minecraft-merged-<hash>/26.3/`.
+`.gradle/loom-cache/minecraftMaven/net/minecraft/minecraft-merged-<hash>/<release>/`,
+where `<release>` is the Minecraft release the target builds against, `26.3`
+or `26.4.1`.
 Those sources are decompiled after the mod's and Fabric's access wideners are
 applied, so a member they show as `public` may be private in the game. Check
 access flags, and whether a member or call exists at all, with `javap -p` on
@@ -323,6 +350,9 @@ A Git Bash example:
 javap -p -c -classpath ~/.gradle/caches/fabric-loom/26.3/minecraft-merged.jar com.mojang.blaze3d.vertex.VertexConsumer
 ```
 
+For the 26.4 target the jar is under `fabric-loom/26.4.1/`. A hook both
+versions share needs its anchor checked in both jars.
+
 If you need to search all callers of a descriptor, extract the whole JAR into
 a temporary directory outside the repository. A shell `unzip` wildcard may
 stop at a directory separator and silently omit subpackages. Search the
@@ -335,16 +365,35 @@ Whether a mixin's injectors, shadows, and accessors still find their targets
 is checked without a launch: `MixinApplicationTest`, which `.\gradlew.bat test`
 runs in `fabricTest`, loads the target class of every mixin in the main mixin
 package under Fabric Loader and fails with the mixin's name when one does not
-apply. The mixins for Distant Horizons and Entity Culling are not covered;
-they need the mod installed. Where a hook landed and whether it fires are
-checked in a running client, as follows.
+apply. It checks the selected target only, the shared config and that
+version's own, against that version's game, so a mixin is verified on both
+targets by running both suites:
+
+```powershell
+.\gradlew.bat test
+.\gradlew.bat test "-PmcVersion=26.4"
+```
+
+A shared mixin that applies to 26.3 can still miss on 26.4, where the target
+may have moved or changed its signature; a version's variant or one-version
+mixin is listed in that version's config only. The Distant Horizons mixins are
+applied the same way in `fabricDistantHorizonsTest`, which `test` also runs,
+to the Distant Horizons jar each version compiles against. Entity Culling's
+mixin is not covered; it needs the mod installed. Where a hook landed and
+whether it fires are checked in a running client of each target the hook
+touches, as follows.
 
 `Mixing X from ... into net.minecraft...` (or `com.mojang...` for the
 `renderpearl` GPU classes such as `FrontendGpuSurface` and `GlBackend`) in
 `run/logs/debug.log` proves registration, not an applied injection or an
 executed target. The check reads Loom's development client, which
 `:versions:26.3:fabric:runClient`, Fabric's standard Gradle task, starts from
-`run/` at the repository root. Temporarily add `-Dmixin.debug.export=true` to
+`run/` at the repository root; for 26.4 it is
+`.\gradlew.bat :versions:26.4:fabric:runClient "-PmcVersion=26.4"`, which
+starts Minecraft 26.4.1 from the same `run/`. Check one target at a time and
+clear the export between them, and keep a world you still want in 26.3 out of
+`run/saves/`, since one that 26.4.1 has opened no longer opens in 26.3.
+Temporarily add `-Dmixin.debug.export=true` to
 the client `vmArgs` in `gradle/fabric-module.gradle`, launch
 `runClient`, and disassemble the transformed class under
 `run/.mixin.out/class/<package path>/<Class>.class` with `javap -p -c`, for
@@ -363,20 +412,26 @@ handler, `invokestatic` for a static one. MixinExtras injectors
 `modify$`; search the export for the handler name. If the call is present but
 does not fire, investigate vanilla's frustum, dimension, cloud-mode, weather and
 render-state gates, and whether the frame reached `LevelExtractor.extract` at
-all. Minecraft 26.3 ships unobfuscated, so the exports, the classes loaded from
-`versions/26.3/fabric/build/classes/`, and the JAR in
-`versions/26.3/fabric/build/libs/` all use the game's own names; nothing is
-remapped. Remove the diagnostic flag and export afterwards.
+all. Minecraft 26.3 and 26.4 ship unobfuscated, so the exports, the classes
+loaded from `versions/<version>/fabric/build/classes/`, and the JAR in
+`versions/<version>/fabric/build/libs/` all use the game's own names; nothing
+is remapped. Remove the diagnostic flag and export afterwards.
 
 ## Tests
 
 ```powershell
 .\gradlew.bat test
+.\gradlew.bat test "-PmcVersion=26.4"
 ```
 
 With no `-PmcVersion`, the root task runs the 26.3 Fabric suite,
 `:versions:26.3:fabric:test`, which covers JVM-side behavior and data
-contracts. It runs with the repository root as its working directory, so a
+contracts; `"-PmcVersion=26.4"` runs the 26.4 suite, `:versions:26.4:fabric:test`,
+against Minecraft 26.4.1. Each `test` first runs the module's `fabricTest`,
+the tests tagged `fabric` under Fabric Loader with every mixin applied, and
+its `fabricDistantHorizonsTest`, the tests tagged `distanthorizons` with the
+Distant Horizons jar the version compiles against installed as a mod. A test
+runs with the repository root as its working directory, so a
 test reads `packaging/`, `docs/`, or `rtxremix-java/` by those paths. To run a
 subset, filter the module task,
 `.\gradlew.bat :versions:26.3:fabric:test --tests "<pattern>"`, because the
@@ -385,6 +440,7 @@ distributable artifact too:
 
 ```powershell
 .\gradlew.bat package
+.\gradlew.bat package "-PmcVersion=26.4"
 ```
 
 The suite does not cross the JNI boundary and it does not render, so it cannot
@@ -392,8 +448,10 @@ tell you that a change looks right. Two things follow. First, `test` still
 needs the C++ toolchain, because every task that reaches `classes` builds the
 bridge and fetches and stages a missing runtime first. Second, a rendering
 change is not reviewed until someone has looked at it in a running game: build
-and launch it with `tools\rtx.bat launch`, and say in the pull request what you
-looked at and what you saw. Screenshots of the before and after, taken from the
+and launch it with `tools\rtx.bat launch`, and with
+`tools\rtx.bat launch --minecraft-version 26.4` when 26.4 compiles the code
+you changed, and say in the pull request what you looked at, on which
+versions, and what you saw. Screenshots of the before and after, taken from the
 same position, are the most useful thing you can attach.
 
 NVIDIA's offline mixin and packaging gates for its 1.21.1 targets, such as
@@ -435,9 +493,10 @@ Use the actual target branch instead of `main` if the change targets another
 branch. Keep machine-local choices in ignored `tools/config.local.json`; the
 shipped defaults pin the demo world and art pack and select no graphics preset.
 
-To build an installable release, run `.\tools\rtx.bat release`. A release
-carries every Minecraft version in `builtVersions`, 26.3 and 26.4, and Gradle
-configures one version per invocation, so the command runs
+To build an installable release, run `.\tools\rtx.bat release`; `--dry-run`
+prints what it would run. A release carries every Minecraft version in
+`builtVersions`, 26.3 and 26.4, and Gradle configures one version per
+invocation, so the command runs
 `.\gradlew.bat releaseComponents "-PmcVersion=26.4"`, which builds, tests and
 packages 26.4's pieces and records the commit and tree they come from, and then
 `.\gradlew.bat stageReleaseAssets "-PmcVersion=26.3"`. Run alone,
@@ -445,12 +504,13 @@ packages 26.4's pieces and records the commit and tree they come from, and then
 unless every other built version's pieces are there and were built from the
 current commit and tree. The bundle verifies each version's Fabric component,
 stages them all under
-`build/release/components/fabric/`, stages the runtime of every architecture
+`build/release/components/fabric/`, each named for the Minecraft release it
+installs (`-mc26.3-` and `-mc26.4.1-`), stages the runtime of every architecture
 the catalog declares, x64 alone in this fork, once under
 `build/release/runtime/`, and adds the RTX Remix Materials and RTX Remix
 Showcase World zips, the installer, its documentation, `project-state.json`,
 and the license notices, and writes a ZIP with the same layout,
-`build/distributions/rtx-remix-renderer-mc26.3-mc26.4-<buildVersion>-installer.zip`.
+`build/distributions/rtx-remix-renderer-mc26.3-mc26.4.1-<buildVersion>-installer.zip`.
 It checks that the runtime it carries once is the runtime payload of every
 version's self-contained JAR. The installer asks which Minecraft version to
 install and assembles that version's component and the host architecture's
@@ -462,12 +522,14 @@ into every JAR.
 
 The pack and world come from the `resourcePack` and `world` pins in
 `tools/config.json` that development launches use, so moving a pin changes the
-next release too. `stageReleaseAssets` collects the five files a release
-carries in `build/release-assets/`:
-`rtx-remix-renderer-<mod-version>-mc26.3-fabric.jar`,
-`rtx-remix-renderer-<mod-version>-mc26.4-fabric.jar`, the Materials zip, whose
-pack declares the resource pack formats of 26.3 and 26.4 as one range, the
-Showcase World zip, and the installer bundle. Only these release tasks download
+next release too. `stageReleaseAssets` collects the files a release carries in
+`build/release-assets/`, four kinds and five files:
+`rtx-remix-renderer-<mod-version>-mc26.3-fabric.jar` and
+`rtx-remix-renderer-<mod-version>-mc26.4.1-fabric.jar`, the self-contained
+JARs of 26.3 and of the 26.4 line, which runs on Minecraft 26.4 and 26.4.1;
+`RTX-Remix-Materials-<version>.zip`, whose pack declares the resource pack
+formats of 26.3 and 26.4 as one range; `RTX-Remix-Showcase-World-<version>.zip`;
+and the installer bundle. Only these release tasks download
 the pack and world; `build`, `test`, `package`, and `releaseComponents` never
 do.
 
@@ -482,7 +544,11 @@ checkout. If its runtime manifest changed, restore that revision's pin with
 `tools\rtx.bat sdk packman` before launching, or explicitly select the matching
 local runtime. Keep the shipped `packaging/rtx.conf` matched to the runtime too.
 `tools\rtx.bat launch` rebuilds and installs each revision, and refuses to start
-while a client from the checkout is still running.
+while a client from the checkout is still running. For a comparison on 26.4,
+add `--minecraft-version 26.4` to both launches: that version plays in an
+instance of its own, so its save and settings are apart from 26.3's. To
+compare the two versions with each other, launch the same revision once for
+each.
 
 F1 hides the first-person hand as well as the HUD. Vanilla's
 `GameRenderer.renderItemInHand` skips
@@ -526,11 +592,79 @@ contain no source-level version switches. Reconsider preprocessing only when
 repeated ports demonstrate substantial duplication those boundaries cannot
 absorb.
 
-This checkout departs from that process in one stated way: the 26.3 port
+This checkout departs from that process in two stated ways. The 26.3 port
 keeps its own copy of the renderer core, `versions/26.3/renderer-core/`, named
 by the catalog field `rendererCore`, until it moves onto the shared
 `renderer-core/`. Until then, a fix to shared renderer logic for 26.3 goes into
-that copy, and nothing new is added to it.
+that copy, and nothing new is added to it. And a second version of the fork
+does not copy the first: 26.4 names 26.3 as its `sourceBase` in the catalog and
+holds only the files that differ, as the next section describes.
+
+A hotfix of a version's Minecraft moves that version's line rather than
+adding a version: `minecraft.version` becomes the hotfix, which has to be the
+key or a patch release of it, with its data version and its pins, and
+`minecraft.acceptedVersions` lists every release the JAR runs on. The key, the
+`versions/<key>/` directories, `-PmcVersion`, and the development instance
+stay. That is how 26.4 builds against 26.4.1 and still runs on 26.4.
+
+## Differences Between The Minecraft Versions
+
+Minecraft 26.4 compiles everything under `versions/26.3/` beneath its own
+files in `versions/26.4/`. A file there at the same path relative to its source
+root hides 26.3's, and `versions/26.4/base-excludes.txt` lists the 26.3 files
+26.4 does not compile, each with a comment that says why.
+[Source Inheritance](AGENTS.md#source-inheritance) has the rules and what 26.4
+holds today, and
+`.\gradlew.bat printSourceRoots "-PmcVersion=26.4"` lists both.
+
+When the two versions need different code, put the difference in the first of
+these places that holds it:
+
+1. **One source for both.** Write the shared file against API both versions
+   have unchanged, but only when that is neutral for 26.3: the same behaviour,
+   no new per-frame or per-quad allocation, no extra render pass. Re-verify
+   26.3 after such a change.
+2. **A seam.** Move only the expressions that differ into a small final class
+   with the same name and the same methods in both trees: 26.3's under
+   `versions/26.3/`, 26.4's at the same package path under
+   `versions/26.4/minecraft/main/java/`, even for a class of the renderer
+   core. The logic that calls it stays shared. `FluidIdentity`,
+   `PassPipeline`, and `GlStateCache` are examples.
+3. **A whole-file variant.** Only when most of the file differs, as for
+   `ExternalGlTexture`.
+
+A class 26.4 overrides keeps every public, protected, and package-private
+method and constructor of 26.3's, with the same parameter types, because
+shared code calls it; `tools/tests/fork/test_source_inheritance.py` fails
+otherwise. An `@Override` follows its version's vanilla supertype and is
+exempt.
+
+Mixins split the same way:
+
+- A mixin whose target exists in both versions keeps its class name and stays
+  in `rtx-remix-renderer.mixins.json`; where its injectors differ, a 26.4
+  variant overrides the file. Split off the injector that differs into a mixin
+  of its own rather than copying a large mixin
+  (`SectionOcclusionGraphPropagationQueueMixin`).
+- A mixin only one version has goes in that version's
+  `rtx-remix-renderer.version.mixins.json`. A 26.3-only mixin class also goes
+  on `versions/26.4/base-excludes.txt`.
+- `defaultRequire` stays 1. Never mark an injector `require = 0` so that one
+  source matches on one version and silently misses on the other; give each
+  version its own mixin instead (`MinecraftTextureTickMixin`).
+- The access widener stays one file, and every entry has to exist in both
+  versions. A member only one version has is reached through an accessor
+  mixin in that version's config (`RenderTypePipelineAccessor`).
+
+New code only 26.4 has goes in `versions/26.4/minecraft/`, and a file there
+imports a loader API only where it overrides a file on the 26.3 loader-import
+ledger. There is no `versions/26.4/renderer-core/`. A test of a difference sits
+in each version's test tree beside the file it covers; a test that needs the
+mixins, such as one that classifies a real render type on 26.4, is tagged
+`fabric`. Nothing chooses between the versions at run time: no preprocessor,
+no check of the Minecraft version, and no reflection to reach a member one
+version lacks. Build, test, and look at both targets before you open the pull
+request.
 
 ## Syncing With Upstream
 
@@ -568,11 +702,13 @@ extracted the core has it under another name there or in
 copy. A file in `versions/1.21.1/minecraft/` has its counterpart under
 `versions/26.3/minecraft/` when the port has one. Read the
 upstream commit messages for intent, port each change to the 26.3 API, and add
-its tests under `versions/26.3/minecraft/test/java/`. Changes to
+its tests under `versions/26.3/minecraft/test/java/`. Where 26.4 overrides the
+26.3 file, port the change to the 26.4 file too, against the 26.4 API. Changes to
 `rtxremix-java/`, `packaging/`, and the tools are shared and merge directly.
-Finally run `.\gradlew.bat build`, `.\tools\rtx.bat check --tests`, and
-`tools\rtx.bat launch`, and confirm `git diff upstream/main -- renderer-core
-versions/1.21.1` is still empty.
+Finally run `.\gradlew.bat build`, `.\gradlew.bat build "-PmcVersion=26.4"`,
+`.\tools\rtx.bat check --tests`, and `tools\rtx.bat launch` for each version,
+and confirm `git diff upstream/main -- renderer-core versions/1.21.1` is still
+empty.
 
 ## Pull Requests
 
@@ -653,12 +789,17 @@ never rewritten.
 
 A draft has no tag yet. A person writes the release notes from that changelog
 section and pastes them into the draft, installs the draft's bundle on an RTX
-machine to smoke-test it, then publishes it; GitHub creates the tag at that
-moment, so do not push the tag beforehand.
+machine to smoke-test it, once for each Minecraft version it offers and once
+moving an install from one version to the other, then publishes it; GitHub
+creates the tag at that moment, so do not push the tag beforehand.
+
+The bundle carries `packaging/INSTALL.md`, as its `README.md`, and
+`packaging/INSTALLER_REFERENCE.md`, and both name the release's files and
+Minecraft versions, so build the release after the last change to either.
 
 This fork's releases so far were made by hand instead: build the files on
 the release commit with `.\tools\rtx.bat release`, install the bundle
-on an RTX machine to smoke-test it, push the commit with an annotated tag
+on an RTX machine to smoke-test it as above, push the commit with an annotated tag
 `v<mod-version>`, and attach the files to a release made from that tag. Up to
 0.1.4 they were built with `-Parch=win64`. The installer release is now always
 universal and refuses `-Parch`, and universal means every architecture the

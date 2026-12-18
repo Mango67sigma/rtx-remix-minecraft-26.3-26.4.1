@@ -63,7 +63,12 @@ Each Minecraft version has a Prism instance of its own in a checkout
 (`prism.instance_identity`): the catalog's default version keeps
 `rtx-remix-dev`, and any other gets `rtx-remix-dev-mc<version>`, because a
 world, an `options.txt`, a mod, or a staged pack of one version is wrong for
-another. Never write one version's files into another's game directory. Code
+another. The ID carries the catalog key and the name the release, so the 26.4
+instance is `rtx-remix-dev-mc26.4`, named `RTX Remix Dev (Minecraft 26.4.1)`,
+and a version that moves to a patch release keeps its instance: the next write
+of its `mmc-pack.json` moves it to the release, and `options.txt` is
+restamped with that release's data version. Never write one version's files
+into another's game directory. Code
 that needs the game directory reads `util.RUN_DIR` after `client.active()`,
 which follows the selected version; the instance's `mmc-pack.json` names only
 Minecraft and the loader, so Prism resolves LWJGL and the mappings for that
@@ -87,10 +92,21 @@ The fork's catalog fields have tooling readers in `loader_registry.py`:
 still loads), `sourceBase` (the version whose sources a version inherits,
 validated and reported; Gradle composes the sources), `rendererCore` (the
 base's for a version with a `sourceBase` that names none),
-`minecraft.resourcePackFormat` (the art pack's staged format), and
+`minecraft.resourcePackFormat` (the art pack's staged format),
+`minecraft.acceptedVersions` (the releases the version's JAR runs on,
+`minecraft_accepted_versions`), and
 `builtinResourcePackListed` on a loader (whether its built-in pack is written
 to `options.txt`). Each has a default that leaves upstream's 1.21.1 block
-valid.
+valid. The registry also applies the fork's rule that `minecraft.version` is
+the version's key or a patch release of it, and keeps the two apart:
+`version_id` is the catalog key, which selects (`-PmcVersion`, `builtVersions`
+membership, the development instance's ID, the target-status selector, the
+printed `--minecraft-version`), and `minecraft_version` the release, 26.4.1
+for 26.4, which names what runs (the Prism component, the launch, the
+`config.minecraftVersion` a benchmark records, live-evidence matching, the
+packaged JAR's name, and messages). Never use one for the other. An unknown
+selection that is a release of a declared version fails with a hint naming
+that version.
 
 `launch`, benchmark `run`, and development `install` select a Minecraft version
 through an explicit tooling parameter where offered, then
@@ -267,9 +283,11 @@ in `docs/BENCHMARKING.md` and `docs/PROFILING.md`, not in this file.
 Benchmark manifests and per-run JFR/Tracy artifacts live in `results/<timestamp>/`.
 The generated dashboard and catalog must remain usable directly from disk.
 Runs of every Minecraft version share that folder, and a manifest records the
-version it measured as `config.minecraftVersion`: `list` and the dashboard show
-it, `compare` warns when two runs measured different versions, and
-`target-status` counts a run as evidence only for its own version.
+release it measured as `config.minecraftVersion`, 26.4.1 for the 26.4 target:
+`list` and the dashboard show it, `compare` warns when two runs measured
+different releases, and `target-status` counts a run as evidence only for the
+release its version builds against, so a run of 26.4 from before the line
+moved to 26.4.1 is no evidence for it.
 
 Machine-health expectations come from `machine.runner_expectations()`:
 `RTXREMIX_EXPECT_POWER_PLAN` and `RTXREMIX_EXPECT_LOGICAL_PROCESSORS`.
