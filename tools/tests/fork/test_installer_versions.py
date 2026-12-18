@@ -6,12 +6,13 @@ carries the thin Fabric components of 26.3 and of 26.4 in components/fabric/, on
 Showcase World, run under Windows PowerShell 5.1 against a scratch bundle and a scratch computer.
 
 The bundle offers the versions it carries a component for, and the installer asks which, starting on the version an
-install already has and on the catalog's default version otherwise. Installing the mod for another version than the one
-a game folder holds moves that install: the launcher starts the other Minecraft, the other version's Fabric API
-replaces the one in mods/, and no world is touched. Minecraft upgrades a world when it first opens it and the older
-game cannot safely open it afterwards, so a move back to the older version names the worlds a newer Minecraft has
-saved and asks first. The catalog's builtVersions name the versions an install can move between; this checkout may
-still build 26.3 alone, so every bundle here carries a catalog copy that builds both.
+install already has and on the catalog's default version otherwise. A version is a release line named by its catalog
+key, and the question names the Minecraft release each installs: 26.3, and 26.4.1 for the line 26.4. Installing the
+mod for another version than the one a game folder holds moves that install: the launcher starts the other Minecraft,
+the other version's Fabric API replaces the one in mods/, and no world is touched. Minecraft upgrades a world when it
+first opens it and the older game cannot safely open it afterwards, so a move back to the older version names the
+worlds a newer Minecraft has saved and asks first. The catalog's builtVersions name the versions an install can move
+between; this checkout may still build 26.3 alone, so every bundle here carries a catalog copy that builds both.
 
 test_installer_26_3.py and test_installer_26_4.py hold what is particular to each version."""
 
@@ -58,6 +59,8 @@ pytestmark = pytest.mark.skipif(os.name != "nt", reason="Windows PowerShell runs
 
 VERSIONS = ["26.3", "26.4"]
 OTHER = {"26.3": "26.4", "26.4": "26.3"}
+# The Minecraft release each version installs: 26.4 is the release line of Minecraft 26.4, built against its hotfix.
+RELEASE = {"26.3": "26.3", "26.4": "26.4.1"}
 MOVES = [("26.3", "26.4"), ("26.4", "26.3")]
 VERSION_QUESTION = "Which Minecraft version should this installation use?"
 PROFILE_NAME = "NVIDIA RTX Remix for Minecraft"
@@ -88,7 +91,7 @@ def loader_version(bundle: Bundle, minecraft: str) -> str:
 # --- Which versions a bundle offers, and which component is a version's -------------------------------------------
 
 OFFERED = r"""
-Write-Host "Selected: $script:MC_VERSION"
+Write-Host "Selected: $script:MC_LINE"
 Write-Host "Available: $($script:AVAILABLE_MINECRAFT_VERSIONS -join ',')"
 foreach ($version in $script:AVAILABLE_MINECRAFT_VERSIONS) {
     Set-MinecraftVersion -VersionId $version
@@ -185,15 +188,16 @@ def test_with_nothing_installed_the_question_starts_on_the_default_version(bundl
 
     question, output = version_question(bundle, computer)
 
+    # Each item names the Minecraft release it installs; the line 26.4 installs 26.4.1.
     assert question == [
         f"Menu:   {VERSION_QUESTION}",
         "Cursor: 26.3",
         "Item: Minecraft 26.3 | Fabric | disabled=False",
-        "Item: Minecraft 26.4 | Fabric | disabled=False",
+        "Item: Minecraft 26.4.1 | Fabric | disabled=False",
         "Picked: 26.3",
     ]
     # The main menu that follows says which version it was read for.
-    assert "Minecraft:      26.3 (this download also carries 26.4)" in output
+    assert "Minecraft:      26.3 (this download also carries 26.4.1)" in output
     assert f"Fabric package: {INSTALLED_JAR} ({bundle.build} for Minecraft 26.3)" in output
     assert "Fabric API:     0.165.0+26.3 (Fabric only)" in output
 
@@ -205,10 +209,10 @@ def test_an_install_in_prism_is_proposed_at_its_own_version(bundle: Bundle, comp
     question, output = version_question(bundle, computer)
 
     assert question[1] == f"Cursor: {minecraft}"
-    assert f"Item: Minecraft {minecraft} | Fabric; installed in Prism | disabled=False" in question
-    assert f"Item: Minecraft {OTHER[minecraft]} | Fabric | disabled=False" in question
+    assert f"Item: Minecraft {RELEASE[minecraft]} | Fabric; installed in Prism | disabled=False" in question
+    assert f"Item: Minecraft {RELEASE[OTHER[minecraft]]} | Fabric | disabled=False" in question
     # Accepting it leads to a repair of that version, not to a move.
-    assert f"Minecraft:      {minecraft} (this download also carries {OTHER[minecraft]})" in output
+    assert f"Minecraft:      {RELEASE[minecraft]} (this download also carries {RELEASE[OTHER[minecraft]]})" in output
     assert menu(output, "Choose an action")[2].startswith("Item: Repair | ")
 
 
@@ -217,22 +221,24 @@ def test_an_install_in_the_microsoft_launcher_is_proposed_at_its_own_version(
     bundle: Bundle, computer: Computer, minecraft: str
 ):
     computer.add_microsoft_launcher()
-    write_mod_jar(computer.game("Microsoft") / "mods" / INSTALLED_JAR, bundle.build, minecraft)
+    write_mod_jar(computer.game("Microsoft") / "mods" / INSTALLED_JAR, bundle.build, bundle.dependency(minecraft))
 
     question, _ = version_question(bundle, computer)
 
     assert question[1] == f"Cursor: {minecraft}"
-    assert f"Item: Minecraft {minecraft} | Fabric; installed in the Microsoft launcher | disabled=False" in question
+    assert (
+        f"Item: Minecraft {RELEASE[minecraft]} | Fabric; installed in the Microsoft launcher | disabled=False"
+    ) in question
 
 
 def test_a_prism_instance_without_the_mod_still_proposes_the_minecraft_it_runs(bundle: Bundle, computer: Computer):
-    # What Uninstall leaves when the instance is kept: its worlds are 26.4's.
-    write_pack(computer, installer_written_pack("26.4", "0.20.1"))
+    # What Uninstall leaves when the instance is kept: its worlds are 26.4.1's.
+    write_pack(computer, installer_written_pack(RELEASE["26.4"], "0.20.1"))
 
     question, _ = version_question(bundle, computer)
 
     assert question[1] == "Cursor: 26.4"
-    assert "Item: Minecraft 26.4 | Fabric; the RTX Remix Prism instance runs it | disabled=False" in question
+    assert "Item: Minecraft 26.4.1 | Fabric; the RTX Remix Prism instance runs it | disabled=False" in question
 
 
 def test_installs_that_disagree_leave_the_cursor_on_the_default_version(bundle: Bundle, computer: Computer):
@@ -245,7 +251,7 @@ def test_installs_that_disagree_leave_the_cursor_on_the_default_version(bundle: 
     assert question[1:4] == [
         "Cursor: 26.3",
         "Item: Minecraft 26.3 | Fabric; installed in the Microsoft launcher | disabled=False",
-        "Item: Minecraft 26.4 | Fabric; installed in Prism | disabled=False",
+        "Item: Minecraft 26.4.1 | Fabric; installed in Prism | disabled=False",
     ]
 
 
@@ -259,7 +265,7 @@ def test_an_install_for_a_version_the_bundle_does_not_carry_leaves_the_default(b
     assert question[1:4] == [
         "Cursor: 26.3",
         "Item: Minecraft 26.3 | Fabric | disabled=False",
-        "Item: Minecraft 26.4 | Fabric | disabled=False",
+        "Item: Minecraft 26.4.1 | Fabric | disabled=False",
     ]
 
 
@@ -289,9 +295,9 @@ def test_a_new_prism_install_is_the_chosen_versions_from_the_one_bundle(
 ):
     output = install(bundle, computer, minecraft, art_pack="Install", world="Install")
 
-    # The launcher side: the instance starts the chosen Minecraft with the pinned Fabric Loader on Java 25. Prism adds
-    # LWJGL itself, at the version that Minecraft's metadata names.
-    assert read_pack(computer) == installer_written_pack(minecraft, loader_version(bundle, minecraft))
+    # The launcher side: the instance starts the release the chosen version installs with the pinned Fabric Loader on
+    # Java 25. Prism adds LWJGL itself, at the version that Minecraft's metadata names.
+    assert read_pack(computer) == installer_written_pack(RELEASE[minecraft], loader_version(bundle, minecraft))
     assert "JavaVersion=25" in (computer.instance / "instance.cfg").read_text(encoding="utf-8").splitlines()
     # The mod: the chosen version's component with the x64 runtime, under the one installed name, beside the Fabric
     # API pinned for that version.
@@ -299,7 +305,7 @@ def test_a_new_prism_install_is_the_chosen_versions_from_the_one_bundle(
     assert names(mods) == sorted([bundle.fabric_api(minecraft), INSTALLED_JAR])
     assert downloads(output) == [fabric_api_url(bundle, minecraft)]
     metadata = read_mod_jar(mods / INSTALLED_JAR)
-    assert (metadata["version"], metadata["depends"]["minecraft"]) == (bundle.build, minecraft)
+    assert (metadata["version"], metadata["depends"]["minecraft"]) == (bundle.build, bundle.dependency(minecraft))
     with zipfile.ZipFile(mods / INSTALLED_JAR) as archive:
         entries = set(archive.namelist())
     assert {"native/remix-sdk-win64/d3d9.dll", "native/remix-sdk-win64/remixbridge.dll", "native/rtx.conf"} <= entries
@@ -378,21 +384,21 @@ def test_choosing_26_4_moves_the_previous_release_without_a_question(bundle: Bun
 
     output = passed(run(bundle, computer, picks=["26.4", "<Enter>", "<Enter>"]))
 
-    assert "The mod is installed for Minecraft 26.3. Upgrade moves that install to Minecraft 26.4." in output
-    assert "Moving this install from Minecraft 26.3 to Minecraft 26.4." in output
+    assert "The mod is installed for Minecraft 26.3. Upgrade moves that install to Minecraft 26.4.1." in output
+    assert "Moving this install from Minecraft 26.3 to Minecraft 26.4.1." in output
     assert "Asked:" not in output
-    # Prism adds the LWJGL and the Intermediary Mappings of 26.4 itself once those of 26.3 are gone.
-    assert read_pack(computer) == installer_written_pack("26.4", loader_version(bundle, "26.4"))
+    # Prism adds the LWJGL and the Intermediary Mappings of 26.4.1 itself once those of 26.3 are gone.
+    assert read_pack(computer) == installer_written_pack("26.4.1", loader_version(bundle, "26.4"))
     assert names(computer.game() / "mods") == sorted([bundle.fabric_api("26.4"), INSTALLED_JAR])
     assert downloads(output) == [fabric_api_url(bundle, "26.4")]
-    assert read_mod_jar(computer.game() / "mods" / INSTALLED_JAR)["depends"]["minecraft"] == "26.4"
+    assert read_mod_jar(computer.game() / "mods" / INSTALLED_JAR)["depends"]["minecraft"] == ["26.4", "26.4.1"]
     # With the pack ticked, the one 26.4 would turn off gives way to the one made for both.
     assert (computer.game() / "resourcepacks" / PACK).read_bytes() == (
         bundle.path / "resourcepacks" / PACK
     ).read_bytes()
     assert "turns it off" not in output and "turn it off" not in output
     assert {"options.txt": (computer.game() / "options.txt").read_bytes()} | tree(computer.game() / "saves") == kept
-    assert "The first time, Minecraft 26.4 upgrades it from the older Minecraft that saved it." in output
+    assert "The first time, Minecraft 26.4.1 upgrades it from the older Minecraft that saved it." in output
 
 
 # --- Moving a Prism install between the versions ----------------------------------------------------------------------
@@ -413,25 +419,25 @@ def test_installing_for_the_other_version_moves_the_prism_install(
     saves = computer.game() / "saves"
     if target == "26.4":
         assert (
-            "Moving this install from Minecraft 26.3 to Minecraft 26.4. Minecraft 26.4 upgrades each world when it "
+            "Moving this install from Minecraft 26.3 to Minecraft 26.4.1. Minecraft 26.4.1 upgrades each world when it "
             "first opens it, and Minecraft 26.3 cannot safely open a world after that. The installer changes no world."
         ) in output
     else:
-        assert "Moving this install from Minecraft 26.4 back to Minecraft 26.3." in output
+        assert "Moving this install from Minecraft 26.4.1 back to Minecraft 26.3." in output
         # The world is still as 1.21.1 saved it, so nothing is lost and nothing is asked.
         assert f"No world in {saves} was saved by a newer Minecraft, so every world there opens in Minecraft 26.3." in (
             output
         )
     # The one instance now starts the other Minecraft, with the same settings.
-    assert read_pack(computer) == installer_written_pack(target, loader_version(bundle, target))
-    assert f"Updated the Prism instance's Minecraft from {origin} to {target}." in output
+    assert read_pack(computer) == installer_written_pack(RELEASE[target], loader_version(bundle, target))
+    assert f"Updated the Prism instance's Minecraft from {RELEASE[origin]} to {RELEASE[target]}." in output
     assert (computer.instance / "instance.cfg").read_bytes() == settings
     assert names(computer.prism / "instances") == [INSTANCE]
     # mods holds the other version's mod and its Fabric API alone: the first version's would not load.
     assert names(computer.game() / "mods") == sorted([bundle.fabric_api(target), INSTALLED_JAR])
     assert downloads(output) == [fabric_api_url(bundle, target)]
     assert f"Replacing stale Fabric API: {bundle.fabric_api(origin)}" in output
-    assert read_mod_jar(computer.game() / "mods" / INSTALLED_JAR)["depends"]["minecraft"] == target
+    assert read_mod_jar(computer.game() / "mods" / INSTALLED_JAR)["depends"]["minecraft"] == bundle.dependency(target)
     # Nothing else moved: the game restamps options.txt itself, and the pack and the world serve both versions.
     assert {name: (computer.game() / name).read_bytes() for name in ("options.txt", f"resourcepacks/{PACK}")} | tree(
         saves
@@ -444,30 +450,34 @@ def test_a_move_drops_what_prism_added_for_the_other_minecraft(
 ):
     install(bundle, computer, origin)
     # The instance as Prism saves it once it has started the game: with the LWJGL that Minecraft needs, which is
-    # another for 26.4 than for 26.3, and the Intermediary Mappings that require that Minecraft.
-    saved = prism_saved_pack(origin, loader_version(bundle, origin), lwjgl, extra=[USER_COMPONENT])
+    # another for 26.4.1 than for 26.3, and the Intermediary Mappings that require that Minecraft.
+    saved = prism_saved_pack(RELEASE[origin], loader_version(bundle, origin), lwjgl, extra=[USER_COMPONENT])
     write_pack(computer, saved)
 
     output = install(bundle, computer, target, mode="Upgrade")
 
     assert read_pack(computer)["components"] == [
-        *installer_written_pack(target, loader_version(bundle, target))["components"],
+        *installer_written_pack(RELEASE[target], loader_version(bundle, target))["components"],
         USER_COMPONENT,
     ]
-    assert f"Removed the Prism instance's LWJGL 3 {lwjgl}; Prism adds it again for Minecraft {target}." in output
     assert (
-        f"Removed the Prism instance's Intermediary Mappings {origin}; Prism adds it again for Minecraft {target}."
+        f"Removed the Prism instance's LWJGL 3 {lwjgl}; Prism adds it again for Minecraft {RELEASE[target]}."
+    ) in output
+    assert (
+        f"Removed the Prism instance's Intermediary Mappings {RELEASE[origin]}; Prism adds it again for Minecraft "
+        f"{RELEASE[target]}."
     ) in output
     backup = json.loads((computer.instance / "mmc-pack.json.bak").read_text(encoding="utf-8"))
     assert backup == saved
 
 
 def play_in_26_4(computer: Computer, launcher: str = "Prism") -> Path:
-    """What playing in Minecraft 26.4 leaves in a game folder that holds the Showcase World: 26.4 has upgraded that
-    world and saved a world of the player's, another world was last saved by 26.3, and one folder is no world."""
+    """What playing in Minecraft 26.4.1, the release the version 26.4 installs, leaves in a game folder that holds the
+    Showcase World: 26.4.1 has upgraded that world and saved a world of the player's, another world was last saved by
+    26.3, and one folder is no world."""
     saves = computer.game(launcher) / "saves"
-    (saves / WORLD / "level.dat").write_bytes(installer_bundle.level_dat(5136))
-    write_world(saves, "My World", 5136)
+    (saves / WORLD / "level.dat").write_bytes(installer_bundle.level_dat(5141))
+    write_world(saves, "My World", 5141)
     write_world(saves, "Old World", 5023)
     (saves / "notes").mkdir()
     (saves / "notes" / "readme.txt").write_bytes(b"not a world")
@@ -486,10 +496,11 @@ def test_a_move_back_names_the_worlds_the_older_minecraft_cannot_open_and_asks_f
 
     output = passed(result)
     assert menu(output, VERSION_QUESTION)[1] == "Cursor: 26.4"
-    assert "The mod is installed for Minecraft 26.4. Upgrade moves that install to Minecraft 26.3." in output
+    # The JAR of the line runs on both of its releases, and the instance runs 26.4.1.
+    assert "The mod is installed for Minecraft 26.4 and 26.4.1. Upgrade moves that install to Minecraft 26.3." in output
     assert menu(output, "Choose an action")[2] == "Item: Upgrade | move the install to Minecraft 26.3 | disabled=False"
     assert (
-        "Moving this install from Minecraft 26.4 back to Minecraft 26.3. Minecraft 26.3 cannot safely open a world "
+        "Moving this install from Minecraft 26.4.1 back to Minecraft 26.3. Minecraft 26.3 cannot safely open a world "
         "that a newer Minecraft has saved"
     ) in output
     assert f"Saved by a newer Minecraft, in {saves}: 'My World', '{WORLD}'." in output
@@ -531,7 +542,7 @@ def test_an_unattended_move_back_warns_and_goes_on(bundle: Bundle, computer: Com
     # No answer is given: a question would fail the run.
     output = install(bundle, computer, "26.3", mode="Upgrade")
 
-    assert "Moving this install from Minecraft 26.4 back to Minecraft 26.3." in output
+    assert "Moving this install from Minecraft 26.4.1 back to Minecraft 26.3." in output
     assert f"Saved by a newer Minecraft, in {saves}: 'My World', '{WORLD}'." in output
     assert read_pack(computer)["components"][0]["version"] == "26.3"
     assert tree(saves) == worlds
@@ -544,7 +555,7 @@ def test_a_move_back_with_no_world_from_the_newer_minecraft_does_not_ask(bundle:
     output = passed(run(bundle, computer, picks=["26.3", "Upgrade", "Continue"]))
 
     assert "Asked:" not in output
-    assert "Moving this install from Minecraft 26.4 back to Minecraft 26.3." in output
+    assert "Moving this install from Minecraft 26.4.1 back to Minecraft 26.3." in output
     assert "was saved by a newer Minecraft, so every world there opens in Minecraft 26.3." in output
     assert read_pack(computer)["components"][0]["version"] == "26.3"
     # The world 1.21.1 saved is the one to open, as after any install.
@@ -562,12 +573,12 @@ def test_staying_on_the_installed_version_says_nothing_about_a_move(bundle: Bund
     assert menu(output, VERSION_QUESTION)[-1] == f"Picked: {minecraft}"
     assert "Moving this install" not in output and "newer Minecraft" not in output
     assert "Asked:" not in output
-    assert read_pack(computer) == installer_written_pack(minecraft, loader_version(bundle, minecraft))
+    assert read_pack(computer) == installer_written_pack(RELEASE[minecraft], loader_version(bundle, minecraft))
     # A repair puts back the same build for the same Minecraft beside the same Fabric API, and downloads nothing.
     mods = computer.game() / "mods"
     assert names(mods) == sorted([bundle.fabric_api(minecraft), INSTALLED_JAR])
     metadata = read_mod_jar(mods / INSTALLED_JAR)
-    assert (metadata["version"], metadata["depends"]["minecraft"]) == (bundle.build, minecraft)
+    assert (metadata["version"], metadata["depends"]["minecraft"]) == (bundle.build, bundle.dependency(minecraft))
     assert downloads(output) == []
 
 
@@ -579,10 +590,10 @@ def test_without_the_mod_the_install_stays_on_its_version(bundle: Bundle, comput
     output = install(bundle, computer, "26.3", mod="Skip", art_pack="Install", world="Install")
 
     assert (
-        "This game folder holds an install for Minecraft 26.4, which only RTX Remix Renderer's steps move, so the "
-        "pack and the world are installed for Minecraft 26.4."
+        "This game folder holds an install for Minecraft 26.4.1, which only RTX Remix Renderer's steps move, so the "
+        "pack and the world are installed for Minecraft 26.4.1."
     ) in output
-    assert read_pack(computer)["components"][0]["version"] == "26.4"
+    assert read_pack(computer)["components"][0]["version"] == "26.4.1"
     assert tree(computer.game() / "mods") == mods
     # The new options.txt is stamped for the game that reads it.
     assert (computer.game() / "options.txt").read_bytes().decode() == (
@@ -603,7 +614,8 @@ def microsoft(computer: Computer) -> Path:
 
 
 def version_id(bundle: Bundle, minecraft: str) -> str:
-    return f"fabric-loader-{loader_version(bundle, minecraft)}-{minecraft}"
+    """The launcher's version entry for the release the version `minecraft` installs."""
+    return f"fabric-loader-{loader_version(bundle, minecraft)}-{RELEASE[minecraft]}"
 
 
 @pytest.mark.parametrize(("origin", "target"), MOVES)
@@ -616,7 +628,7 @@ def test_a_move_in_the_microsoft_launcher_keeps_one_profile_and_one_fabric_api(
     document = json.loads(profiles_path.read_text(encoding="utf-8"))
     # The player gave the RTX Remix profile more memory, keeps a Fabric profile of their own for the first version,
     # and has another mod and an older Fabric API in the shared mods folder.
-    document["profiles"][f"fabric-loader-{origin}"]["javaArgs"] = "-Xmx6G -XX:+UseG1GC"
+    document["profiles"][f"fabric-loader-{RELEASE[origin]}"]["javaArgs"] = "-Xmx6G -XX:+UseG1GC"
     document["profiles"]["mine"] = {"name": "My Fabric", "type": "custom", "lastVersionId": version_id(bundle, origin)}
     profiles_path.write_text(json.dumps(document), encoding="utf-8")
     (game / "mods" / "another-mod-1.0.jar").write_bytes(b"mine")
@@ -627,14 +639,14 @@ def test_a_move_in_the_microsoft_launcher_keeps_one_profile_and_one_fabric_api(
     # The launcher side: the Fabric installer made the other Minecraft's version entry and profile.
     calls = microsoft.read_text(encoding="utf-8-sig").splitlines()
     assert [call.split(" client ")[1] for call in calls] == [
-        f"-mcversion {origin} -loader {loader_version(bundle, origin)}",
-        f"-mcversion {target} -loader {loader_version(bundle, target)}",
+        f"-mcversion {RELEASE[origin]} -loader {loader_version(bundle, origin)}",
+        f"-mcversion {RELEASE[target]} -loader {loader_version(bundle, target)}",
     ]
     assert (game / "versions" / version_id(bundle, target)).is_dir()
     # One RTX Remix profile is left, for the other Minecraft, with the memory the player gave the first one.
     profiles = computer.microsoft_profiles()
-    assert sorted(profiles) == sorted(["latest", "mine", f"fabric-loader-{target}"])
-    assert profiles[f"fabric-loader-{target}"] == {
+    assert sorted(profiles) == sorted(["latest", "mine", f"fabric-loader-{RELEASE[target]}"])
+    assert profiles[f"fabric-loader-{RELEASE[target]}"] == {
         "name": PROFILE_NAME,
         "type": "custom",
         "lastVersionId": version_id(bundle, target),
@@ -643,8 +655,8 @@ def test_a_move_in_the_microsoft_launcher_keeps_one_profile_and_one_fabric_api(
     assert profiles["mine"] == document["profiles"]["mine"]
     assert profiles["latest"] == document["profiles"]["latest"]
     assert (
-        f"Moved the Microsoft launcher profile to Minecraft {target}: 'fabric-loader-{target}' takes over from "
-        f"fabric-loader-{origin}."
+        f"Moved the Microsoft launcher profile to Minecraft {RELEASE[target]}: 'fabric-loader-{RELEASE[target]}' takes "
+        f"over from fabric-loader-{RELEASE[origin]}."
     ) in output
     # The shared mods folder: the first version's pinned Fabric API goes, and nothing else of the player's.
     assert names(game / "mods") == sorted(
@@ -652,7 +664,8 @@ def test_a_move_in_the_microsoft_launcher_keeps_one_profile_and_one_fabric_api(
     )
     assert f"Replacing stale Fabric API: {bundle.fabric_api(origin)}" in output
     assert "Leaving 1 other fabric-api-*.jar file(s) untouched" in output
-    assert read_mod_jar(game / "mods" / INSTALLED_JAR)["depends"]["minecraft"] == target
+    assert read_mod_jar(game / "mods" / INSTALLED_JAR)["depends"]["minecraft"] == bundle.dependency(target)
+    # The game folder's install says which Minecraft it is for in its JAR, which for the line 26.4 runs on 26.4 first.
     assert f"Moving this install from Minecraft {origin}" in output
 
 
@@ -667,8 +680,21 @@ def test_a_profile_with_a_game_folder_of_its_own_or_a_name_of_the_players_stays(
 ):
     separate = {"name": PROFILE_NAME, "lastVersionId": version_id(bundle, "26.3"), "gameDir": str(tmp_path / "own")}
     renamed = {"name": "RTX on 26.3", "lastVersionId": version_id(bundle, "26.3")}
+    # The same for a profile of the line's release before its hotfix, 26.4.
+    separate_earlier = {
+        "name": PROFILE_NAME,
+        "lastVersionId": "fabric-loader-0.20.1-26.4",
+        "gameDir": str(tmp_path / "own-26.4"),
+    }
+    renamed_earlier = {"name": "RTX on 26.4", "lastVersionId": "fabric-loader-0.20.1-26.4"}
     current = {"name": PROFILE_NAME, "lastVersionId": version_id(bundle, "26.4")}
-    profiles = {"fabric-loader-26.3": separate, "renamed": renamed, "fabric-loader-26.4": current}
+    profiles = {
+        "fabric-loader-26.3": separate,
+        "renamed": renamed,
+        "fabric-loader-26.4": separate_earlier,
+        "renamed-26.4": renamed_earlier,
+        "fabric-loader-26.4.1": current,
+    }
     path = computer.add_microsoft_launcher(profiles)
     before = path.read_bytes()
 
@@ -697,7 +723,7 @@ def test_what_an_install_for_a_version_the_release_does_not_build_left_is_kept(
     output = install(bundle, computer, minecraft, launcher="Microsoft")
 
     profiles = computer.microsoft_profiles()
-    assert sorted(profiles) == sorted(["fabric-loader-1.21.1", f"fabric-loader-{minecraft}"])
+    assert sorted(profiles) == sorted(["fabric-loader-1.21.1", f"fabric-loader-{RELEASE[minecraft]}"])
     assert profiles["fabric-loader-1.21.1"] == old_profile
     assert "Moved the Microsoft launcher profile" not in output
     assert names(mods) == sorted([old_api, bundle.fabric_api(minecraft), INSTALLED_JAR])
@@ -713,21 +739,21 @@ def test_the_menu_offers_to_move_a_microsoft_launcher_install_made_for_the_other
 
     assert question[1] == "Cursor: 26.3"
     items = menu(output, "Choose an action")
-    assert items[2] == "Item: Upgrade | move the install to Minecraft 26.4 | disabled=False"
+    assert items[2] == "Item: Upgrade | move the install to Minecraft 26.4.1 | disabled=False"
     assert "Item: Uninstall | remove installed mod files | disabled=False" in items
     assert f"Microsoft [Fabric] : {INSTALLED_JAR} ({bundle.build} for Minecraft 26.3)  [differs]" in output
-    assert "The mod is installed for Minecraft 26.3. Upgrade moves that install to Minecraft 26.4." in output
+    assert "The mod is installed for Minecraft 26.3. Upgrade moves that install to Minecraft 26.4.1." in output
 
 
 def everyday_computer(root: Path) -> tuple[Computer, Path]:
-    """A computer whose Microsoft launcher the player uses for Minecraft 26.4: its game folder, which an RTX Remix
-    install shares, holds two worlds 26.4 has saved and one that 26.3 saved last. Returns it with its saves folder."""
+    """A computer whose Microsoft launcher the player uses for Minecraft 26.4.1: its game folder, which an RTX Remix
+    install shares, holds two worlds 26.4.1 has saved and one that 26.3 saved last. Returns it with its saves folder."""
     computer = Computer(root)
     computer.add_microsoft_launcher()
     computer.add_fabric_installer()
     saves = computer.game("Microsoft") / "saves"
-    write_world(saves, "Survival", 5136)
-    write_world(saves, "Creative", 5136)
+    write_world(saves, "Survival", 5141)
+    write_world(saves, "Creative", 5141)
     write_world(saves, "Old World", 5023)
     return computer, saves
 
@@ -745,7 +771,7 @@ def test_a_new_install_beside_worlds_from_a_newer_minecraft_names_them_and_the_v
         "'Creative', 'Survival'. They stay as they are, for the Minecraft that saved them."
     ) in output
     assert (
-        "This download also carries Minecraft 26.4, which opens them: to play them with RTX Remix, run the installer "
+        "This download also carries Minecraft 26.4.1, which opens them: to play them with RTX Remix, run the installer "
         "again and choose it."
     ) in output
     assert tree(saves) == worlds
@@ -787,8 +813,8 @@ def test_the_bundles_pack_has_to_accept_the_chosen_minecraft(tmp_path: Path, com
 
     assert result.returncode == 1, result.stdout + result.stderr
     assert (
-        f"{PACK} in this download declares resource pack format 97, and Minecraft 26.4 has 104, so the game would turn "
-        "it off. It was not installed: this download's pack is not made for Minecraft 26.4."
+        f"{PACK} in this download declares resource pack format 97, and Minecraft 26.4.1 has 104, so the game would "
+        "turn it off. It was not installed: this download's pack is not made for Minecraft 26.4.1."
     ) in result.stdout
     assert "RTX Remix Materials was not installed. See the messages above." in result.stdout
     assert names(computer.game() / "resourcepacks") == []
@@ -813,7 +839,7 @@ def test_a_pack_left_from_a_release_for_one_version_is_reported_and_replaced_on_
     output = install(bundle, computer, "26.4", mode="Upgrade")
 
     assert (
-        f"The installed {PACK} declares resource pack format 97, and Minecraft 26.4 has 104, so the game turns it "
+        f"The installed {PACK} declares resource pack format 97, and Minecraft 26.4.1 has 104, so the game turns it "
         "off. Run the installer again with -ArtPack Install to replace it."
     ) in output
     assert installed.read_bytes() == old
@@ -863,7 +889,7 @@ def test_uninstall_removes_a_prism_install_of_either_version(
         f"version:{bundle.data_version(installed)}\r\n{resource_packs('vanilla')}\r\n"
     )
     # The instance and its worlds stay, on the Minecraft they were on.
-    assert read_pack(computer)["components"][0]["version"] == installed
+    assert read_pack(computer)["components"][0]["version"] == RELEASE[installed]
     assert tree(computer.game() / "saves") == world
 
 
@@ -918,8 +944,8 @@ def test_export_takes_the_instance_as_it_is_whichever_version_is_named(
         pack = json.loads(exported.read(f"{INSTANCE}/mmc-pack.json").decode("utf-8-sig"))
         readme = exported.read("README.txt").decode()
         entries = set(exported.namelist())
-    assert pack == installer_written_pack(installed, loader_version(bundle, installed))
-    assert f"Minecraft: {installed}" in readme.splitlines()
+    assert pack == installer_written_pack(RELEASE[installed], loader_version(bundle, installed))
+    assert f"Minecraft: {RELEASE[installed]}" in readme.splitlines()
     assert {
         f"{INSTANCE}/.minecraft/mods/{INSTALLED_JAR}",
         f"{INSTANCE}/.minecraft/mods/{bundle.fabric_api(installed)}",

@@ -102,8 +102,9 @@ def test_a_version_never_built_for_the_release_is_named_with_the_build_to_run(
 
     message = refusal(verify(root))
 
+    # The piece is named for the release its version builds against.
     assert (
-        f"Minecraft {missing} (fabric) has not been built for a release: "
+        f"Minecraft {pieces[missing].release} (fabric) has not been built for a release: "
         f"versions/{missing}/fabric/build/release-components.json is missing." in message
     )
     # What to run: that version's build, and only that one, or the one command that does everything.
@@ -121,7 +122,7 @@ def test_pieces_of_another_commit_are_refused(built: tuple[Path, dict[str, Any],
 
     message = refusal(verify(root))
 
-    assert f"Minecraft 26.4 (fabric) was built from commit {earlier} (build 0.1.4-" in message
+    assert f"Minecraft 26.4.1 (fabric) was built from commit {earlier} (build 0.1.4-" in message
     assert f"and the checkout is on {COMMIT}." in message
     assert "Minecraft 26.3 (fabric)" not in message
 
@@ -133,8 +134,9 @@ def test_pieces_of_other_uncommitted_changes_are_refused(built: tuple[Path, dict
 
     message = refusal(verify(root))
 
-    assert "Minecraft 26.4 (fabric) was built from other changes to the tracked files than the checkout holds now" in (
-        message
+    assert (
+        "Minecraft 26.4.1 (fabric) was built from other changes to the tracked files than the checkout holds now"
+        in (message)
     )
     # And pieces built from a tree with changes are refused once those changes are committed or reverted.
     pieces["26.4"].stamp(tree=TREE)
@@ -155,7 +157,7 @@ def test_a_piece_rebuilt_after_its_record_is_refused(
 
     message = refusal(verify(root))
 
-    assert f"Minecraft 26.4 (fabric): the {what} {jar.name} has changed since its release build" in message
+    assert f"Minecraft 26.4.1 (fabric): the {what} {jar.name} has changed since its release build" in message
 
 
 @windows
@@ -169,7 +171,7 @@ def test_a_missing_piece_is_named(built: tuple[Path, dict[str, Any], dict[str, P
 
     message = refusal(verify(root))
 
-    assert f"Minecraft 26.4 (fabric): the {what} {jar.name} is missing." in message
+    assert f"Minecraft 26.4.1 (fabric): the {what} {jar.name} is missing." in message
 
 
 @windows
@@ -182,7 +184,7 @@ def test_a_record_of_another_mod_version_is_refused(built: tuple[Path, dict[str,
     message = refusal(verify(root))
 
     assert (
-        "versions/26.4/fabric/build/release-components.json records Minecraft 26.4 (fabric) of mod version 0.1.3"
+        "versions/26.4/fabric/build/release-components.json records Minecraft 26.4.1 (fabric) of mod version 0.1.3"
         in (message)
     )
 
@@ -200,16 +202,17 @@ def test_a_jar_whose_runtime_is_not_the_bundles_is_refused(
 
     assert "the self-contained JARs do not all carry the runtime staged at" in message
     jar = pieces[different].packaged_jar.name
-    assert f"Minecraft {different} (fabric): {jar} holds another native/remix-sdk-win64/d3d9.dll." in message
+    release = pieces[different].release
+    assert f"Minecraft {release} (fabric): {jar} holds another native/remix-sdk-win64/d3d9.dll." in message
     other = next(version for version in BOTH if version != different)
-    assert f"Minecraft {other} (fabric):" not in message
+    assert f"Minecraft {pieces[other].release} (fabric):" not in message
 
 
 @windows
 def test_a_runtime_that_lacks_or_adds_a_file_is_refused(
     built: tuple[Path, dict[str, Any], dict[str, Piece]], tmp_path: Path
 ):
-    root, _, _ = built
+    root, _, pieces = built
     runtime = write_runtime(tmp_path / "runtime")
     (runtime / "native" / "rtx.conf").unlink()
     (runtime / "native" / "extra.dll").write_bytes(b"extra")
@@ -217,7 +220,7 @@ def test_a_runtime_that_lacks_or_adds_a_file_is_refused(
     message = refusal(verify(root, runtime=runtime))
 
     for version in BOTH:
-        assert f"Minecraft {version} (fabric):" in message
+        assert f"Minecraft {pieces[version].release} (fabric):" in message
     assert "lacks native/extra.dll" in message
     assert "also holds native/rtx.conf" in message
 

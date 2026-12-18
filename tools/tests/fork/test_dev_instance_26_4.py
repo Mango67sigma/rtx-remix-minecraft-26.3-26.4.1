@@ -4,7 +4,11 @@
 """The development Prism instance for the 26.4 Fabric target, selected with --minecraft-version 26.4: an instance of
 its own beside the default version's, its pins, its JDK 25, the Gradle tasks that prepare it, its Fabric API, and the
 development and packaged installs into it. test_dev_instances.py holds the rule that gives every version its own
-instance."""
+instance.
+
+The version is the release line of Minecraft 26.4 and launches the hotfix it builds against, 26.4.1. The instance is
+named for the line, so the one the tools made for 26.4 is the same instance: the next write of its mmc-pack.json moves
+it to 26.4.1, which opens and upgrades the worlds 26.4 saved."""
 
 import json
 import re
@@ -24,6 +28,7 @@ from rtx_tools.prism_launcher import PrismLauncher
 from .target import FORK_TARGET, registry_for
 
 TARGET = "26.4"
+RELEASE = "26.4.1"
 INSTANCE_ID = "rtx-remix-dev-mc26.4"
 REGISTRY = registry_for(TARGET)
 FABRIC = REGISTRY.get("fabric")
@@ -48,21 +53,55 @@ def test_26_4_is_another_version_than_the_default_so_it_has_its_own_instance(tmp
     layout = prism.launcher_layout(exe, checkout_data, tmp_path / "checkout")
 
     assert REGISTRY.default_version == FORK_TARGET
+    # The ID names the line; the name names the release the instance runs.
     assert layout.instance_id == INSTANCE_ID
-    assert layout.instance_name == "RTX Remix Dev (Minecraft 26.4)"
+    assert layout.instance_name == "RTX Remix Dev (Minecraft 26.4.1)"
     assert layout.game_dir == checkout_data / "instances" / INSTANCE_ID / ".minecraft"
 
 
-def test_the_instance_pins_26_4_on_fabric_loader_from_the_catalog(tmp_path):
+def test_the_instance_pins_26_4_1_on_fabric_loader_from_the_catalog(tmp_path):
     prism.write_instance(tmp_path, java=Path("C:/jdk/bin/javaw.exe"), jvm_args=[])
 
     pack = json.loads((tmp_path / "instances" / INSTANCE_ID / "mmc-pack.json").read_text(encoding="utf-8"))
-    # No LWJGL component: Prism adds the one Minecraft 26.4's metadata suggests, 3.4.3-mojang, which is not 26.3's.
+    # No LWJGL component: Prism adds the one Minecraft 26.4.1's metadata suggests, 3.4.3-mojang, which is not 26.3's.
     assert pack["components"] == [
-        {"cachedName": "Minecraft", "important": True, "uid": "net.minecraft", "version": "26.4"},
+        {"cachedName": "Minecraft", "important": True, "uid": "net.minecraft", "version": RELEASE},
         {"cachedName": "Fabric Loader", "uid": "net.fabricmc.fabric-loader", "version": "0.20.1"},
     ]
     assert not (tmp_path / "instances" / "rtx-remix-dev").exists()
+
+
+def test_the_instance_the_tools_made_for_26_4_goes_on_to_26_4_1_with_its_worlds(tmp_path):
+    # The instance as Prism saved it after a launch on 26.4, with the LWJGL and Intermediary Mappings of 26.4, a
+    # component the developer added, and a world 26.4 saved.
+    instance = tmp_path / "instances" / INSTANCE_ID
+    world = instance / ".minecraft" / "saves" / "rtx-benchmark" / "level.dat"
+    world.parent.mkdir(parents=True)
+    world.write_bytes(b"a world 26.4 saved")
+    saved = {
+        "components": [
+            {"cachedName": "LWJGL 3", "dependencyOnly": True, "uid": "org.lwjgl3", "version": "3.4.3-mojang"},
+            {"cachedName": "Minecraft", "important": True, "uid": "net.minecraft", "version": "26.4"},
+            {"cachedName": "Intermediary Mappings", "dependencyOnly": True, "uid": "net.fabricmc.intermediary"},
+            {"cachedName": "Fabric Loader", "uid": "net.fabricmc.fabric-loader", "version": "0.20.1"},
+        ],
+        "formatVersion": 1,
+    }
+    (instance / "mmc-pack.json").write_text(json.dumps(saved), encoding="utf-8")
+    (instance / "instance.cfg").write_text("InstanceType=OneSix\nname=RTX Remix Dev (Minecraft 26.4)\n", "utf-8")
+
+    game_dir = prism.write_instance(tmp_path, java=Path("C:/jdk/bin/javaw.exe"), jvm_args=[])
+
+    # The same instance, now pinned to 26.4.1 alone: Prism resolves LWJGL and the mappings of 26.4.1 itself.
+    assert game_dir == instance / ".minecraft"
+    assert sorted(path.name for path in (tmp_path / "instances").iterdir()) == [INSTANCE_ID]
+    pack = json.loads((instance / "mmc-pack.json").read_text(encoding="utf-8"))
+    assert [(component["uid"], component["version"]) for component in pack["components"]] == [
+        ("net.minecraft", RELEASE),
+        ("net.fabricmc.fabric-loader", "0.20.1"),
+    ]
+    assert "name=RTX Remix Dev (Minecraft 26.4.1)" in (instance / "instance.cfg").read_text("utf-8").splitlines()
+    assert world.read_bytes() == b"a world 26.4 saved"
 
 
 @pytest.fixture
@@ -99,7 +138,7 @@ def test_check_needs_a_jdk_25(launcher, monkeypatch, tmp_path, java_home):
     home = None if java_home is None else write_jdk(tmp_path / "jdk-21", version=java_home)
     monkeypatch.setattr(runner, "detect_java_home", lambda: home)
 
-    with pytest.raises(LaunchBlocked, match=re.escape("Minecraft 26.4 in Prism needs a 64-bit JDK 25 for win64")):
+    with pytest.raises(LaunchBlocked, match=re.escape("Minecraft 26.4.1 in Prism needs a 64-bit JDK 25 for win64")):
         launcher.check()
 
 
@@ -187,10 +226,10 @@ def test_prepare_builds_the_26_4_fabric_module_and_installs_its_fabric_api(launc
     assert [(call["mod_jar"], call["game_dir"]) for call in installs] == [(mod_jar, launcher.game_dir)]
     mods = launcher.game_dir / "mods"
     assert {path.name: path.read_bytes() for path in mods.iterdir()} == {
-        "fabric-api-0.169.4+26.4.jar": b"fabric api for 26.4"
+        "fabric-api-0.169.5+26.4.1.jar": b"fabric api for 26.4"
     }
     pack = json.loads((launcher.game_dir.parent / "mmc-pack.json").read_text(encoding="utf-8"))
-    assert [component["version"] for component in pack["components"]] == ["26.4", "0.20.1"]
+    assert [component["version"] for component in pack["components"]] == [RELEASE, "0.20.1"]
     # The default version's instance keeps its mods, options and world: a 26.4 launch never reaches into it.
     assert {path: path.read_bytes() for path in default_instance} == default_instance
     assert not (launcher.game_dir.parent.parent / "rtx-remix-dev" / "mmc-pack.json").exists()
@@ -240,16 +279,17 @@ def test_prepare_packaged_installs_the_26_4_release_jar_into_the_26_4_instance(l
         "--quiet",
     ]
     assert migration[migration.index("-McDir") + 1] == str(launcher.game_dir)
-    assert migration[migration.index("-MinecraftVersion") + 1] == "26.4"
+    # The migration selects the version by the release it installs.
+    assert migration[migration.index("-MinecraftVersion") + 1] == RELEASE
     mods = launcher.game_dir / "mods"
     assert {path.name: path.read_bytes() for path in mods.iterdir()} == {
-        "fabric-api-0.169.4+26.4.jar": b"fabric api for 26.4",
+        "fabric-api-0.169.5+26.4.1.jar": b"fabric api for 26.4",
         "rtx-remix-renderer-fabric.jar": packaged.read_bytes(),
     }
     assert {path: path.read_bytes() for path in default_instance} == default_instance
 
 
-def test_a_first_26_4_launch_waits_for_prism_to_download_26_4_whatever_26_3_has(launcher):
+def test_a_first_26_4_launch_waits_for_prism_to_download_26_4_1_whatever_26_3_and_26_4_have(launcher):
     data_dir = launcher.data_dir
 
     def client_jar(version: str) -> Path:
@@ -264,9 +304,12 @@ def test_a_first_26_4_launch_waits_for_prism_to_download_26_4_whatever_26_3_has(
     touch(data_dir / "instances" / "rtx-remix-dev" / ".minecraft" / "logs" / "latest.log")
     assert launcher._first_launch()
 
-    touch(client_jar(TARGET))
-    assert launcher._first_launch()
+    # The instance ran 26.4 before the line moved to its hotfix: Prism has yet to download 26.4.1.
+    touch(client_jar("26.4"))
     touch(launcher.game_dir / "logs" / "latest.log")
+    assert launcher._first_launch()
+
+    touch(client_jar(RELEASE))
     assert not launcher._first_launch()
 
 
@@ -309,7 +352,7 @@ def test_install_takes_the_26_4_development_jar_and_migrates_packs_for_26_4(
 
     assert (game / "mods" / "rtx-remix-renderer-fabric.jar").read_bytes() == b"the 26.4 mod"
     args = migration.call_args.args[0]
-    assert args[args.index("-MinecraftVersion") + 1] == "26.4"
+    assert args[args.index("-MinecraftVersion") + 1] == RELEASE
     assert args[-2:] == ["-ModLoader", "Fabric"]
     output = capsys.readouterr().out
     assert "fabric-api >=0.169.4+26.4 (https://modrinth.com/mod/fabric-api)" in output
@@ -327,7 +370,7 @@ def test_a_packaged_install_finds_the_26_4_jar_and_not_the_26_3_one(installation
     assert (game / "mods" / "rtx-remix-renderer-fabric.jar").read_bytes() == packaged.read_bytes()
     assert packaged.parent != other.parent
     args = migration.call_args.args[0]
-    assert args[args.index("-MinecraftVersion") + 1] == "26.4"
+    assert args[args.index("-MinecraftVersion") + 1] == RELEASE
 
 
 def test_the_pack_migration_lists_no_fabric_pack_for_26_4(tmp_path):

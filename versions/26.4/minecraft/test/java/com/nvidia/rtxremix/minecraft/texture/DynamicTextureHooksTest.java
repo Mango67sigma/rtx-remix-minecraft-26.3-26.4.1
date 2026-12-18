@@ -96,7 +96,7 @@ class DynamicTextureHooksTest {
         deviceField = RenderSystem.class.getDeclaredField("DEVICE");
         deviceField.setAccessible(true);
         deviceBefore = deviceField.get(null);
-        deviceField.set(null, new FrontendGpuDevice(backend, new GpuDebugOptions(0, false, false, false, false, true)));
+        deviceField.set(null, new FrontendGpuDevice(backend, debugOptionsAllOff()));
 
         // The constructor builds and registers the missing texture; no test here reads a resource.
         textures = new TextureManager(null);
@@ -307,6 +307,21 @@ class DynamicTextureHooksTest {
 
     private static <T> T fake(Class<T> type, InvocationHandler handler) {
         return type.cast(Proxy.newProxyInstance(type.getClassLoader(), new Class<?>[] {type}, handler));
+    }
+
+    /**
+     * Debug options with every option off, for the device the test installs. The frontend
+     * device reads only strict validation from them, which only its render passes consult, and
+     * no test here opens one. The record is allocated rather than constructed because its
+     * constructor differs between the releases this version's JAR runs on: Minecraft 26.4.1
+     * dropped the debug-label option that 26.4 takes.
+     */
+    private static GpuDebugOptions debugOptionsAllOff() throws Exception {
+        Field field = Class.forName("sun.misc.Unsafe").getDeclaredField("theUnsafe");
+        field.setAccessible(true);
+        Object unsafe = field.get(null);
+        return (GpuDebugOptions) unsafe.getClass().getMethod("allocateInstance", Class.class)
+                .invoke(unsafe, GpuDebugOptions.class);
     }
 
     /** A glyph that uploads the way a TrueType glyph does: its image, written at the slot it is given. */

@@ -1,8 +1,9 @@
 # SPDX-FileCopyrightText: Copyright (c) 2026 the rtx-remix-minecraft-26.3 contributors.
 # SPDX-License-Identifier: Apache-2.0
 
-"""options.txt as the tools write it into the 26.4 instance: the layout 26.3 has, stamped with 26.4's own data
-version. test_options_26_3.py holds what the layout is; this holds what differs for 26.4 and that the rest does not."""
+"""options.txt as the tools write it into the 26.4 instance: the layout 26.3 has, stamped with the data version of the
+release the version launches, the hotfix 26.4.1. test_options_26_3.py holds what the layout is; this holds what differs
+for 26.4 and that the rest does not."""
 
 import json
 import tempfile
@@ -41,12 +42,24 @@ class WriteOptionsTests(unittest.TestCase):
         runner.write_options({"render": {}} if config is None else config, **kwargs)
         return self.options_path.read_text(encoding="utf-8")
 
-    def test_a_new_file_is_stamped_with_26_4s_data_version(self):
+    def test_a_new_file_is_stamped_with_26_4_1s_data_version(self):
         options = self.written()
 
-        # world_version in 26.4's version.json, which the game stamps into the options.txt it saves.
-        self.assertEqual((EARLIER_DATA_VERSION, DATA_VERSION), (5023, 5136))
-        self.assertEqual(options.splitlines()[0], "version:5136")
+        # world_version in 26.4.1's version.json, which the game stamps into the options.txt it saves.
+        self.assertEqual((EARLIER_DATA_VERSION, DATA_VERSION), (5023, 5141))
+        self.assertEqual(options.splitlines()[0], "version:5141")
+
+    def test_a_file_26_4_stamped_before_the_hotfix_is_restamped_for_26_4_1(self):
+        # The instance the tools made for 26.4 moves to 26.4.1 and keeps its options.
+        self.options_path.write_text(
+            'version:5136\ngraphicsPreset:"custom"\nkey_key.jump:key.keyboard.space\n', encoding="utf-8"
+        )
+
+        options = self.written()
+
+        self.assertEqual(options.splitlines()[0], "version:5141")
+        self.assertEqual(options.count("version:"), 1)
+        self.assertEqual(options_value(options, "key_key.jump"), "key.keyboard.space")
 
     def test_the_layout_is_the_one_26_3_has(self):
         self.assertTrue(runner.options_split_graphics())
@@ -89,9 +102,8 @@ class WriteOptionsTests(unittest.TestCase):
         self.assertEqual(options_value(options, "graphicsPreset"), '"fancy"')
         self.assertEqual(options_value(options, "key_key.jump"), "key.keyboard.space")
 
-    def test_a_data_version_26_4_or_a_later_game_wrote_is_left_alone(self):
-        # 5138 is the second release candidate of 26.4.1.
-        for version in (str(DATA_VERSION), "5138"):
+    def test_a_data_version_26_4_1_or_a_later_game_wrote_is_left_alone(self):
+        for version in (str(DATA_VERSION), str(DATA_VERSION + 1)):
             with self.subTest(version=version):
                 self.options_path.write_text(f'version:{version}\ngraphicsPreset:"custom"\n', encoding="utf-8")
 
@@ -119,7 +131,7 @@ def test_each_versions_options_carry_its_own_stamp_side_by_side(tmp_path, monkey
         version: (tmp_path / version / "options.txt").read_text(encoding="utf-8").splitlines()[0]
         for version in (FORK_TARGET, TARGET)
     }
-    assert stamps == {FORK_TARGET: "version:5023", TARGET: "version:5136"}
+    assert stamps == {FORK_TARGET: "version:5023", TARGET: "version:5141"}
 
 
 def test_a_main_menu_launch_of_26_4_stages_and_stamps_for_26_4_and_says_so(
@@ -149,8 +161,8 @@ def test_a_main_menu_launch_of_26_4_stages_and_stamps_for_26_4_and_says_so(
     assert fake_launcher.prepared == [("win64", True)]
     assert len(fake_launcher.requests) == 1
     options = (run_dir / "options.txt").read_text(encoding="utf-8")
-    assert options.splitlines()[0] == "version:5136"
+    assert options.splitlines()[0] == "version:5141"
     assert options_value(options, "resourcePacks") == '["vanilla","file/rtx-remix-art"]'
     staged = json.loads((run_dir / "resourcepacks" / "rtx-remix-art" / "pack.mcmeta").read_text(encoding="utf-8"))
     assert staged == {"pack": {"description": "PBR", "min_format": 104, "max_format": 104}}
-    assert "Launching Minecraft 26.4 (main menu): sdk=release/win64" in capsys.readouterr().out
+    assert "Launching Minecraft 26.4.1 (main menu): sdk=release/win64" in capsys.readouterr().out

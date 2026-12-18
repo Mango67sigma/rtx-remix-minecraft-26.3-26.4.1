@@ -230,11 +230,15 @@
       "defaultLoader": "fabric",
       "sourceBase": "26.3",
       "minecraft": {
-        "version": "26.4",
+        "version": "26.4.1",
         "module": "versions/26.4/minecraft",
-        "versionRange": "[26.4,26.4.1)",
+        "versionRange": "[26.4,26.4.1]",
+        "acceptedVersions": [
+          "26.4",
+          "26.4.1"
+        ],
         "javaTarget": 25,
-        "dataVersion": 5136,
+        "dataVersion": 5141,
         "hostGraphicsBackend": "opengl",
         "resourcePackFormat": 104
       },
@@ -281,7 +285,7 @@
           },
           "api": {
             "coordinate": "net.fabricmc.fabric-api:fabric-api",
-            "version": "0.169.4+26.4",
+            "version": "0.169.5+26.4.1",
             "versionRange": ">=0.169.4+26.4"
           },
           "metadataFile": "fabric.mod.json",

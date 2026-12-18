@@ -3,7 +3,9 @@
 
 """A benchmark of the 26.4 target, selected with --minecraft-version 26.4: the Gradle tasks it builds with, the
 Minecraft version its result records, and what the commands that read results make of two versions in one results
-folder. A run of one version is never evidence for the other, and comparing one with the other says so."""
+folder. A run of one version is never evidence for the other, and comparing one with the other says so. The version is
+the release line of Minecraft 26.4 and launches the hotfix it builds against, so a result records exactly that
+release, 26.4.1, and a run of 26.4 from before the hotfix is evidence for neither."""
 
 import json
 import subprocess
@@ -19,6 +21,8 @@ from rtx_tools.benchmark import runner, util
 from .target import FORK_TARGET, catalog_building
 
 TARGET = "26.4"
+# The Minecraft release a run of the target launches and records.
+RELEASE = "26.4.1"
 CAMERA_PATH = {
     "version": 1,
     "interpolation": "catmull-rom",
@@ -64,7 +68,7 @@ def test_the_run_plan_builds_and_records_the_26_4_target(tmp_path):
     ):
         plan = runner.benchmark_run_plan(args)
 
-    assert plan["minecraftVersion"] == "26.4"
+    assert plan["minecraftVersion"] == RELEASE
     assert plan["modLoader"] == "fabric"
     assert plan["build"]["task"] == ":versions:26.4:fabric:package"
     assert plan["build"]["args"] == [
@@ -119,10 +123,10 @@ def test_the_result_records_the_version_it_measured(tmp_path, fake_launcher, mon
         source={"type": "local"},
     )
 
-    assert manifest["config"]["minecraftVersion"] == "26.4"
+    assert manifest["config"]["minecraftVersion"] == RELEASE
     assert manifest["config"]["modLoader"] == "fabric"
-    assert json.loads((tmp_path / "manifest.json").read_text(encoding="utf-8"))["config"]["minecraftVersion"] == "26.4"
-    assert cli.minecraft_version_of(manifest) == "26.4"
+    assert json.loads((tmp_path / "manifest.json").read_text(encoding="utf-8"))["config"]["minecraftVersion"] == RELEASE
+    assert cli.minecraft_version_of(manifest) == RELEASE
     # The same call for the default version records that one: the stamp follows the selection, not a constant.
     monkeypatch.setenv("RTXREMIX_MINECRAFT_VERSION", FORK_TARGET)
     assert runner.config_for_run({"modLoader": "fabric"}, ci=False)["minecraftVersion"] == FORK_TARGET
@@ -134,34 +138,38 @@ def run_of(version: str | None, run_id: str = "run") -> dict:
 
 
 def test_comparing_runs_of_two_minecraft_versions_says_so():
-    assert cli.minecraft_mismatch(run_of(FORK_TARGET), run_of(TARGET)) == "A measured Minecraft 26.3, B Minecraft 26.4"
-    assert cli.minecraft_mismatch(run_of(TARGET), run_of(TARGET)) is None
+    assert (
+        cli.minecraft_mismatch(run_of(FORK_TARGET), run_of(RELEASE)) == "A measured Minecraft 26.3, B Minecraft 26.4.1"
+    )
+    assert cli.minecraft_mismatch(run_of(RELEASE), run_of(RELEASE)) is None
+    # A run from before the line moved to its hotfix measured another game.
+    assert cli.minecraft_mismatch(run_of("26.4"), run_of(RELEASE)) == "A measured Minecraft 26.4, B Minecraft 26.4.1"
     # A manifest from before the tools recorded the version measured one nobody can name now.
-    assert cli.minecraft_mismatch(run_of(None), run_of(TARGET)) is None
+    assert cli.minecraft_mismatch(run_of(None), run_of(RELEASE)) is None
     assert cli.minecraft_mismatch(run_of(None), run_of(None)) is None
 
 
 def test_compare_warns_about_two_minecraft_versions_before_the_table(monkeypatch, capsys):
-    runs = {"a": run_of(FORK_TARGET, "a"), "b": run_of(TARGET, "b")}
+    runs = {"a": run_of(FORK_TARGET, "a"), "b": run_of(RELEASE, "b")}
     monkeypatch.setattr(cli, "resolve_run", runs.__getitem__)
     monkeypatch.setattr(cli.catalog, "write_dashboard", Mock())
 
     assert cli.cmd_compare(SimpleNamespace(a="a", b="b")) == 0
 
     lines = capsys.readouterr().out.splitlines()
-    assert lines[0] == "WARNING: A measured Minecraft 26.3, B Minecraft 26.4"
+    assert lines[0] == "WARNING: A measured Minecraft 26.3, B Minecraft 26.4.1"
     assert "Avg FPS" in lines[1]
 
 
 def test_list_names_the_version_each_run_measured(monkeypatch, capsys):
-    runs = [run_of(FORK_TARGET, "20261215_100000"), run_of(TARGET, "20261215_110000"), run_of(None, "20261101_090000")]
+    runs = [run_of(FORK_TARGET, "20261215_100000"), run_of(RELEASE, "20261215_110000"), run_of(None, "20261101_090000")]
     monkeypatch.setattr(cli.catalog, "write_dashboard", lambda: {"runs": runs})
 
     assert cli.cmd_list(SimpleNamespace(limit=0)) == 0
 
     listed = {line.split()[0]: line for line in capsys.readouterr().out.splitlines()}
     assert listed["20261215_100000"].endswith("  Minecraft 26.3")
-    assert listed["20261215_110000"].endswith("  Minecraft 26.4")
+    assert listed["20261215_110000"].endswith("  Minecraft 26.4.1")
     assert "Minecraft" not in listed["20261101_090000"]
 
 
@@ -187,14 +195,15 @@ def write_result(project: Path, run_id: str, version: str, commit: str) -> None:
 
 def test_a_run_is_live_evidence_only_for_the_version_it_measured(tmp_path):
     write_result(tmp_path, "20261215_100000", FORK_TARGET, "abc")
-    write_result(tmp_path, "20261215_110000", TARGET, "abc")
-    # A later run of the other version does not stand in for this one.
+    write_result(tmp_path, "20261215_110000", RELEASE, "abc")
+    # A later run of the other version does not stand in for this one, nor does one of 26.4 before its hotfix.
     write_result(tmp_path, "20261215_120000", FORK_TARGET, "abc")
+    write_result(tmp_path, "20261215_130000", "26.4", "abc")
 
-    evidence = target_status._benchmark_evidence(tmp_path, "abc", TARGET, "fabric")
+    evidence = target_status._benchmark_evidence(tmp_path, "abc", RELEASE, "fabric")
     other = target_status._benchmark_evidence(tmp_path, "abc", FORK_TARGET, "fabric")
 
-    assert evidence is not None and (evidence["run"], evidence["minecraftVersion"]) == ("20261215_110000", "26.4")
+    assert evidence is not None and (evidence["run"], evidence["minecraftVersion"]) == ("20261215_110000", RELEASE)
     assert other is not None and (other["run"], other["minecraftVersion"]) == ("20261215_120000", "26.3")
     assert target_status._benchmark_evidence(tmp_path, "abc", "1.21.1", "fabric") is None
 
@@ -213,8 +222,9 @@ def test_target_status_reports_the_26_4_modules_own_artifact_and_tasks(tmp_path)
 
     report = target_status.report(project, minecraft_version=TARGET)
 
+    # The report names the release the version builds against; the version is selected by its key.
     assert report["target"] == {
-        "minecraftVersion": "26.4",
+        "minecraftVersion": RELEASE,
         "supportTier": "active",
         "defaultLoader": "fabric",
         "built": True,
@@ -228,7 +238,7 @@ def test_target_status_reports_the_26_4_modules_own_artifact_and_tasks(tmp_path)
         "-PmcVersion=26.4",
         "-Ploader=fabric",
     ]
-    assert fabric["live"]["minecraftVersion"] == "26.4"
+    assert fabric["live"]["minecraftVersion"] == RELEASE
 
 
 def doctor_for(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *built: str) -> dict:
@@ -243,7 +253,7 @@ def test_doctor_names_the_version_it_checks_once_the_checkout_builds_it(tmp_path
     report = doctor_for(tmp_path, monkeypatch, FORK_TARGET, TARGET)
 
     check = next(check for check in report["checks"] if check["name"] == "minecraft")
-    assert (check["status"], check["detail"], check["version"]) == ("ok", "Minecraft 26.4", "26.4")
+    assert (check["status"], check["detail"], check["version"]) == ("ok", "Minecraft 26.4.1", RELEASE)
 
 
 @pytest.mark.usefixtures("isolated_tools_config", "fake_launcher")

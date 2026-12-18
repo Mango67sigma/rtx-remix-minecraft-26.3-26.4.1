@@ -164,6 +164,46 @@ def fabricTest = tasks.register('fabricTest', Test) {
 // as a mod there, so it runs apart from fabricTest, in a game directory of
 // its own under build/.
 def fabricDistantHorizonsTestDir = layout.buildDirectory.dir('fabricDistantHorizonsTest')
+
+// The Minecraft release Fabric Loader reports to fabricDistantHorizonsTest,
+// or null to report the one the version builds against. A Distant Horizons
+// build depends on the exact Minecraft releases it runs on, and a version
+// whose JAR runs on more than one release (minecraft.acceptedVersions) builds
+// against the newest, which that Distant Horizons build may not name:
+// Distant Horizons 3.4.1-26.4 depends on 26.4 alone, and the 26.4 line builds
+// against 26.4.1, with which Fabric Loader refuses to start it. The capture
+// mixins target Distant Horizons' own classes, whose bytes do not depend on
+// the game, so the test applies them as on a player's computer with that
+// Distant Horizons: Fabric Loader is told that the game is the newest release
+// the JAR accepts that the Distant Horizons jar names (fabric.gameVersion),
+// while the game's classes stay those the version builds against. Nothing
+// changes when the jar names that release itself, as for 26.3.
+def distantHorizonsGameVersion = { ->
+    def jar = configurations.distantHorizonsTestRuntime.resolvedConfiguration.resolvedArtifacts.find {
+        it.moduleVersion.id.group == 'maven.modrinth' && it.moduleVersion.id.name == 'distanthorizons'
+    }?.file
+    if (jar == null) {
+        return null
+    }
+    def named = new java.util.zip.ZipFile(jar).withCloseable { zip ->
+        def entry = zip.getEntry('fabric.mod.json')
+        entry == null ? null : new groovy.json.JsonSlurper().parse(zip.getInputStream(entry), 'UTF-8')
+    }?.depends?.minecraft
+    def releases = (named instanceof List ? named : [named]).findAll { it != null }*.toString()
+    if (releases.contains(minecraftVersion)) {
+        return null
+    }
+    def accepted = gradle.ext.targetState.minecraft.acceptedVersions ?: [minecraftVersion]
+    def release = accepted.reverse().find { releases.contains(it) }
+    if (release == null) {
+        throw new GradleException(
+                "${jar.name} depends on Minecraft ${releases.join(', ') ?: '(none named)'}, and the JAR of " +
+                "Minecraft ${gradle.ext.minecraftVersionId} runs on ${accepted.join(', ')}: no release of both " +
+                'to apply the Distant Horizons capture mixins on')
+    }
+    release
+}
+
 def fabricDistantHorizonsTest = tasks.register('fabricDistantHorizonsTest', Test) {
     group = 'verification'
     description = 'Applies the Distant Horizons capture mixins to the Distant Horizons jar under Fabric Loader.'
@@ -177,6 +217,13 @@ def fabricDistantHorizonsTest = tasks.register('fabricDistantHorizonsTest', Test
     workingDir = fabricDistantHorizonsTestDir.get().asFile
     doFirst {
         fabricDistantHorizonsTestDir.get().asFile.mkdirs()
+        def release = distantHorizonsGameVersion()
+        if (release != null) {
+            systemProperty 'fabric.gameVersion', release
+            logger.lifecycle("Fabric Loader reports Minecraft ${release} to the Distant Horizons " +
+                    "capture tests: the Distant Horizons jar names it, and Minecraft ${minecraftVersion} " +
+                    'supplies the game classes.')
+        }
     }
 }
 
