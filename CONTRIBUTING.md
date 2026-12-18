@@ -865,7 +865,7 @@ the x64 C++ tools:
 5. Check them as the workflow does, from the repository root:
 
    ```powershell
-   powershell -NoProfile -File .github\scripts\validate-project-state.ps1 -ReleaseAssetsDirectory build\release-assets
+   powershell -NoProfile -ExecutionPolicy Bypass -File .github\scripts\validate-project-state.ps1 -ReleaseAssetsDirectory build\release-assets
    ```
 
 6. Keep that build's `build\native\win64\remixbridge.dll` and
