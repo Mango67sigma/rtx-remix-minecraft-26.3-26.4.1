@@ -344,7 +344,10 @@ packs. That is the one case where the installer creates a missing
 list. Keep the pack ticked when you move an install to 26.4.1: the pack an
 earlier release installed was made for 26.3 alone, and 26.4 and 26.4.1 turn
 it off, while this archive's pack is made for both versions. The installer
-warns when it leaves such a pack in place.
+warns when it leaves such a pack in place. Where 26.4 or 26.4.1 has turned
+such a pack off already, as when the Microsoft launcher's game folder is
+shared with them, the installer turns this archive's pack on again in its
+place; a pack you turned off in a Minecraft that accepts it stays off.
 
 The installer never replaces or changes `saves\NVIDIA RTX Demo`, since it may
 hold your progress. For a fresh copy of the showcase world, rename or delete
@@ -433,7 +436,7 @@ if you are wiping it anyway.
 | Minecraft 26.4.1 does not start, and Fabric Loader names Distant Horizons | Distant Horizons 3.4.1 starts only on Minecraft 26.4. The installer keeps an install that holds it on 26.4, but not one that was on 26.4.1 already, and it sees only the mods in `mods\` when it runs. Remove Distant Horizons from `mods\`, or keep an instance on 26.4 for it as Minecraft 26.3 Or 26.4 describes |
 | `Fabric Loader will not start Minecraft` ... `with it while it stays in` | A mod in that `mods\` folder names only other Minecraft releases than the one the installer set up, and the game does not start while it is there. Remove it, or replace it with its build for that Minecraft |
 | `Keeping this install on Minecraft 26.4` | A mod in `mods\` starts only on 26.4, so the install stays on 26.4 rather than move to 26.4.1. The mod for 26.4 runs on 26.4 too. Run the installer again once those mods have a build for 26.4.1 |
-| `so the game turns it off`, about an installed RTX Remix Materials pack | The pack was installed by an earlier release, for one Minecraft version alone. Run the installer again with RTX Remix Materials ticked, or with `-ArtPack Install`, to replace it with this archive's |
+| `so the game turns it off`, about an installed RTX Remix Materials pack | The pack was installed by an earlier release, for one Minecraft version alone. Run the installer again with RTX Remix Materials ticked, or with `-ArtPack Install`, to replace it with this archive's, which it turns on again where the game turned the old one off |
 | `this download's pack is not made for Minecraft` | The archive's RTX Remix Materials pack does not declare the chosen version's resource pack format, so the game would turn it off. The mod is installed without the pack. Download the release's installer bundle again; if the message stays, report it |
 | Windows SmartScreen warns about the Prism Launcher download | Prism Launcher is open-source and is not signed by Microsoft. Choose More info, then Run anyway. You can also install it yourself from <https://prismlauncher.org>, start it once, then re-run `install.bat`, which detects it |
 | The installer does not find your Prism Launcher, such as a portable copy | At the launcher question, choose Use a Prism I already have and enter the folder holding `prismlauncher.exe`. Later runs remember that Prism. A headless run takes `-PrismDataDir` instead |

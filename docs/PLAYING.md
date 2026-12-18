@@ -357,7 +357,9 @@ has the mod; choose Install to use the other launcher. Your worlds, settings, an
 profiles you have edited are kept, profiles you never changed take the new
 release's defaults, and profiles added by the new release are placed beside
 them. With RTX Remix Materials ticked, an installed copy is replaced with the
-release's and stays on or off as you left it. The showcase world is never
+release's and stays on or off as you left it, unless a newer Minecraft turned
+it off because an earlier release made it for 26.3 alone: the installer then
+turns the release's on again. The showcase world is never
 replaced, since it may hold your progress: for a fresh copy, rename or delete
 `saves\NVIDIA RTX Demo` and run the installer again with the world ticked.
 To restore a shipped profile's default, delete that profile file and relaunch.

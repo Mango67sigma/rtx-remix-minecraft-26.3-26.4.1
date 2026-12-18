@@ -4728,22 +4728,15 @@ function Get-InstalledArtPacks {
         Where-Object { $_.Name -match $script:ART_PACK_PATTERN })
 }
 
-function Get-ArtPackFormatProblem {
+function Get-ArtPackFormats {
     <#
-      Fork: why the selected Minecraft would turn the Materials pack at $Path
-      off, as the end of a sentence about it, or $null when it accepts the
-      pack or nothing says. A pack declares the resource pack formats it
-      supports in its pack.mcmeta, and the game drops from options.txt a pack
-      whose formats leave its own out. One Materials zip serves every
-      Minecraft version of a release by declaring their range, min_format to
-      max_format; a zip made for one version alone declares that one. The
-      game's own format is the catalog's minecraft.resourcePackFormat, which
-      a target need not declare.
+      Fork: the resource pack formats the Materials pack at $Path declares in
+      its pack.mcmeta, as the first and the last of them, or $null when it
+      declares none the installer can read. A format is a number, or a major
+      and a minor number of which the major decides here. Before min_format
+      and max_format a pack declared one pack_format.
     #>
     param([string]$Path)
-    $minecraft = $script:PROJECT_CATALOG[$script:MC_LINE].State.minecraft
-    if (-not $minecraft.PSObject.Properties['resourcePackFormat'] -or $minecraft.resourcePackFormat -isnot [int]) { return $null }
-    $format = $minecraft.resourcePackFormat
     try {
         Add-Type -AssemblyName System.IO.Compression
         Add-Type -AssemblyName System.IO.Compression.FileSystem
@@ -4762,17 +4755,85 @@ function Get-ArtPackFormatProblem {
         return $null
     }
     if ($pack -isnot [pscustomobject]) { return $null }
-    # A format is a number, or a major and a minor number of which the major
-    # decides here. Before min_format and max_format a pack declared one
-    # pack_format.
     $bounds = @(foreach ($key in 'min_format', 'max_format') {
         $declared = if ($pack.PSObject.Properties[$key]) { $pack.$key } elseif ($pack.PSObject.Properties['pack_format']) { $pack.pack_format }
         $major = @($declared)[0]
         if ($major -is [int] -or $major -is [long]) { [int]$major }
     })
-    if ($bounds.Count -ne 2 -or ($format -ge $bounds[0] -and $format -le $bounds[1])) { return $null }
-    $declares = if ($bounds[0] -eq $bounds[1]) { "resource pack format $($bounds[0])" } else { "resource pack formats $($bounds[0]) to $($bounds[1])" }
+    if ($bounds.Count -ne 2) { return $null }
+    return [pscustomobject]@{ Min = $bounds[0]; Max = $bounds[1] }
+}
+
+function Get-ArtPackFormatProblem {
+    <#
+      Fork: why the selected Minecraft would turn the Materials pack at $Path
+      off, as the end of a sentence about it, or $null when it accepts the
+      pack or nothing says. A pack declares the resource pack formats it
+      supports in its pack.mcmeta (Get-ArtPackFormats), and the game drops
+      from options.txt a pack whose formats leave its own out. One Materials
+      zip serves every Minecraft version of a release by declaring their
+      range, min_format to max_format; a zip made for one version alone
+      declares that one. The game's own format is the catalog's
+      minecraft.resourcePackFormat, which a target need not declare.
+    #>
+    param([string]$Path)
+    $minecraft = $script:PROJECT_CATALOG[$script:MC_LINE].State.minecraft
+    if (-not $minecraft.PSObject.Properties['resourcePackFormat'] -or $minecraft.resourcePackFormat -isnot [int]) { return $null }
+    $format = $minecraft.resourcePackFormat
+    $declared = Get-ArtPackFormats -Path $Path
+    if ($null -eq $declared -or ($format -ge $declared.Min -and $format -le $declared.Max)) { return $null }
+    $declares = if ($declared.Min -eq $declared.Max) { "resource pack format $($declared.Min)" } else { "resource pack formats $($declared.Min) to $($declared.Max)" }
     return "declares $declares, and Minecraft $($script:MC_VERSION) has $format"
+}
+
+function Get-ArtPackDroppedFor {
+    <#
+      Fork: whether a newer Minecraft than the installed Materials packs
+      $Packs were made for turned them off in the game folder $McDir, and if
+      so what they were made for, as the end of a sentence such as
+      "Minecraft 26.3 alone"; $null otherwise. options.txt starts with
+      version:, the data version of the Minecraft that last wrote it, and
+      that game dropped from it a pack whose formats leave its own out. Where
+      options.txt lists no Materials pack, and the game that wrote it last is
+      newer than every built version whose resource pack format a pack
+      declares (Get-ArtPackFormats), the game turned the pack off, not the
+      player. A pack turned off in a game that accepts it, options that say
+      nothing, or a pack whose formats cannot be read, give $null.
+    #>
+    param([string]$McDir, [object[]]$Packs)
+    $path = Join-Path $McDir 'options.txt'
+    if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { return $null }
+    $text = [IO.File]::ReadAllText($path)
+    $written = [regex]::Match($text, '(?m)^version:(\d{1,9})\s*$')
+    if (-not $written.Success) { return $null }
+    $listed = @()
+    $line = [regex]::Match($text, '(?m)^resourcePacks:[^\r\n]*')
+    if ($line.Success) {
+        try {
+            $listed = @(ConvertFrom-Json $line.Value.Substring('resourcePacks:'.Length) -ErrorAction Stop | ForEach-Object { [string]$_ })
+        } catch {
+            return $null
+        }
+    }
+    if (@($listed | Where-Object { $_.StartsWith('file/') -and $_.Substring(5) -match $script:ART_PACK_PATTERN }).Count -gt 0) { return $null }
+    $wroteIt = [int]$written.Groups[1].Value
+    foreach ($pack in $Packs) {
+        $declared = Get-ArtPackFormats -Path $pack.FullName
+        if ($null -eq $declared) { continue }
+        $accepting = @($script:BUILT_MINECRAFT_VERSIONS | ForEach-Object { $script:PROJECT_CATALOG[$_] } | Where-Object {
+            $minecraft = $_.State.minecraft
+            $minecraft.PSObject.Properties['resourcePackFormat'] -and $minecraft.resourcePackFormat -is [int] -and
+                $minecraft.resourcePackFormat -ge $declared.Min -and $minecraft.resourcePackFormat -le $declared.Max
+        })
+        $newest = 0
+        foreach ($version in $accepting) { $newest = [Math]::Max($newest, [int]$version.State.minecraft.dataVersion) }
+        if ($wroteIt -le $newest) { continue }
+        $releases = @($accepting | ForEach-Object { $_.Release })
+        if ($releases.Count -eq 0) { return 'another Minecraft version' }
+        if ($releases.Count -eq 1) { return "Minecraft $($releases[0]) alone" }
+        return "Minecraft $(Join-Series -Items $releases)"
+    }
+    return $null
 }
 
 function Set-ArtPackOption {
@@ -4859,7 +4920,8 @@ function Install-ArtPack {
       only when the player ticked the pack, so it never asks. Returns one of:
         Installed  no pack was in resourcepacks\; this one is, turned on
         Updated    an installed pack was replaced in place, and stays on or
-                   off as it was
+                   off as it was, unless a newer Minecraft had turned it off
+                   (Get-ArtPackDroppedFor): then it is on again
         Missing    the download carries no pack
         Failed     the pack could not be copied, or an older one removed,
                    as while the game holds it; or the pack declares formats
@@ -4886,6 +4948,11 @@ function Install-ArtPack {
     }
     $installed = @(Get-InstalledArtPacks -McDir $McDir)
     $enable = $installed.Count -eq 0
+    # Fork: a pack made for one Minecraft version alone is one a newer game
+    # turns off at its next start. That is not the player turning it off,
+    # and the pack replacing it is made for the newer game too. Read before
+    # the old pack is replaced, which may share its name.
+    $droppedFor = if ($enable) { $null } else { Get-ArtPackDroppedFor -McDir $McDir -Packs $installed }
     $dir = Join-Path $McDir 'resourcepacks'
     $finalPath = Join-Path $dir $name
     $stagedPath = "$finalPath.new"
@@ -4913,10 +4980,14 @@ function Install-ArtPack {
             return 'Failed'
         }
     }
-    $on = Set-ArtPackOption -McDir $McDir -PackName $name -Enable:$enable -BuiltInResourcePack $BuiltInResourcePack
+    $on = Set-ArtPackOption -McDir $McDir -PackName $name -Enable:($enable -or [bool]$droppedFor) -BuiltInResourcePack $BuiltInResourcePack
     if ($enable) {
         Write-Info "Installed and turned on $name"
         return 'Installed'
+    }
+    if ($droppedFor -and $on) {
+        Write-Info "Installed and turned on ${name}: Minecraft had turned off the earlier pack, made for $droppedFor."
+        return 'Updated'
     }
     Write-Info "Installed $name"
     if ($on -eq $false) { Write-Info 'RTX Remix Materials stays off, as you left it. Turn it on in Options, Resource Packs.' }

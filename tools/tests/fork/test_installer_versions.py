@@ -974,6 +974,56 @@ def test_a_pack_that_declares_no_formats_is_installed_as_before(tmp_path: Path, 
     assert f"Installed and turned on {PACK}" in install(silent, computer, "26.4", art_pack="Install")
 
 
+def turn_the_pack_off(computer: Computer, data_version: int) -> bytes:
+    """options.txt as the Minecraft of `data_version` leaves it once the installed Materials pack is off: its entry
+    gone from resourcePacks, and that game's data version on the first line. Returns it."""
+    options = f"version:{data_version}\r\nfov:0.5\r\n{resource_packs('vanilla')}\r\n".encode()
+    (computer.game() / "options.txt").write_bytes(options)
+    return options
+
+
+@pytest.mark.parametrize("minecraft", VERSIONS)
+def test_a_pack_a_newer_minecraft_turned_off_for_its_format_is_turned_on_again(
+    tmp_path: Path, bundle: Bundle, computer: Computer, minecraft: str
+):
+    # The pack an earlier release installed, made for 26.3 alone, which 26.4.1 then dropped from options.txt when it
+    # started: as in a game folder shared with a vanilla 26.4.1, or after a move to 26.4.1 with the pack unticked.
+    earlier = write_bundle(tmp_path / "earlier", "26.3", pack_formats=(97, 97))
+    install(earlier, computer, "26.3", art_pack="Install")
+    turn_the_pack_off(computer, 5141)
+
+    output = install(bundle, computer, minecraft, mode="Upgrade", art_pack="Install")
+
+    assert (
+        f"Installed and turned on {PACK}: Minecraft had turned off the earlier pack, made for Minecraft 26.3 alone."
+    ) in output
+    assert "stays off" not in output
+    assert (computer.game() / "options.txt").read_bytes().decode() == (
+        f"version:5141\r\nfov:0.5\r\n{resource_packs('vanilla', f'file/{PACK}')}\r\n"
+    )
+
+
+@pytest.mark.parametrize(
+    ("formats", "data_version"),
+    [((97, 97), 5023), ((97, 104), 5141)],
+    ids=["made-for-26.3-turned-off-in-26.3", "made-for-both-turned-off-in-26.4.1"],
+)
+def test_a_pack_turned_off_in_a_minecraft_that_accepts_it_stays_off(
+    tmp_path: Path, bundle: Bundle, computer: Computer, formats: tuple[int, int], data_version: int
+):
+    earlier = write_bundle(tmp_path / "earlier", "26.3", pack_formats=formats)
+    install(earlier, computer, "26.3", art_pack="Install")
+    options = turn_the_pack_off(computer, data_version)
+
+    # Ticked, as the checklist starts, on a move to 26.4.1: the player turned the pack off, not the game.
+    output = install(bundle, computer, "26.4", mode="Upgrade", art_pack="Install")
+
+    assert f"Installed {PACK}" in output
+    assert "RTX Remix Materials stays off, as you left it. Turn it on in Options, Resource Packs." in output
+    assert "had turned off" not in output
+    assert (computer.game() / "options.txt").read_bytes() == options
+
+
 # --- Uninstall and Export, for an install of either version -----------------------------------------------------------
 
 

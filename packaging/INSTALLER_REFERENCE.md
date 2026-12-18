@@ -508,11 +508,21 @@ installed. The chosen version's own format is `minecraft.resourcePackFormat` in
   catalog entry names no format, is not checked.
 
 Whether the pack is installed, replaced, or turned on does not depend on the
-Minecraft version:
+Minecraft version chosen for the run:
 
 - **A pack already installed** is replaced with the archive's, and older
   versions are removed. Its entry in `resourcePacks` is renamed in place, so a
   pack you turned off stays off, and the installer says where to turn it on.
+  The exception is a pack a newer Minecraft turned off, as 26.4 and 26.4.1 do
+  with the pack an earlier release installed, made for 26.3 alone.
+  `options.txt` begins with `version:`, the data version of the Minecraft
+  that last wrote it. Where it lists no RTX Remix Materials pack, and that
+  game is newer than every version this release builds whose resource pack
+  format the installed pack declares, the game dropped the pack, and the new
+  one is turned on as for a new install: `Installed and turned on <pack>:
+  Minecraft had turned off the earlier pack, made for Minecraft 26.3 alone.`
+  A pack turned off in a Minecraft that accepts it, or one whose formats or
+  options do not say, stays off.
 - **No pack installed:** the new pack is turned on just above the selected
   loader's built-in resources, which hold the mod's baseline, and below your
   own packs, so they still override it. A target whose options list names no
