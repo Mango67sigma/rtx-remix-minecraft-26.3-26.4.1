@@ -317,10 +317,16 @@ pin, so Fabric API's `~26.4-` does not.
   26.4 either. An unattended run does the same, and neither asks.
 
 The catalog declares the data version of the release a version installs
-alone, 5141 for 26.4.1. For an install kept on 26.4, the checks for worlds a
-newer Minecraft has saved use it as well, so they do not name a world that
-26.4.1 has saved; Minecraft 26.4 warns before it opens such a world. A world
-26.3 or an older Minecraft saved is still one 26.4 upgrades.
+alone, 5141 for 26.4.1; 26.4's own is lower. Data versions rise with every
+release, so for an install kept on 26.4 a world at 5141 or above was saved by
+26.4.1 or a newer Minecraft, and 26.4 cannot safely open it, while no world
+26.4 saved is among them. A new install kept on 26.4, an install already kept
+there, and a move up to it name such worlds in `saves\`, as a new install
+names the worlds a newer Minecraft saved, and do not ask. 26.4.1 opens them,
+so the run also says what lets the install move up to it: remove the mod
+that starts only on 26.4 from `mods\`, or replace it with its build for
+26.4.1, and run the installer again. A world 26.3 or an older Minecraft saved
+is still one 26.4 upgrades.
 
 **What the installer says first.** Once the launcher and the loader are
 settled and before it changes anything, the installer compares the version of
@@ -342,6 +348,8 @@ other mods keep it on.
 - A new install into a game folder that already holds worlds from a newer
   Minecraft, as the Microsoft launcher's own folder can, names those worlds
   too, and the version of this download that opens them when it carries one.
+  For a release the other mods keep, such as 26.4, that is the line's own
+  release, and the run says what lets the install move up to it instead.
 
 The installer never changes, replaces, or deletes a world, in a move or
 otherwise. A world a newer Minecraft has saved stays as it is and opens again

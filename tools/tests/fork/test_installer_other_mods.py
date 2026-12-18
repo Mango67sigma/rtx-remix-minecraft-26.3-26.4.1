@@ -12,7 +12,10 @@ and a release of the line's minecraft.acceptedVersions that every pinning mod na
 Minecraft, the run installs that release instead and says so in one line: the Prism instance, the Fabric installer,
 the Microsoft launcher profile and the messages follow it, and Fabric API stays the catalog's pin. Otherwise it warns
 once, naming the mods, and goes on. It never moves an install back to an older release that way, so an install
-already on 26.4.1 stays there. A range, such as Fabric API's "~26.4-", does not pin.
+already on 26.4.1 stays there. A range, such as Fabric API's "~26.4-", does not pin. A release kept that way is
+earlier than the one the line installs, and cannot safely open the worlds 26.4.1 or a newer Minecraft saved, which the
+catalog's data version for the line, 5141, tells apart from 26.4's own: the run names them, and what lets the install
+move up to 26.4.1, which opens them.
 
 The Microsoft launcher's install is on the release its installer-named profile starts, which test_installer_26_4.py
 covers; here it decides that an install on 26.4.1 is never kept on 26.4."""
@@ -103,6 +106,24 @@ def keep_line(mods: Path, lead: str = f"Keeping this install on Minecraft {KEPT}
         f"{lead}: Distant Horizons 3.4.1 in {mods} starts only on Minecraft 26.4. RTX Remix Renderer runs on "
         f"Minecraft 26.4 and 26.4.1; run the installer again to move up once that mod has a build for Minecraft "
         f"{RELEASE}."
+    )
+
+
+def newer_worlds_line(saves: Path, *worlds: str) -> str:
+    """What a run kept on 26.4 says about the worlds in `saves` that 26.4.1 or a newer Minecraft saved."""
+    named = ", ".join(f"'{world}'" for world in worlds)
+    return (
+        f"Minecraft {KEPT} cannot safely open a world that a newer Minecraft has saved, and {saves} holds "
+        f"{len(worlds)}: {named}. They stay as they are, for the Minecraft that saved them."
+    )
+
+
+def opens_them_line(mods: Path) -> str:
+    """What a run kept on 26.4 says lets the install move up to 26.4.1, which opens those worlds."""
+    return (
+        f"Minecraft {RELEASE} opens them, and RTX Remix Renderer runs on it: to play them with RTX Remix, remove "
+        f"Distant Horizons 3.4.1 from {mods}, or replace it with a build for Minecraft {RELEASE}, and run the "
+        "installer again."
     )
 
 
@@ -239,6 +260,33 @@ def test_a_move_to_the_line_stays_on_the_release_the_mod_needs(bundle: Bundle, c
     assert names(mods) == sorted([DISTANT_HORIZONS, FABRIC_API, INSTALLED_JAR])
 
 
+def test_an_install_kept_on_26_4_names_the_worlds_26_4_1_saved(bundle: Bundle, computer: Computer):
+    play_the_line_on_26_4(computer)
+    add_distant_horizons(computer.game())
+    # The Showcase World, and a world of the player's, that 26.4.1 saved while the instance started it.
+    saves = computer.game() / "saves"
+    (saves / WORLD / "level.dat").write_bytes(installer_bundle.level_dat(5141))
+    write_world(saves, "Played On 26.4.1", 5141)
+    worlds = tree(saves)
+
+    output = upgrade(bundle, computer, world="Install")
+
+    mods = computer.game() / "mods"
+    assert keep_line(mods) in output
+    # The worlds 26.4 saved itself, My World among them, are not named.
+    assert newer_worlds_line(saves, WORLD, "Played On 26.4.1") in output
+    assert opens_them_line(mods) in output
+    assert "This download also carries" not in output
+    assert (
+        f"Kept the {WORLD} world already in {saves}, which a newer Minecraft has saved: Minecraft 26.4 cannot safely "
+        "open it."
+    ) in output
+    assert f"{WORLD} in Singleplayer was saved by a newer Minecraft: do not open it in Minecraft 26.4." in output
+    assert "Moving this install" not in output and "Asked:" not in output
+    assert minecraft_of(computer) == KEPT
+    assert tree(saves) == worlds
+
+
 def test_a_move_from_26_3_to_the_line_names_a_mod_made_for_26_3_alone(bundle: Bundle, computer: Computer):
     upgrade(bundle, computer, minecraft="26.3")
     other = write_fabric_mod(computer.game() / "mods" / "sodium-26.3.jar", mod_metadata("26.3", name="Sodium"))
@@ -316,6 +364,51 @@ def test_the_microsoft_launcher_is_set_up_for_26_4_for_the_mod(bundle: Bundle, c
     assert not (game / "versions" / f"fabric-loader-{LOADER}-{RELEASE}").exists()
     assert "Moved the Microsoft launcher profile" not in output
     assert names(game / "mods") == sorted([DISTANT_HORIZONS, FABRIC_API, INSTALLED_JAR])
+
+
+def test_a_new_install_kept_on_26_4_names_the_worlds_a_vanilla_26_4_1_saved(bundle: Bundle, computer: Computer):
+    # The Microsoft launcher's game folder, which the player's vanilla 26.4.1 shares: a world it saved, and one that
+    # 26.4 saved before.
+    vanilla = {"name": "", "type": "latest-release", "lastVersionId": "latest-release"}
+    computer.add_microsoft_launcher({"vanilla": vanilla})
+    computer.add_fabric_installer()
+    game = computer.game("Microsoft")
+    add_distant_horizons(game)
+    saves = game / "saves"
+    write_world(saves, "Vanilla 26.4.1 World", 5141)
+    write_world(saves, "Vanilla 26.4 World", DATA_VERSION_26_4)
+    worlds = tree(saves)
+
+    output = upgrade(bundle, computer, launcher="Microsoft")
+
+    mods = game / "mods"
+    assert keep_line(mods, f"Installing for Minecraft {KEPT}, not {RELEASE}") in output
+    assert newer_worlds_line(saves, "Vanilla 26.4.1 World") in output
+    assert opens_them_line(mods) in output
+    assert "This download also carries" not in output and "Asked:" not in output
+    assert tree(saves) == worlds
+
+
+def test_a_move_from_26_3_kept_on_26_4_names_the_worlds_26_4_1_saved(bundle: Bundle, computer: Computer):
+    computer.add_microsoft_launcher()
+    computer.add_fabric_installer()
+    upgrade(bundle, computer, minecraft="26.3", launcher="Microsoft")
+    game = computer.game("Microsoft")
+    add_distant_horizons(game)
+    saves = game / "saves"
+    write_world(saves, "Vanilla 26.4.1 World", 5141)
+    write_world(saves, "RTX 26.3 World", 5023)
+
+    output = upgrade(bundle, computer, launcher="Microsoft")
+
+    mods = game / "mods"
+    assert keep_line(mods, f"Installing for Minecraft {KEPT}, not {RELEASE}") in output
+    # 26.4 upgrades the world 26.3 saved, and cannot safely open the one 26.4.1 saved.
+    assert "Moving this install from Minecraft 26.3 to Minecraft 26.4. Minecraft 26.4 upgrades each world" in output
+    assert newer_worlds_line(saves, "Vanilla 26.4.1 World") in output
+    assert opens_them_line(mods) in output
+    assert "Asked:" not in output
+    assert list(computer.microsoft_profiles()) == [f"fabric-loader-{KEPT}"]
 
 
 def test_the_microsoft_launcher_install_on_26_4_keeps_its_profile_for_the_mod(bundle: Bundle, computer: Computer):

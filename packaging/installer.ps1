@@ -722,16 +722,15 @@ function Set-MinecraftRelease {
         throw "Minecraft $Release is not a release of the line of Minecraft $($script:MC_LINE)."
     }
     # MC_DATA_VERSION stays the line's, the data version of the release the
-    # line installs, 5141 for 26.4.1. The catalog declares no other, and an
-    # earlier release of the line has a lower one. So the checks for worlds
-    # a newer Minecraft has saved name only worlds newer than the line's
-    # release, and miss one that a newer release of the line saved, such as
-    # 26.4.1's beside a kept 26.4: Minecraft itself warns before it opens
-    # such a world. Any lower number would be a guess that names the kept
-    # release's own worlds as newer, which is worse, and a release is kept
-    # only where the install is on no newer one (Select-ReleaseForOtherMods).
-    # A new options.txt is stamped with it too; a game that reads a newer
-    # stamp than its own leaves the options as they are and writes its own.
+    # line installs, 5141 for 26.4.1: the catalog declares no other, and an
+    # earlier release of the line has a lower one, 5136 for 26.4. Data
+    # versions rise with every release, so a world saved at the line's data
+    # version or above was saved by the line's release or a newer one, which
+    # the earlier release cannot safely open, and none of the earlier
+    # release's own worlds is: the checks for worlds a newer Minecraft has
+    # saved name exactly those (Test-SavedByNewerMinecraft). A new
+    # options.txt is stamped with it too; a game that reads a newer stamp
+    # than its own leaves the options as they are and writes its own.
     $script:MC_VERSION = $Release
     foreach ($loader in $script:LOADER_CATALOG.Values) {
         Set-LoaderReleaseNames -Entry $loader -Release $Release -VersionId $script:MC_LINE
@@ -5126,14 +5125,75 @@ function Get-WorldDataVersion {
     return $version
 }
 
+function Test-SavedByNewerMinecraft {
+    <#
+      Fork: whether a world last saved at the data version $DataVersion
+      (Get-WorldDataVersion) was saved by a newer Minecraft than $Release,
+      by default the release this run installs, which then cannot safely
+      open it. The catalog declares the data version of the release a
+      version installs, MC_DATA_VERSION for the selected one, and a world
+      above it is newer. An earlier release of the selected version's line,
+      such as 26.4 where the line installs 26.4.1 and the other mods keep an
+      install on 26.4 (Select-ReleaseForOtherMods), has a lower data version
+      the catalog does not declare. Data versions rise with every release,
+      so a world at the line's data version or above was saved by the line's
+      release or a newer one, and none that the earlier release saved is. A
+      data version the installer could not read, 0, is not newer.
+    #>
+    param([int]$DataVersion, [string]$Release = $script:MC_VERSION)
+    if ($DataVersion -le 0) { return $false }
+    if (Test-MinecraftVersionNewer -Version $script:PROJECT_CATALOG[$script:MC_LINE].Release -Than $Release) {
+        return $DataVersion -ge $script:MC_DATA_VERSION
+    }
+    return $DataVersion -gt $script:MC_DATA_VERSION
+}
+
 function Get-WorldsFromNewerMinecraft {
     # Fork: the worlds in the game folder $McDir that a newer Minecraft than
-    # the selected one last saved, which the selected one cannot safely open:
-    # the Name and the DataVersion (Get-WorldDataVersion) of each, by name.
-    param([string]$McDir)
+    # $Release, by default the release this run installs, last saved, which
+    # $Release cannot safely open (Test-SavedByNewerMinecraft): the Name and
+    # the DataVersion (Get-WorldDataVersion) of each, by name.
+    param([string]$McDir, [string]$Release = $script:MC_VERSION)
     return @(Get-ChildItem -LiteralPath (Join-Path $McDir 'saves') -Directory -ErrorAction SilentlyContinue |
         ForEach-Object { [pscustomobject]@{ Name = $_.Name; DataVersion = Get-WorldDataVersion -WorldDir $_.FullName } } |
-        Where-Object { $_.DataVersion -gt $script:MC_DATA_VERSION } | Sort-Object Name)
+        Where-Object { Test-SavedByNewerMinecraft -DataVersion $_.DataVersion -Release $Release } | Sort-Object Name)
+}
+
+function Write-WorldsFromNewerMinecraft {
+    <#
+      Fork: names the worlds in the game folder $McDir that the release this
+      run installs cannot safely open (Get-WorldsFromNewerMinecraft), when it
+      holds any, and the release of this download that opens them all. They
+      stay as they are. Where that is the release the selected version
+      installs itself, the run installs an earlier release of its line,
+      which the other mods in the folder keep the install on
+      (Select-ReleaseForOtherMods), and it says what lets the install move up
+      to the one that opens them.
+    #>
+    param([string]$McDir)
+    $newerWorlds = @(Get-WorldsFromNewerMinecraft -McDir $McDir)
+    if ($newerWorlds.Count -eq 0) { return }
+    $saves = Join-Path $McDir 'saves'
+    $newer = @($newerWorlds | ForEach-Object Name)
+    Write-Warn "Minecraft $($script:MC_VERSION) cannot safely open a world that a newer Minecraft has saved, and $saves holds $($newer.Count): $(Format-WorldNames -Names $newer). They stay as they are, for the Minecraft that saved them."
+    # The oldest Minecraft this download carries that opens them all.
+    $newest = ($newerWorlds | Measure-Object -Property DataVersion -Maximum).Maximum
+    $opens = @($script:AVAILABLE_MINECRAFT_VERSIONS |
+        Where-Object { [int]$script:PROJECT_CATALOG[$_].State.minecraft.dataVersion -ge $newest } |
+        Sort-Object { [int]$script:PROJECT_CATALOG[$_].State.minecraft.dataVersion })
+    if ($opens.Count -eq 0) { return }
+    $opener = $script:PROJECT_CATALOG[$opens[0]].Release
+    if ($opens[0] -cne $script:MC_LINE) {
+        Write-Warn "This download also carries Minecraft $opener, which opens them: to play them with RTX Remix, run the installer again and choose it."
+        return
+    }
+    $mods = Join-Path $McDir 'mods'
+    $keeping = @(Get-MinecraftPinningMods -McDir $McDir | Where-Object { -not (Test-ModNamesRelease -Mod $_ -Release $opener) })
+    $how = if ($keeping.Count -gt 0) {
+        $it = if ($keeping.Count -eq 1) { 'it' } else { 'them' }
+        ": to play them with RTX Remix, remove $(Join-Series -Items @($keeping | ForEach-Object Name)) from $mods, or replace $it with a build for Minecraft $opener, and run the installer again"
+    } else { '' }
+    Write-Warn "Minecraft $opener opens them, and RTX Remix Renderer runs on it$how."
 }
 
 function Install-ShowcaseWorld {
@@ -5164,7 +5224,7 @@ function Install-ShowcaseWorld {
     if (Test-Path -LiteralPath $target) {
         # Fork: a copy a newer Minecraft has saved is kept like any other,
         # and the selected one cannot safely open it, so say so.
-        if ((Get-WorldDataVersion -WorldDir $target) -gt $script:MC_DATA_VERSION) {
+        if (Test-SavedByNewerMinecraft -DataVersion (Get-WorldDataVersion -WorldDir $target)) {
             Write-Warn "Kept the $($script:WORLD_FOLDER_NAME) world already in ${saves}, which a newer Minecraft has saved: Minecraft $($script:MC_VERSION) cannot safely open it. For a copy it can open, rename that folder and run the installer again with the world ticked."
             return 'Kept'
         }
@@ -5677,36 +5737,34 @@ function Confirm-MinecraftVersionMove {
       since the install does not go back. First, though, the other mods in
       the folder may keep it on a release of the line they start on
       (Select-ReleaseForOtherMods), and what follows is said for that one.
+      Such a release is earlier than the one the line installs, so a world
+      that one saved is among those a newer Minecraft has saved
+      (Test-SavedByNewerMinecraft), and a new install, an install already on
+      the kept release, and a move up to it name such worlds, and do not ask.
       Throws 'Cancelled by user.' when the player declines.
     #>
     param([string]$McDir, [ValidateSet('Prism', 'Microsoft')] [string]$Launcher, [switch]$Unattended)
     Select-ReleaseForOtherMods -McDir $McDir -Launcher $Launcher
     $selected = $script:MC_VERSION
     $installed = Get-GameFolderMinecraftVersion -McDir $McDir -Launcher $Launcher
-    if ($installed -ceq $selected) { return }
-    if ((Get-MinecraftLine -Version $installed) -ceq $script:MC_LINE -and
-        -not (Test-MinecraftVersionNewer -Version $installed -Than $selected)) { return }
-    if ($installed -and -not (Test-MinecraftVersionNewer -Version $installed -Than $selected)) {
-        Write-Info "Moving this install from Minecraft $installed to Minecraft $selected. Minecraft $selected upgrades each world when it first opens it, and Minecraft $installed cannot safely open a world after that. The installer changes no world."
+    if (-not $installed) {
+        Write-WorldsFromNewerMinecraft -McDir $McDir
         return
     }
-    $saves = Join-Path $McDir 'saves'
-    $newerWorlds = @(Get-WorldsFromNewerMinecraft -McDir $McDir)
-    $newer = @($newerWorlds | ForEach-Object Name)
-    if (-not $installed) {
-        if ($newer.Count -gt 0) {
-            Write-Warn "Minecraft $selected cannot safely open a world that a newer Minecraft has saved, and $saves holds $($newer.Count): $(Format-WorldNames -Names $newer). They stay as they are, for the Minecraft that saved them."
-            # The oldest Minecraft this download carries that opens them all.
-            $newest = ($newerWorlds | Measure-Object -Property DataVersion -Maximum).Maximum
-            $opens = @($script:AVAILABLE_MINECRAFT_VERSIONS |
-                Where-Object { [int]$script:PROJECT_CATALOG[$_].State.minecraft.dataVersion -ge $newest } |
-                Sort-Object { [int]$script:PROJECT_CATALOG[$_].State.minecraft.dataVersion })
-            if ($opens.Count -gt 0) {
-                Write-Warn "This download also carries Minecraft $($script:PROJECT_CATALOG[$opens[0]].Release), which opens them: to play them with RTX Remix, run the installer again and choose it."
-            }
+    if (-not (Test-MinecraftVersionNewer -Version $installed -Than $selected)) {
+        # The same release, an earlier one of the line, or an older Minecraft.
+        if ($installed -cne $selected -and (Get-MinecraftLine -Version $installed) -cne $script:MC_LINE) {
+            Write-Info "Moving this install from Minecraft $installed to Minecraft $selected. Minecraft $selected upgrades each world when it first opens it, and Minecraft $installed cannot safely open a world after that. The installer changes no world."
+        }
+        # A release the other mods keep, earlier than the one the line
+        # installs, cannot safely open the worlds that one has saved.
+        if (Test-MinecraftVersionNewer -Version $script:PROJECT_CATALOG[$script:MC_LINE].Release -Than $selected) {
+            Write-WorldsFromNewerMinecraft -McDir $McDir
         }
         return
     }
+    $saves = Join-Path $McDir 'saves'
+    $newer = @(Get-WorldsFromNewerMinecraft -McDir $McDir | ForEach-Object Name)
     Write-Warn "Moving this install from Minecraft $installed back to Minecraft $selected. Minecraft $selected cannot safely open a world that a newer Minecraft has saved: it warns that the world is from a newer version, and opening it anyway can damage it. The installer changes no world, so such a world opens again once the install is back on the Minecraft that saved it."
     if ($newer.Count -eq 0) {
         Write-Info "No world in $saves was saved by a newer Minecraft, so every world there opens in Minecraft $selected."
@@ -6019,9 +6077,10 @@ function Write-FinalInstructions {
     # explains it has usually scrolled away by now.
     # Fork: -WorldDataVersion is the data version of the Minecraft that last
     # saved the world, where its level.dat says (Get-WorldDataVersion). A
-    # world a newer Minecraft has saved is one to leave closed; one this
-    # Minecraft has saved needs no upgrade; one as the Showcase World ships,
-    # or with no version given, is upgraded behind the game's backup question.
+    # world a newer Minecraft has saved (Test-SavedByNewerMinecraft) is one
+    # to leave closed; one this Minecraft has saved needs no upgrade; one as
+    # the Showcase World ships, or with no version given, is upgraded behind
+    # the game's backup question.
     param([string]$Launcher, [string]$PrismDataDir, [string]$ModLoader, [switch]$Unattended, [switch]$World, [int]$WorldDataVersion = 0, [string[]]$Failed = @())
     if ($Failed.Count -gt 0) {
         $msg   = 'RTX Remix for Minecraft installed with problems'
@@ -6085,7 +6144,7 @@ function Write-FinalInstructions {
         }
         Write-Host "  $($script:ICON_INFO) Select the $($script:C_NVGREEN)'$profileName'$($script:C_RESET) profile and click Play."
     }
-    if ($World -and $WorldDataVersion -gt $script:MC_DATA_VERSION) {
+    if ($World -and (Test-SavedByNewerMinecraft -DataVersion $WorldDataVersion)) {
         Write-Host "  $($script:ICON_WARN) $($script:WORLD_FOLDER_NAME) in Singleplayer was saved by a newer Minecraft: do not open it in Minecraft $($script:MC_VERSION). See the warning above for a copy it can open."
     } elseif ($World) {
         Write-Host "  $($script:ICON_INFO) Open Singleplayer and choose $($script:WORLD_FOLDER_NAME)."
