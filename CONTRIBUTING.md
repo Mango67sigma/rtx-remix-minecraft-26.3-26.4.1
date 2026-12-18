@@ -433,8 +433,9 @@ With no `-PmcVersion`, the root task runs the 26.3 Fabric suite,
 `:versions:26.3:fabric:test`, which covers JVM-side behavior and data
 contracts; `"-PmcVersion=26.4"` runs the 26.4 suite, `:versions:26.4:fabric:test`,
 against Minecraft 26.4.1. Each `test` first runs the module's `fabricTest`,
-the tests tagged `fabric` under Fabric Loader with every mixin applied, and
-its `fabricDistantHorizonsTest`, the tests tagged `distanthorizons` with the
+the tests tagged `fabric` under Fabric Loader with the mixins of the shared
+and the version's own mixin config in effect, and its
+`fabricDistantHorizonsTest`, the tests tagged `distanthorizons` with the
 Distant Horizons jar the version compiles against installed as a mod. A test
 runs with the repository root as its working directory, so a
 test reads `packaging/`, `docs/`, or `rtxremix-java/` by those paths. To run a

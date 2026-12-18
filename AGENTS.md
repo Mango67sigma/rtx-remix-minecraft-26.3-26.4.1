@@ -1390,11 +1390,12 @@ access widener and the mixins in effect and the game's registries can be
 bootstrapped. The Distant Horizons and Entity Culling configs are not in
 effect there, because their plugins apply them only with those mods
 installed. `MixinApplicationTest`, `FluidIdentityTest`, and
-`CopperBeaconContentTest` are three of them; on 26.4, `DynamicTextureHooksTest`
-runs vanilla's own skin, icon, map, glyph-page, and reload code with the
-texture hooks applied, and the 26.4 copy of `RemixSubmitNodeCollectorGlintTest`
-runs there too, because 26.4 reads a render type's pipeline through
-`RenderTypePipelineAccessor`, which a plain JVM test does not apply. A test
+`CopperBeaconContentTest` are three of the tagged tests; on 26.4,
+`DynamicTextureHooksTest` runs vanilla's own skin, icon, map, glyph-page, and
+reload code with the texture hooks applied, and the 26.4 copy of
+`RemixSubmitNodeCollectorGlintTest` runs there too, because 26.4 reads a
+render type's pipeline through `RenderTypePipelineAccessor`, which a plain JVM
+test does not apply. A test
 tagged `distanthorizons` runs in `fabricDistantHorizonsTest`, which `test` also
 depends on, under Fabric Loader with the Distant Horizons jar the version
 compiles against installed as a mod, in
