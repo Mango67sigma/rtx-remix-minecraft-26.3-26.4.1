@@ -96,8 +96,10 @@ one by one in a launched game: they build, and the mod's tests pass.
   as the Minecraft Launcher does with a custom game directory, RTX Remix now
   reads `rtx.conf` and keeps its logs, caches and `rtx-remix\` folder in the
   game directory. It used to run on its own defaults there, which could
-  scramble block faces under a pack with height maps. `user.conf` and
-  `imgui.ini` still stay in the folder the launcher started in, and a
+  scramble block faces under a pack with height maps. The mod's own `crash\`
+  folder, with its crash reports and minidumps, is now in the game directory
+  too, where it used to be in the folder the launcher started in. `user.conf`
+  and `imgui.ini` still stay in the folder the launcher started in, and a
   `user.conf` in the game directory that will not be read is logged.
 - RTX Remix's crash reports and session data name the mod, its version and
   build, the Minecraft version and the loader, where they used to say only
@@ -134,6 +136,8 @@ one by one in a launched game: they build, and the mod's tests pass.
   another mod registered only with the texture manager, past Fabric API's
   atlas registry, is no longer drawn, and the log says the atlas belongs to no
   stitched atlas.
+- Export's `README.txt` names the Minecraft version the exported instance
+  runs.
 - The mod moves to a newer RTX Remix runtime, `2555bbc3`, with Remix API
   0.19.0.
 
@@ -191,12 +195,13 @@ one by one in a launched game: they build, and the mod's tests pass.
   commit and tree, and stages both self-contained JARs, the Materials and
   Showcase World zips, and the installer bundle in `build/release-assets/`.
   The release workflow builds the same release.
-- `test` now also runs `fabricTest`, tests under Fabric Loader with every mixin
-  applied, among them `MixinApplicationTest`, which applies every mixin of a
-  version to its target and fails with the mixin's name when one no longer
-  matches, and `fabricDistantHorizonsTest`, which does the same for the
-  Distant Horizons mixins against the Distant Horizons jar each version
-  compiles against.
+- `fabricTest`, which `test` already ran, now holds tests. They run under
+  Fabric Loader, where the game's classes load with the mod's mixins as in a
+  launch. Among them, `MixinApplicationTest` applies every mixin of the shared
+  and the version's own mixin config to its target and fails with the mixin's
+  name when one no longer matches. `test` also runs the new
+  `fabricDistantHorizonsTest`, which does the same for the Distant Horizons
+  mixins against the Distant Horizons jar each version compiles against.
 - The developer tools build and launch either version:
   `--minecraft-version 26.4` launches Minecraft 26.4.1 in a Prism instance of
   its own, `rtx-remix-dev-mc26.4`, apart from 26.3's. A benchmark records the
@@ -214,9 +219,11 @@ one by one in a launched game: they build, and the mod's tests pass.
   every architecture the catalog's `architectures` declares, which this fork
   sets to `["win64"]`: the JAR, the installer bundle, the release tasks, the
   bridge symbol check and CI cover x64 alone and need no ARM64 toolset, and
-  Gradle refuses `-Parch=arm64`. `releaseArchive` and `stageReleaseAssets`
-  refuse `-Parch`, so a hand-built release is `gradlew stageReleaseAssets` on
-  an x64 computer. The build version no longer carries an architecture suffix.
+  Gradle refuses `-Parch=arm64`. `releaseComponents`, `releaseArchive` and
+  `stageReleaseAssets` refuse `-Parch`, so a hand-built release is
+  `.\tools\rtx.bat release` on an x64 computer, which runs
+  `releaseComponents "-PmcVersion=26.4"` and then `stageReleaseAssets`. The
+  build version no longer carries an architecture suffix.
 - The build runs on Gradle 9.9.4 with Fabric Loom 1.20.2, the Loom
   Minecraft 26.4 needs.
 - The developer tools need Pillow 13.0 or newer, and a Tracy benchmark finds
