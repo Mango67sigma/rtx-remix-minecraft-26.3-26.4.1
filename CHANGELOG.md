@@ -25,12 +25,14 @@ one by one in a launched game: they build, and the mod's tests pass.
   Minecraft 26.4.1, and the release lists one standalone mod for each,
   `rtx-remix-renderer-<version>-mc26.3-fabric.jar` for 26.3 and
   `rtx-remix-renderer-<version>-mc26.4.1-fabric.jar` for 26.4 and 26.4.1.
-  26.3 stays the default. On Minecraft 26.4 the showcase world renders as it
-  does on 26.3, and as fast, with the default graphics and with Fabulous, and
-  signs and text displays, enchanted armour and swords, chests, banners, the
-  beacon beam, the Copper Beacon, falling water and lava, rain, thunder, snow,
-  and a held torch at night look the same on both. These checks ran on
-  Minecraft 26.4.
+  On 26.4 and 26.4.1 the mod needs Java 25, Fabric Loader 0.20.1 or newer,
+  and Fabric API 0.169.4+26.4 or newer; the installer sets up
+  0.169.5+26.4.1. 26.3 stays the default. On Minecraft 26.4 the showcase
+  world renders as it does on 26.3, and as fast, with the default graphics
+  and with Fabulous, and signs and text displays, enchanted armour and
+  swords, chests, banners, the beacon beam, the Copper Beacon, falling water
+  and lava, rain, thunder, snow, and a held torch at night look the same on
+  both. These checks ran on Minecraft 26.4.
 - The installer moves an install from one Minecraft version to the other in
   place, keeping its settings, packs, and worlds. A world that Minecraft 26.4
   or 26.4.1 has opened cannot be opened by 26.3 again, so before it moves an
@@ -115,14 +117,18 @@ one by one in a launched game: they build, and the mod's tests pass.
   NVIDIA's mod. Nothing about the player or the computer is added, and the
   consent questions are unchanged.
 - The release still ships for Windows x64 only. The installer bundle is
-  `rtx-remix-renderer-mc26.3-mc26.4.1-<version>-installer.zip`, one download
-  for both Minecraft versions. It carries the mod for each version without its
-  runtime and the runtime once; the installer joins the chosen version's mod
-  and the runtime and installs the mod as `mods\rtx-remix-renderer-fabric.jar`,
-  as before. The standalone mods are named without the build stamp,
-  `rtx-remix-renderer-<version>-mc<minecraft>-fabric.jar`. On a Windows ARM64
-  computer the installer now stops before it changes anything and says that
-  the release supports x64 only.
+  `rtx-remix-renderer-mc26.3-mc26.4.1-<build>-installer.zip`, where `<build>`
+  is the version followed by the build stamp, one download for both
+  Minecraft versions. It carries the mod for each version without its
+  runtime, under `components\fabric\`, and the runtime once, under
+  `runtime\`; the installer joins the chosen version's mod and the runtime
+  and installs the mod as `mods\rtx-remix-renderer-fabric.jar`, as before.
+  Unlike the JAR that 0.1.4's bundle kept under `mods\fabric\`, the bundle's
+  mod files cannot be installed by hand: for a manual install, take the
+  standalone mod for your Minecraft version, now named without the build
+  stamp, `rtx-remix-renderer-<version>-mc<minecraft>-fabric.jar`. On a
+  Windows ARM64 computer the installer now stops before it changes anything
+  and says that the release supports x64 only.
 - RTX Remix Materials declares the resource pack formats of Minecraft 26.3 and
   26.4 as one range, so both versions keep it turned on. The pack an earlier
   release installed declares 26.3's alone, and 26.4 turns it off: keep RTX
@@ -160,8 +166,10 @@ one by one in a launched game: they build, and the mod's tests pass.
   screen until RTX Remix draws.
 - A resource reload no longer uploads atlas textures that nothing reads: a
   second copy of the block atlas and one set of textures per block sprite are
-  gone, which stops video memory from growing with every reload. The runtime
-  still keeps some memory from destroyed textures; that needs a runtime fix.
+  gone, so each reload leaves less video memory behind. The runtime still
+  keeps the textures a reload destroys, among them the atlas textures the mod
+  uploads again, so video memory still grows with every reload; that needs a
+  runtime fix.
 - An atlas colour texture whose name merely ends like a LabPBR sidecar, such
   as a `single` alias named `panel_n` that points at stone, is kept as a
   texture again. Only a sidecar with its own texture file is kept out of the
@@ -192,6 +200,13 @@ one by one in a launched game: they build, and the mod's tests pass.
   lists what it overrides and excludes. [AGENTS.md](AGENTS.md#source-inheritance) and
   [CONTRIBUTING.md](CONTRIBUTING.md#differences-between-the-minecraft-versions)
   say where a difference between the versions goes.
+- The Fabric build of the fork's versions is `gradle/fabric-module.gradle`,
+  which now holds the unconditional JVM arguments that must stay equal to the
+  installer's `RECOMMENDED_JVM_ARGS`; `versions/<version>/fabric/build.gradle`
+  keeps only the Loom plugin, the optional mods its version compiles against,
+  and the `apply`. A test that reads a source file names it by its path in a
+  source root and finds it through `TargetSources`, so that it reads 26.4's
+  override where there is one.
 - The 26.4 target builds and tests against Minecraft 26.4.1, and its JAR
   depends on exactly 26.4 and 26.4.1. A catalog version's `minecraft.version`
   may now be a patch release of its key, and `minecraft.acceptedVersions`
@@ -216,7 +231,12 @@ one by one in a launched game: they build, and the mod's tests pass.
   Minecraft release it ran, `compare` warns when two runs measured different
   releases, `doctor` fails for a version the checkout does not build, and a
   packaged install takes the newest packaged JAR and prints the build it
-  holds.
+  holds. A benchmark on the release runtime packages a self-contained JAR for
+  the computer's architecture and installs it in the Prism instance, so that
+  it measures the runtime players get, where it used to run the development
+  JAR; a `--sdk-variant tracy` run still does. `world update` says which
+  built versions can no longer open a save it writes back from a newer
+  version's instance.
 - `--strip-entities` and a fixture's `worldSanitizer.stripEntitiesOnStage`
   also remove the overworld's saved entities from a save Minecraft 26.3 or
   26.4 has written, which keeps them in
@@ -225,8 +245,13 @@ one by one in a launched game: they build, and the mod's tests pass.
 - CI runs as one build workflow: the build and tests of every built Minecraft
   version, 26.3 and 26.4, each version's universal JAR's packaging and
   verification, which checks each bridge DLL against its symbols, and the
-  tooling suite. The release workflow uploads the bridge symbols as an
-  Actions artifact.
+  tooling suite.
+- The mod JAR no longer carries the bridge's debug symbols,
+  `remixbridge.pdb`, so the `remix-sdk\` folder it unpacks has none either,
+  and packaging refuses a JAR or an installer runtime that holds a PDB. The
+  release workflow keeps each release's `remixbridge.dll` and
+  `remixbridge.pdb` as the `minecraft-bridge-release` Actions artifact, the
+  pair a debugger needs for the bridge's frames in a crash dump.
 - `package` builds one universal JAR, and `-Parch=win64` one JAR for that
   architecture, named from the catalog's `packagedArtifact`. Universal means
   every architecture the catalog's `architectures` declares, which this fork
