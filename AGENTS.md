@@ -28,8 +28,10 @@ edited here and are not built here: one Gradle wrapper serves the checkout,
 Gradle 8. Minecraft 26.4 is built beside 26.3: it inherits the sources of 26.3
 and holds only what differs. See [Source Inheritance](#source-inheritance). A
 world that Minecraft 26.4 or 26.4.1 has opened cannot be opened by 26.3 again,
-which is why the developer tools give each version its own game directory and
-the installer asks before it moves an install back to 26.3.
+nor one that 26.4.1 has opened by 26.4, which is why the developer tools give
+each version its own game directory and the installer names the worlds a
+newer Minecraft has saved and asks before it moves an install back to an
+older one.
 
 The 26.3 port lives in `versions/26.3/`:
 
@@ -211,28 +213,46 @@ separately for manual launcher installs. On a Windows ARM64
 computer the installer stops before it changes anything and says that the
 release supports x64 only. The installer installs the mod as
 `mods/rtx-remix-renderer-fabric.jar` and removes the versioned
-`rtx-remix-renderer-*.jar` earlier fork releases installed. It keeps one
-Prism instance or launcher profile and moves it between the built versions:
-an install still on Minecraft 26.4 counts as the 26.4 line's and goes on to
-26.4.1 without a question, while a move back to 26.3 names the worlds a newer
-Minecraft has saved and asks first. Before anything changes, the other mods
-in the game folder's `mods/` may hold it on an earlier release of the line:
-one whose `depends.minecraft` names exact releases that leave out the one
-the line installs, as Distant Horizons 3.4.1-26.4 does, puts the install on
-the newest release of `acceptedVersions` every such mod names, and every
-launcher name, message, and step follows that release. An install on a newer
-release, such as 26.4.1, moves back to it as a move back to 26.3 does; where
-`saves/` holds worlds a newer Minecraft saved, they are named, an interactive
-run asks first, and No, or an unattended run, keeps the install where it is
-(`Select-ReleaseForOtherMods` in `packaging/installer.ps1`). `build`, `test`, `package`, and
-`releaseComponents` never fetch the pack or world. Both were made for 1.21.1:
-`materialsPackMeta` declares in the pack zip a range every built version
-accepts, `min_format` the lowest and `max_format` the highest
+`rtx-remix-renderer-*.jar` earlier fork releases installed. `build`, `test`,
+`package`, and `releaseComponents` never fetch the pack or world. Both were
+made for 1.21.1: `materialsPackMeta` declares in the pack zip a range every
+built version accepts, `min_format` the lowest and `max_format` the highest
 `minecraft.resourcePackFormat` among them, 97 (26.3) and 104 (26.4), because a
 game drops a pack whose range leaves its own format out from `options.txt`,
 and each version upgrades the world when a player first opens it. See
 [Getting Started](docs/GETTING_STARTED.md) and root
 [`build.gradle`](build.gradle) for the shared staging inventory.
+
+The installer keeps one Prism instance or launcher profile and moves it
+between the built versions in place, in the game folder the install is in.
+In Prism, `mmc-pack.json` gets the chosen Minecraft and Fabric Loader and
+drops the LWJGL and Intermediary Mappings Prism added for the old Minecraft.
+In the Microsoft launcher, the profile the Fabric installer registers for the
+new release runs from that folder and takes the settings it lacks from the
+installer's profile for the old one, which is removed, while a profile the
+player renamed stays. There an install's release is read from the profile
+that starts it (`Get-MsProfileRelease`), because the 26.4 line's JAR runs on
+both 26.4 and 26.4.1. The other built version's pinned Fabric API leaves
+`mods/`. An install still on Minecraft 26.4 counts as the 26.4 line's and goes
+on to 26.4.1 without a question. A move back to 26.3 names the worlds in
+`saves/` that a newer Minecraft has saved, by the `DataVersion` in each
+`level.dat`, and with any there asks first: No ends the run with nothing
+changed, and an unattended run warns and moves. Before anything changes, the
+other mods in the game folder's `mods/` may hold the install on an earlier
+release of the line: one whose `depends.minecraft` names exact releases that
+leave out the one the line installs, as Distant Horizons 3.4.1-26.4 does,
+puts the install on the newest release of `acceptedVersions` every such mod
+names, and every launcher name, message, and step follows that release. A
+mod that declares a range, such as Entity Culling 1.11.3's `~26.3`, is
+neither counted nor named, even where Fabric Loader refuses it. An install on
+a newer release, such as 26.4.1, moves back to the release kept: where
+`saves/` holds worlds a newer Minecraft saved, they are named and an
+interactive run asks first, but here No, or an unattended run, keeps the
+install on 26.4.1, and the run goes on (`Select-ReleaseForOtherMods` in
+`packaging/installer.ps1`). Install, Upgrade, and Repair never change,
+replace, or delete a world.
+[Moving An Install To Another Minecraft Version](packaging/INSTALLER_REFERENCE.md#moving-an-install-to-another-minecraft-version)
+has the rest.
 
 Do not run Gradle while a client from the same checkout is up: staging can fail
 on locked DLLs or replace its live configuration. Stop the client or use another
@@ -1250,6 +1270,19 @@ diluting the sampler's candidate pool.
 - [Getting Started](docs/GETTING_STARTED.md): runtime staging, initialization
   failures, debug views, and worktree setup. Debug-view indices belong to the
   matching dxvk-remix source, not this repository.
+- [Installer Reference](packaging/INSTALLER_REFERENCE.md) and
+  [packaging/INSTALL.md](packaging/INSTALL.md), which the bundle ships as its
+  `README.md`: the version question, moves between versions and between
+  releases of a line, the other mods in `mods/`, launcher profiles and game
+  folders, worlds, the Materials pack, and JVM arguments. Both change with
+  `packaging/installer.ps1`. NVIDIA's installer tests under
+  `tools/tests/benchmark/` run against this checkout's catalog cut down to
+  1.21.1, the target they were written for
+  (`tools/tests/fork/installer_reference.py`). The fork's,
+  `tools/tests/fork/test_installer_*.py`, run the installer under Windows
+  PowerShell 5.1 as `install.bat` does, most of them in a scratch bundle and
+  computer that `tools/tests/fork/installer_bundle.py` lays out, where only
+  what a test cannot have, such as the network and the console, is replaced.
 
 ## Integrated JNI Wrapper
 
