@@ -1831,14 +1831,58 @@ function Format-ModJarBuild {
     return $Build.Version
 }
 
+function Get-MsProfileRelease {
+    <#
+      Fork: the Minecraft release that the installer's Fabric profile in the
+      Microsoft launcher starts in the game folder $McDir, or $null when no
+      such profile says. The installer's profile carries a name the installer
+      gives, runs from $McDir, and names its release in its lastVersionId,
+      fabric-loader-<loader>-<release>, or else in its key,
+      fabric-loader-<release>. $Accepted are the releases the mod JAR in that
+      folder runs on, when it says: a profile that starts another Minecraft
+      does not start the mod. Of several such profiles the newest release
+      counts, so that a later run never takes a newer game's worlds for the
+      install's own.
+    #>
+    param([string]$McDir, [string[]]$Accepted)
+    $lp = Get-MsLauncherProfilesPath
+    if (-not $McDir -or -not (Test-Path -LiteralPath $lp -PathType Leaf)) { return $null }
+    try {
+        $json = [IO.File]::ReadAllText($lp, [Text.UTF8Encoding]::new($false)) | ConvertFrom-Json -ErrorAction Stop
+        $folder = [IO.Path]::GetFullPath($McDir).TrimEnd('\')
+    } catch {
+        Write-Trace "Could not read the release of the Microsoft launcher profile for ${McDir}: $($_.Exception.Message)"
+        return $null
+    }
+    if (-not $json.PSObject.Properties['profiles'] -or $json.profiles -isnot [pscustomobject]) { return $null }
+    $names = @($script:LOADER_PROVIDERS.fabric.MicrosoftProfileName, 'NVIDIA RTX Remix', 'RTX Remix')
+    $newest = $null
+    foreach ($property in $json.profiles.PSObject.Properties) {
+        $entry = $property.Value
+        if ($entry -isnot [pscustomobject] -or -not $entry.PSObject.Properties['name'] -or [string]$entry.name -notin $names) { continue }
+        if ((Get-MsProfileEntryGameDir -Entry $entry).TrimEnd('\') -ne $folder) { continue }
+        $launches = if ($entry.PSObject.Properties['lastVersionId']) { [string]$entry.lastVersionId } else { '' }
+        $release = if ($launches -cmatch '^fabric-loader-[^-]+-(.+)$') { $Matches[1] }
+            elseif ($property.Name -cmatch '^fabric-loader-(.+)$') { $Matches[1] }
+            else { $null }
+        if (-not $release -or (@($Accepted).Count -gt 0 -and $Accepted -cnotcontains $release)) { continue }
+        if (-not $newest -or (Test-MinecraftVersionNewer -Version $release -Than $newest)) { $newest = $release }
+    }
+    return $newest
+}
+
 function Get-GameFolderMinecraftVersion {
     <#
       Fork: the Minecraft version of the RTX Remix install in the game folder
       $McDir, or $null when the folder holds none or nothing says. A Prism
       instance names the Minecraft it starts in the mmc-pack.json beside its
-      game folder, with or without the mod in it. Otherwise the mod JAR in
-      mods\ says which game it is for (Get-ModJarBuild). Neither needs a
-      selected version, so the version question can propose the installed one.
+      game folder, with or without the mod in it. In the Microsoft launcher,
+      the installer's profile that starts the mod in mods\ names it
+      (Get-MsProfileRelease): a JAR runs on every release of its line, and
+      the profile says which one the install starts. Otherwise the mod JAR in
+      mods\ says which game it is for (Get-ModJarBuild), the first release it
+      depends on. None of these needs a selected version, so the version
+      question can propose the installed one.
     #>
     param([string]$McDir, [ValidateSet('Prism', 'Microsoft')] [string]$Launcher)
     if ($Launcher -eq 'Prism') {
@@ -1854,9 +1898,14 @@ function Get-GameFolderMinecraftVersion {
             }
         }
     }
-    $versions = @(Get-ChildItem -LiteralPath (Join-Path $McDir 'mods') -File -Filter 'rtx-remix-renderer-*.jar' -ErrorAction SilentlyContinue |
-        ForEach-Object { Get-ModJarBuild -Path $_.FullName } |
-        Where-Object { $_ -and $_.Minecraft } | ForEach-Object Minecraft | Select-Object -Unique)
+    $jars = @(Get-ChildItem -LiteralPath (Join-Path $McDir 'mods') -File -Filter 'rtx-remix-renderer-*.jar' -ErrorAction SilentlyContinue)
+    $builds = @($jars | ForEach-Object { Get-ModJarBuild -Path $_.FullName } | Where-Object { $_ -and $_.Minecraft })
+    if ($Launcher -eq 'Microsoft' -and $jars.Count -gt 0) {
+        $accepted = @($builds | ForEach-Object { $_.Releases } | Select-Object -Unique)
+        $release = Get-MsProfileRelease -McDir $McDir -Accepted $accepted
+        if ($release) { return $release }
+    }
+    $versions = @($builds | ForEach-Object Minecraft | Select-Object -Unique)
     if ($versions.Count -eq 1) { return $versions[0] }
     return $null
 }

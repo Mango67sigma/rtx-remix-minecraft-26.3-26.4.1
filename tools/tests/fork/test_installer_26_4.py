@@ -326,6 +326,60 @@ def test_the_microsoft_launcher_profile_of_the_line_on_26_4_gives_way_to_26_4_1s
     assert {"options.txt": (game / "options.txt").read_bytes()} | tree(game / "saves") == kept
 
 
+READ_INSTALLED = r"""
+$game = Join-Path $env:APPDATA '.minecraft'
+Write-Host "Installed: $(Get-GameFolderMinecraftVersion -McDir $game -Launcher Microsoft)"
+"""
+
+
+def managed(release: str, **fields: str) -> dict[str, str]:
+    """The installer's Fabric profile for `release`, as the Fabric installer registers it and the installer names it."""
+    return {"name": PROFILE_NAME, "type": "custom", "lastVersionId": f"fabric-loader-0.20.1-{release}"} | fields
+
+
+LINE_JAR = ["26.4", "26.4.1"]
+
+
+@pytest.mark.parametrize(
+    ("profiles", "jar", "installed"),
+    [
+        ({"fabric-loader-26.4.1": managed(RELEASE)}, LINE_JAR, RELEASE),
+        ({"fabric-loader-26.4": managed(EARLIER_RELEASE)}, LINE_JAR, EARLIER_RELEASE),
+        ({"fabric-loader-26.4": managed(EARLIER_RELEASE), "fabric-loader-26.4.1": managed(RELEASE)}, LINE_JAR, RELEASE),
+        ({"fabric-loader-26.4.1": {"name": PROFILE_NAME, "type": "custom"}}, LINE_JAR, RELEASE),
+        ({"fabric-loader-26.4.1": managed(RELEASE, name="My RTX")}, LINE_JAR, EARLIER_RELEASE),
+        ({"fabric-loader-26.4.1": managed(RELEASE, gameDir="%APPDATA%\\RTX")}, LINE_JAR, EARLIER_RELEASE),
+        ({"fabric-loader-26.4.1": managed(RELEASE)}, "26.3", "26.3"),
+        ({"fabric-loader-26.4.1": managed(RELEASE)}, None, ""),
+        ({}, LINE_JAR, EARLIER_RELEASE),
+    ],
+    ids=[
+        "profile-for-26.4.1",
+        "profile-for-26.4",
+        "the-newer-of-two",
+        "key-alone",
+        "renamed-by-the-player",
+        "other-game-folder",
+        "jar-for-another-line",
+        "no-mod",
+        "no-profile",
+    ],
+)
+def test_a_microsoft_launcher_install_is_on_the_release_its_profile_starts(
+    bundle: Bundle, computer: Computer, profiles: dict[str, Any], jar: str | list[str] | None, installed: str
+):
+    # The line's JAR runs on 26.4 and 26.4.1 alike, so the installer's profile in that game folder says which of them
+    # the install starts. A profile the player renamed, or one that runs from another folder, is not the installer's
+    # for this folder, and one for a release the JAR does not run on does not start it: the JAR says, its first release.
+    computer.add_microsoft_launcher(profiles)
+    if jar is not None:
+        write_mod_jar(computer.game("Microsoft") / "mods" / INSTALLED_JAR, EARLIER_BUILD, jar)
+
+    output = passed(run(bundle, computer, code=READ_INSTALLED))
+
+    assert f"Installed: {installed}".strip() in [line.strip() for line in output.splitlines()]
+
+
 def test_a_move_from_the_line_on_26_4_back_to_26_3_names_the_worlds_and_asks(tmp_path: Path, computer: Computer):
     both = write_bundle(tmp_path / "both", "26.3", TARGET)
     play_the_line_on_26_4(computer)

@@ -188,9 +188,14 @@ below it are that version's.
   `installed in Prism`, `installed in the Microsoft launcher`, or both. The
   cursor starts on the installed version, so Enter keeps the install on the
   Minecraft version it has. The installed version of a Prism instance is the
-  Minecraft the instance starts, from its `mmc-pack.json`, and that of the
-  Microsoft launcher's game folder is the one the mod JAR in `mods\` says it is
-  for, the first release it depends on. Either counts for the version whose
+  Minecraft the instance starts, from its `mmc-pack.json`. That of the
+  Microsoft launcher's game folder is the release the installer's profile
+  starts there: the `NVIDIA RTX Remix for Minecraft` profile that runs from
+  that folder names it in its version, `fabric-loader-<loader>-<release>`, or
+  else in its key, `fabric-loader-<release>`, and with two such profiles the
+  newer release counts. Without such a profile for a release the mod JAR in
+  `mods\` runs on, it is the one that JAR says it is for, the first release it
+  depends on. Either counts for the version whose
   line it is on, so an instance on Minecraft 26.4 starts the cursor on the
   item `Minecraft 26.4.1`. A Prism instance that has no mod in it any more,
   as after Uninstall, still counts, and its item says

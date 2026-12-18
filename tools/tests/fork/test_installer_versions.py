@@ -665,8 +665,10 @@ def test_a_move_in_the_microsoft_launcher_keeps_one_profile_and_one_fabric_api(
     assert f"Replacing stale Fabric API: {bundle.fabric_api(origin)}" in output
     assert "Leaving 1 other fabric-api-*.jar file(s) untouched" in output
     assert read_mod_jar(game / "mods" / INSTALLED_JAR)["depends"]["minecraft"] == bundle.dependency(target)
-    # The game folder's install says which Minecraft it is for in its JAR, which for the line 26.4 runs on 26.4 first.
-    assert f"Moving this install from Minecraft {origin}" in output
+    # The installer's profile in the game folder says which release the install starts: 26.4.1 for the line 26.4,
+    # whose JAR runs on 26.4 as well.
+    direction = "to" if origin == "26.3" else "back to"
+    assert f"Moving this install from Minecraft {RELEASE[origin]} {direction} Minecraft {RELEASE[target]}." in output
 
 
 MOVE_PROFILES = r"""
