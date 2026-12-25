@@ -4797,10 +4797,9 @@ function Install-FabricApi {
     if ((Get-Item -LiteralPath $tmp).Length -lt 1024) {
         throw 'Fabric API download looks truncated (<1 KB).'
     }
-    # Fork: a game folder no mod was ever put in has no mods folder, and the
-    # mod files, whose step makes it, are installed after the loader's
-    # companions. A move that fails also has to stop the install: under the
-    # script's 'Continue' preference it went on to report Fabric API installed.
+    # A fresh game folder has no mods folder yet: the mod's own files, which
+    # create it, go in after this step. A move that fails must stop the
+    # install, or it would report success with Fabric API missing.
     $modsDir = Split-Path -Parent $target
     if (-not (Test-Path -LiteralPath $modsDir)) { New-Item -ItemType Directory -Path $modsDir -Force | Out-Null }
     Move-Item -LiteralPath $tmp -Destination $target -Force -ErrorAction Stop

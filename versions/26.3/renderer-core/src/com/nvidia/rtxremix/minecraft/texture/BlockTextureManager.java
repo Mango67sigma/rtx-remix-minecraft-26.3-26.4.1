@@ -110,11 +110,17 @@ public class BlockTextureManager {
     private final List<RemixTexture> managedTextures = new ArrayList<>();
     private final List<RemixMaterial> managedMaterials = new ArrayList<>();
     /**
+     * The block atlas textures and, in this port, the item atlas textures, kept across resource
+     * reloads so that each reload overwrites them instead of adding a copy.
+     */
+    private final PersistentTextures atlasTextures;
+    /**
      * Cutout material over the item atlas. Built on the render thread in
      * {@link #initialize()} and read by the particle worker, hence volatile.
      */
     private volatile RemixMaterial itemAtlasMaterial;
     private RemixMaterial waterSurfaceMaterial;
+    private RemixMaterial waterStillSurfaceMaterial;
     private RemixMaterial waterCameraMediumMaterial;
     private RemixTexture waterNormalTexture;
     private boolean initialized, initFailed;
@@ -254,7 +260,15 @@ public class BlockTextureManager {
     }
 
     public BlockTextureManager(RemixRenderer renderer) {
+        this(renderer, null);
+    }
+
+    BlockTextureManager(RemixRenderer renderer, PersistentTextures.Uploader atlasUploader) {
         this.renderer = renderer;
+        // The renderer loads the Remix API before it creates its texture manager.
+        this.atlasTextures = atlasUploader != null
+                ? new PersistentTextures(atlasUploader)
+                : PersistentTextures.forRuntime(renderer == null ? null : renderer.getRemixApi());
         INSTANCE = this;
     }
 
@@ -284,6 +298,8 @@ public class BlockTextureManager {
             }
             buildAtlasMaterials(api, labPBRVariants);
             buildItemAtlasMaterial(api, client, labPBRVariants);
+            // Both atlases are uploaded: what this reload did not upload again goes.
+            atlasTextures.releaseUnclaimed();
             buildWaterMaterials(api);
             Map<String, AnimatedSpriteLabPBR> labPBRMap =
                 buildAnimatedSpriteLabPBRMap(labPBRVariants, spriteAtlas);
@@ -504,23 +520,23 @@ public class BlockTextureManager {
         fillSpriteRings(sssThicknessAtlas, 4);
         fillSpriteRings(sssAlbedoAtlas, 4);
 
-        atlasAlbedo = upload(api, "atlas_albedo", albedoRGBA, atlasW, atlasH,
+        atlasAlbedo = atlasTextures.upload("atlas_albedo", albedoRGBA, atlasW, atlasH,
                 TextureFormat.RGBA8_UNORM, TexturePurpose.COLOR);
 
-        RemixTexture normalTex    = hasAnyNormal ? upload(api, "atlas_normal", normalAtlas, atlasW, atlasH,
+        RemixTexture normalTex    = hasAnyNormal ? atlasTextures.upload("atlas_normal", normalAtlas, atlasW, atlasH,
                 TextureFormat.RGBA8_UNORM, TexturePurpose.NORMAL_DX) : null;
-        RemixTexture heightTex    = hasAnyHeight ? upload(api, "atlas_height", heightAtlas, atlasW, atlasH,
+        RemixTexture heightTex    = hasAnyHeight ? atlasTextures.upload("atlas_height", heightAtlas, atlasW, atlasH,
                 TextureFormat.R8_UNORM, TexturePurpose.HEIGHTMAP) : null;
-        RemixTexture roughnessTex = upload(api, "atlas_roughness", roughnessAtlas, atlasW, atlasH,
+        RemixTexture roughnessTex = atlasTextures.upload("atlas_roughness", roughnessAtlas, atlasW, atlasH,
                 TextureFormat.R8_UNORM, TexturePurpose.DATA);
-        RemixTexture metallicTex  = upload(api, "atlas_metallic", metallicAtlas, atlasW, atlasH,
+        RemixTexture metallicTex  = atlasTextures.upload("atlas_metallic", metallicAtlas, atlasW, atlasH,
                 TextureFormat.R8_UNORM, TexturePurpose.DATA);
-        RemixTexture emissiveTex  = hasAnyEmissive ? upload(api, "atlas_emissive", emissiveAtlas, atlasW, atlasH,
+        RemixTexture emissiveTex  = hasAnyEmissive ? atlasTextures.upload("atlas_emissive", emissiveAtlas, atlasW, atlasH,
                 TextureFormat.RGBA8_UNORM, TexturePurpose.COLOR) : null;
         atlasEmissive = emissiveTex;
-        RemixTexture sssTex       = hasAnySSS ? upload(api, "atlas_sss", sssThicknessAtlas, atlasW, atlasH,
+        RemixTexture sssTex       = hasAnySSS ? atlasTextures.upload("atlas_sss", sssThicknessAtlas, atlasW, atlasH,
                 TextureFormat.RGBA8_UNORM, TexturePurpose.DATA) : null;
-        RemixTexture sssAlbedoTex = hasAnySSS ? upload(api, "atlas_sss_albedo",
+        RemixTexture sssAlbedoTex = hasAnySSS ? atlasTextures.upload("atlas_sss_albedo",
                 sssAlbedoAtlas, atlasW, atlasH, TextureFormat.RGBA8_UNORM, TexturePurpose.DATA) : null;
         atlasNormalTex = normalTex;
         atlasHeightTex = heightTex;
@@ -648,21 +664,21 @@ public class BlockTextureManager {
             fillPaddingRings(atlas, metallicAtlas, 1);
             fillPaddingRings(atlas, emissiveAtlas, 4);
 
-            RemixTexture albedoTex = upload(api, "item_atlas_albedo", albedo, w, h,
+            RemixTexture albedoTex = atlasTextures.upload("item_atlas_albedo", albedo, w, h,
                     TextureFormat.RGBA8_UNORM, TexturePurpose.COLOR);
             if (albedoTex == null) {
                 LOGGER.error("Failed to upload the item atlas albedo, item-atlas quads stay undrawn");
                 return;
             }
-            RemixTexture normalTex = hasAnyNormal ? upload(api, "item_atlas_normal", normalAtlas, w, h,
+            RemixTexture normalTex = hasAnyNormal ? atlasTextures.upload("item_atlas_normal", normalAtlas, w, h,
                     TextureFormat.RGBA8_UNORM, TexturePurpose.NORMAL_DX) : null;
-            RemixTexture heightTex = hasAnyNormal ? upload(api, "item_atlas_height", heightAtlas, w, h,
+            RemixTexture heightTex = hasAnyNormal ? atlasTextures.upload("item_atlas_height", heightAtlas, w, h,
                     TextureFormat.R8_UNORM, TexturePurpose.HEIGHTMAP) : null;
-            RemixTexture roughnessTex = upload(api, "item_atlas_roughness", roughnessAtlas, w, h,
+            RemixTexture roughnessTex = atlasTextures.upload("item_atlas_roughness", roughnessAtlas, w, h,
                     TextureFormat.R8_UNORM, TexturePurpose.DATA);
-            RemixTexture metallicTex = upload(api, "item_atlas_metallic", metallicAtlas, w, h,
+            RemixTexture metallicTex = atlasTextures.upload("item_atlas_metallic", metallicAtlas, w, h,
                     TextureFormat.R8_UNORM, TexturePurpose.DATA);
-            RemixTexture emissiveTex = hasAnyEmissive ? upload(api, "item_atlas_emissive", emissiveAtlas, w, h,
+            RemixTexture emissiveTex = hasAnyEmissive ? atlasTextures.upload("item_atlas_emissive", emissiveAtlas, w, h,
                     TextureFormat.RGBA8_UNORM, TexturePurpose.COLOR) : null;
 
             itemAtlasMaterial = createMaterialViaStore(buildAtlasOpaqueMaterialInfo(albedoTex, L_CUTOUT,
@@ -884,6 +900,8 @@ public class BlockTextureManager {
     private void destroyWaterMaterials() {
         destroyManagedMaterial(waterSurfaceMaterial);
         waterSurfaceMaterial = null;
+        destroyManagedMaterial(waterStillSurfaceMaterial);
+        waterStillSurfaceMaterial = null;
         destroyManagedMaterial(waterCameraMediumMaterial);
         waterCameraMediumMaterial = null;
     }
@@ -926,6 +944,19 @@ public class BlockTextureManager {
                             .build())
                     .build());
 
+            // Contained water, such as a cauldron's, is still: the same
+            // surface without the animated wave normals.
+            waterStillSurfaceMaterial = createMaterialViaStore(MaterialInfo.builder()
+                    .albedoTexture(waterWhiteTexture.getHandle())
+                    .filterMode(1)
+                    .translucentExt(MaterialInfoTranslucentEXT.builder()
+                            .refractiveIndex(waterIor)
+                            .transmittanceColor(waterTransmittanceR, waterTransmittanceG, waterTransmittanceB)
+                            .transmittanceMeasurementDistance(waterTransmittanceDistance)
+                            .useDiffuseLayer(false)
+                            .build())
+                    .build());
+
             waterCameraMediumMaterial = createMaterialViaStore(MaterialInfo.builder()
                     .albedoTexture(waterWhiteTexture.getHandle())
                     .filterMode(1)
@@ -940,7 +971,8 @@ public class BlockTextureManager {
                             .build())
                     .build());
 
-            if (waterSurfaceMaterial != null && waterCameraMediumMaterial != null) {
+            if (waterSurfaceMaterial != null && waterStillSurfaceMaterial != null
+                    && waterCameraMediumMaterial != null) {
                 LOGGER.info("Water surface and camera-medium materials created "
                                 + "(ior={}, surfaceTransmittance=({}, {}, {}), distance={}, "
                                 + "cameraTransmittance={}, cameraDistance={}, tileSize={})",
@@ -960,6 +992,8 @@ public class BlockTextureManager {
     }
 
     public RemixMaterial getWaterSurfaceMaterial() { return waterSurfaceMaterial; }
+    /** The water material without the animated wave normals of open water. */
+    public RemixMaterial getStillWaterMaterial() { return waterStillSurfaceMaterial; }
     public RemixMaterial getWaterCameraMediumMaterial() { return waterCameraMediumMaterial; }
     public static float getWaterTileSize() { return WATER_TILE_SIZE; }
     public float getWaterIor() { return waterIor; }
@@ -1087,7 +1121,8 @@ public class BlockTextureManager {
             return false;
         }
         buildWaterMaterials(api);
-        return waterSurfaceMaterial != null && waterCameraMediumMaterial != null;
+        return waterSurfaceMaterial != null && waterStillSurfaceMaterial != null
+                && waterCameraMediumMaterial != null;
     }
 
     /** Returns the atlas-based material (no SSS) for the given layer type. */
@@ -1512,7 +1547,7 @@ public class BlockTextureManager {
         cleanup(true);
     }
 
-    private void cleanup(boolean destroyPersistentWaterNormal) {
+    private void cleanup(boolean destroyPersistentTextures) {
         for (RemixMaterial mat : managedMaterials)
             if (!mat.isDeleted()) mat.destroy();
         managedMaterials.clear();
@@ -1531,17 +1566,23 @@ public class BlockTextureManager {
         atlasSssAlbedoTex = null;
         RemixAPI api = renderer == null ? null : renderer.getRemixApi();
         if (api != null) {
-            destroyWaterResources(destroyPersistentWaterNormal);
+            destroyWaterResources(destroyPersistentTextures);
         } else {
             waterSurfaceMaterial = null;
+            waterStillSurfaceMaterial = null;
             waterCameraMediumMaterial = null;
             waterWhiteTexture = null;
-            if (destroyPersistentWaterNormal) {
+            if (destroyPersistentTextures) {
                 if (waterNormalTexture != null && !waterNormalTexture.isDeleted()) {
                     waterNormalTexture.destroy();
                 }
                 waterNormalTexture = null;
             }
+        }
+        if (destroyPersistentTextures) {
+            atlasTextures.destroyAll();
+            atlasAlbedo = null;
+            atlasEmissive = null;
         }
         albedoRGBA = null; initialized = false;
     }

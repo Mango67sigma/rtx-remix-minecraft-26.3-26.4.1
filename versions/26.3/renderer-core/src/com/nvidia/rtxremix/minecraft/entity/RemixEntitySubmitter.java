@@ -7,13 +7,13 @@ package com.nvidia.rtxremix.minecraft.entity;
 import com.nvidia.rtxremix.minecraft.RenderOrigin;
 import com.nvidia.rtxremix.minecraft.util.DirectBufferPool;
 import com.nvidia.rtxremix.minecraft.texture.ParticleAtlasManager;
+import com.nvidia.rtxremix.minecraft.texture.PersistentTextures;
 import com.nvidia.rtxremix.minecraft.texture.LabPBRConverter;
 import com.nvidia.rtxremix.minecraft.texture.DynamicTextureCache;
 import com.nvidia.rtxremix.minecraft.texture.BlockTextureManager;
 import com.nvidia.rtxremix.minecraft.profiling.ProfileScope;
 import com.nvidia.rtxremix.minecraft.mixin.SpriteAtlasAccessor;
 import com.nvidia.rtxremix.minecraft.block.CopperBeaconBlockEntity;
-import com.nvidia.rtxremix.minecraft.asset.RemixTextureStore;
 import com.nvidia.rtxremix.minecraft.asset.RemixTexture;
 import com.nvidia.rtxremix.minecraft.asset.RemixMeshSurface;
 import com.nvidia.rtxremix.minecraft.asset.RemixMeshStore;
@@ -192,6 +192,8 @@ public class RemixEntitySubmitter {
             part -> !part.instance.isDeletedFast();
 
     private final RemixAPI api;
+    /** Entity textures, kept across resource reloads so each reload overwrites them instead of adding a copy. */
+    private final PersistentTextures persistentTextures;
 
     /**
      * Material cache key. Overrides hashCode so the stored record and the
@@ -764,7 +766,13 @@ public class RemixEntitySubmitter {
      */
     public RemixEntitySubmitter(RemixAPI api, ParticleAtlasManager particleAtlasManager,
                                 RenderOrigin renderOrigin) {
+        this(api, particleAtlasManager, renderOrigin, PersistentTextures.forRuntime(api));
+    }
+
+    RemixEntitySubmitter(RemixAPI api, ParticleAtlasManager particleAtlasManager,
+                         RenderOrigin renderOrigin, PersistentTextures persistentTextures) {
         this.api = api;
+        this.persistentTextures = persistentTextures;
         this.particleAtlasManager = particleAtlasManager;
         this.renderOrigin = Objects.requireNonNull(renderOrigin, "renderOrigin");
         activeSubmitter = this;
@@ -2808,8 +2816,8 @@ public class RemixEntitySubmitter {
                 material.destroy();
             }
         }
-        EntityTextureSet textures = textureSets.remove(textureId);
-        if (textures != null) textures.destroy();
+        // The set's textures stay with persistentTextures, so rebuilding the set overwrites them in place.
+        textureSets.remove(textureId);
         dynamicTextureSizes.remove(textureId);
         dynamicTextureVersions.remove(textureId);
         failedTextures.remove(textureId);
@@ -3123,15 +3131,7 @@ public class RemixEntitySubmitter {
     }
 
     private RemixTexture uploadPixels(String name, byte[] data, int w, int h, int format, int purpose) {
-        ByteBuffer buf = DirectBufferPool.acquire(data.length);
-        buf.put(data).flip();
-        try {
-            RemixTexture tex = new RemixTexture(w, h, format, purpose, buf);
-            return RemixTextureStore.get().create(tex);
-        } catch (RemixException e) {
-            LOGGER.error("Failed to upload texture {}: {}", name, e.getMessage());
-            return null;
-        }
+        return persistentTextures.upload(name, data, w, h, format, purpose);
     }
 
     private Transform buildWorldTransform(Vec3 pos) {
@@ -3209,11 +3209,9 @@ public class RemixEntitySubmitter {
         }
         materialCache.clear();
 
-        for (EntityTextureSet textures : textureSets.values()) textures.destroy();
+        // The textures stay with persistentTextures: the next use of the same texture overwrites them in place.
+        // That holds for the baked glint emissions too, which are uploaded under a name of their own.
         textureSets.clear();
-        for (RemixTexture emission : glintEmissions.values()) {
-            if (!emission.isDeleted()) emission.destroy();
-        }
         glintEmissions.clear();
         glintImages.clear();
         dynamicTextureSizes.clear();
@@ -3228,11 +3226,14 @@ public class RemixEntitySubmitter {
 
     public void clear() {
         reloadMaterials();
+        // A texture that the world just left never used goes; the rest wait for the next world.
+        persistentTextures.releaseUnclaimed();
         DynamicTextureCache.clear();
     }
 
     public void close() {
         clear();
+        persistentTextures.destroyAll();
         if (activeSubmitter == this) {
             activeSubmitter = null;
         }

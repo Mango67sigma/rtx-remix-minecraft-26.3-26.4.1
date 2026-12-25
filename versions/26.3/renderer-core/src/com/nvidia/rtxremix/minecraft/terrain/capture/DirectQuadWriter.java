@@ -38,6 +38,9 @@ import net.minecraft.resources.Identifier;
  */
 public final class DirectQuadWriter {
 
+    /** Bucket for water that stays still, such as a cauldron's water level. */
+    public static final String STILL_WATER_BUCKET = "water_still";
+
     private static final int STRIDE = HardcodedVertex.STRIDE; // 64
     private static final int INDICES_PER_QUAD = 6;
     private static final int MAX_BLOCK_QUADS = 128;
@@ -297,6 +300,21 @@ public final class DirectQuadWriter {
                                 : HardcodedVertex.packHalf2x16(su1, sv1);
 
         bb.writeQuad(positions, 0, uvs, 0, nx, ny, nz, color, boundsMin, boundsMax);
+    }
+
+    /**
+     * Writes a water quad that stays still, such as a cauldron's water level,
+     * to its own bucket so it takes the water material without open water's
+     * animated wave normals.
+     */
+    public void writeStillWaterQuad(float[] positions, float[] uvs,
+                                    float nx, float ny, float nz,
+                                    int color, String renderLayer) {
+        int cat = isBlendedLayer(renderLayer) ? ChunkManager.CAT_TRANSLUCENT
+                                              : ChunkManager.CAT_SOLID;
+        BucketBuffer bb = getBucket(cat, STILL_WATER_BUCKET);
+        bb.writeQuad(positions, 0, uvs, 0, nx, ny, nz, color,
+                HardcodedVertex.packHalf2x16(0, 0), HardcodedVertex.packHalf2x16(1, 1));
     }
 
     /**

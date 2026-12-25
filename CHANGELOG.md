@@ -9,6 +9,56 @@ and the project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 The version in a release is `mod.version` in `project-state.json`, and it is
 also part of every release file name.
 
+## Unreleased
+
+NVIDIA's changes to the project through 2026-12-22 are merged and carried over
+to both Minecraft versions. The cauldron water, the reloads and the look of a
+held torch and of the beacon beam were checked in a launched game on Minecraft
+26.3 and 26.4.1. What DLSS Frame Generation shows was measured by NVIDIA on
+1.21.1 and not again here.
+
+### Changed
+
+- Water in a cauldron is still. It keeps the look of the water outside, with
+  the same refraction and tint, but without the moving waves, which next to a
+  torch showed as a dark pattern drifting across the surface. Lakes and
+  rivers are unchanged.
+
+### Fixed
+
+- A resource reload, F3+T or a change of resource packs, no longer adds to
+  video memory every time. Each reload used to leave behind a copy of the
+  block and item atlas textures and of the entity textures in use, which the
+  runtime keeps until the game exits; the mod now overwrites those textures in
+  place. In a test world on Minecraft 26.3, six reloads took the game from
+  3,170 MiB to 4,505 MiB with 0.1.5. They now take it from 3,196 MiB to
+  3,555 MiB: the first reload after the game starts still adds about 350 MiB
+  once, and the five after it add nothing. Minecraft 26.4.1 behaves the same.
+  A reload that changes the size of an atlas still leaves the old one behind,
+  once for each change of size, and the particle atlas and the sun and moon
+  textures are still made anew, under 1 MiB a reload. That replaces the note
+  in 0.1.5 that video memory grows with every reload.
+- With DLSS Frame Generation on, a held torch no longer throws a ghost flame
+  between the hands, and the beam of a vanilla beacon no longer tears for a
+  frame every two seconds. The beam of an end gateway, which turns on the same
+  clock, is steadied the same way. With Frame Generation off, the flame and
+  smoke of a held torch animate smoothly in an old world, where they moved in
+  steps once the world was tens of millions of ticks old, as the showcase
+  world is.
+
+### For Contributors
+
+- A texture that a resource reload rebuilds is uploaded under a stable name
+  through `PersistentTextures`, which overwrites a texture of the same size
+  and format in place and destroys only what a reload no longer uploads. A
+  DirectX normal map is encoded to the runtime's octahedral form in the mod
+  (`OctahedralNormals`), because the runtime refuses to overwrite a normal
+  map it converted itself. This port keeps the item atlas and the baked glint
+  emissions there too.
+- A retained part keeps its ordinal, and its transform moves without jumps,
+  because the runtime takes motion vectors from each instance's previous
+  transform: see the invariant in [AGENTS.md](AGENTS.md#invariants).
+
 ## 0.1.5 - 2026-12-18
 
 This release adds Minecraft 26.4 and its hotfix 26.4.1 beside 26.3, and

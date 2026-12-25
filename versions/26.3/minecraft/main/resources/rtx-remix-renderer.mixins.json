@@ -9,6 +9,7 @@
     "client": [
         "BackupConfirmScreenAccessor",
         "BakedQuadMixin",
+        "BeaconRendererMixin",
         "BillboardParticleAccessor",
         "BiomeMixin",
         "BitmapProviderImageDataHolderMixin",
@@ -86,6 +87,7 @@
         "SpriteSourceListMixin",
         "TextureAtlasSpriteMixin",
         "TextureManagerMixin",
+        "TheEndGatewayRendererMixin",
         "ThreadExecutorMixin",
         "TorchBlockAccessor",
         "ViewAreaTerrainAccessor",

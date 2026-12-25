@@ -269,6 +269,15 @@ class HeldItemFlameTest {
         return compose(itemPose, 1.0f, facing, flicker, bob, cameraOffset, eye, depthFraction);
     }
 
+    @Test
+    void theWorldClockKeepsThePartialTickInAnOldWorld() {
+        // The showcase world is about this old. Single precision moves in steps
+        // of four ticks here, which froze the flame and then jumped it.
+        long gameTime = 33_923_037L;
+        assertEquals(33_923_037.25, HeldItemFlame.worldTicks(gameTime, 0.25f), 1.0e-6);
+        assertEquals(33_923_037.75, HeldItemFlame.worldTicks(gameTime, 0.75f), 1.0e-6);
+    }
+
     private static Matrix4f compose(Matrix4f itemPose, float displayScale, Quaternionf facing, float flicker,
                                     float bob, float cameraOffset, Vector3f eye, float depthFraction) {
         return HeldItemFlame.composePose(itemPose, displayScale, facing, new Quaternionf(), flicker, bob,

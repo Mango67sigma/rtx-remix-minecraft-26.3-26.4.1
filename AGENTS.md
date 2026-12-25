@@ -1047,6 +1047,14 @@ diluting the sampler's candidate pool.
   (`BlockDataQueue`, `ChunkManager`, `LodCapture`).
 - A retained instance is submitted where it is created or mutated, never once
   per frame (`ChunkManager`, `RemixEntitySubmitter`).
+- A retained part keeps its ordinal and its transform moves without jumps,
+  because the runtime takes motion vectors from each instance's previous
+  transform and frame generation follows them: held smoke slots never share a
+  pose, which would merge them into one part, the held-effect clock is summed
+  in double precision, and a vanilla beam's spin, the beacon's and the end
+  gateway's, wraps on a whole turn where each sets its clock (`HeldItemSmoke`,
+  `HeldItemFlame`, `BeaconBeamSpin`, `BeaconRendererMixin`,
+  `TheEndGatewayRendererMixin`).
 - Every position submitted to Remix is relative to `RenderOrigin`, subtracted
   in double precision before the cast to float. Workers keep world or local
   coordinates and never read the origin; work prepared off the render thread
@@ -1081,6 +1089,14 @@ diluting the sampler's candidate pool.
   colour only, so a sidecar stitched into it would tint its neighbours at
   coarse mip levels; every consumer loads sidecars from their files through
   `LabPBRConverter.VariantCache` (`LabPBRSidecarFilter`, `SpriteSourceListMixin`).
+- A resource reload overwrites a block-atlas, item-atlas, or entity texture
+  whose size and format are unchanged instead of destroying it, a baked glint
+  emission included. The runtime keeps the image of a destroyed texture that a
+  material has used, so every recreated texture would stay in GPU memory until
+  the game exits. DirectX normal maps are encoded to the runtime's octahedral
+  form in the mod, because the runtime refuses to overwrite a texture it
+  converted itself (`PersistentTextures`, `OctahedralNormals`,
+  `BlockTextureManager`, `RemixEntitySubmitter`).
 - Ordinary classes must not live in the mixin package, in any version's
   Minecraft or Fabric module (`MixinPackageBoundaryTest`).
 - Nothing in this checkout edits, adds, or deletes a file under

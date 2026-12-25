@@ -10,6 +10,7 @@ import com.nvidia.rtxremix.minecraft.asset.RemixMaterial;
 import com.nvidia.rtxremix.minecraft.asset.RemixMesh;
 import com.nvidia.rtxremix.minecraft.asset.RemixMeshSurface;
 import com.nvidia.rtxremix.minecraft.texture.BlockTextureManager;
+import com.nvidia.rtxremix.minecraft.terrain.capture.DirectQuadWriter;
 import com.nvidia.rtxremix.minecraft.terrain.capture.SectionMeshData;
 import com.nvidia.rtxremix.minecraft.util.DirectBufferPool;
 import com.nvidia.rtxremix.minecraft.profiling.ProfileScope;
@@ -381,7 +382,9 @@ public final class BlockMeshBuilder {
         return -1;
     }
 
-    private RemixMaterial resolveMaterial(String bucketKey, BlockTextureManager tex) {
+    static RemixMaterial resolveMaterial(String bucketKey, BlockTextureManager tex) {
+        if (DirectQuadWriter.STILL_WATER_BUCKET.equals(bucketKey)) return tex.getStillWaterMaterial();
+
         boolean isSss = bucketKey.endsWith("_sss");
         String baseName = isSss ? bucketKey.substring(0, bucketKey.length() - 4) : bucketKey;
 
