@@ -4,7 +4,7 @@
 > [RTX Remix for Minecraft](https://github.com/NVIDIAGameWorks/rtx-remix-minecraft),
 > ported to Minecraft 26.3 and 26.4. It is not affiliated with, endorsed by, or
 > supported by NVIDIA. Report problems with this port on
-> [this repository's issue tracker](https://github.com/Mango67sigma/rtx-remix-minecraft-26.3/issues),
+> [this repository's issue tracker](https://github.com/Mango67sigma/rtx-remix-minecraft-26.3-26.4.1/issues),
 > not to NVIDIA.
 
 Play Minecraft Java Edition 26.3, 26.4, or 26.4.1 with real-time path tracing
@@ -18,7 +18,7 @@ world, built for this project by [BlockWorks](https://www.blockworks.uk/) (see
 [Showcase World And Materials Pack](#showcase-world-and-materials-pack)), and the places
 that world visits are where it looks and runs best. We have worked hard to fix
 as many issues as we could, but it ships with
-[known issues](https://github.com/Mango67sigma/rtx-remix-minecraft-26.3/issues),
+[known issues](https://github.com/Mango67sigma/rtx-remix-minecraft-26.3-26.4.1/issues),
 and there are certainly bugs yet to be discovered.
 
 Three areas have had less attention than the rest:
@@ -60,7 +60,7 @@ Download the installer bundle,
 `rtx-remix-renderer-mc<minecraft-version>[-mc<minecraft-version>...]-<version>-installer.zip`,
 where `<version>` is the mod version followed by a build timestamp and short
 commit hash, from the
-[Releases page](https://github.com/Mango67sigma/rtx-remix-minecraft-26.3/releases/latest);
+[Releases page](https://github.com/Mango67sigma/rtx-remix-minecraft-26.3-26.4.1/releases/latest);
 for this port it is `rtx-remix-renderer-mc26.3-mc26.4.1-<version>-installer.zip`,
 one download for both Minecraft versions.
 It holds the thin mod component for Fabric of each version, the Windows x64
@@ -178,7 +178,7 @@ To add either by hand, take `RTX-Remix-Materials-<version>.zip` or
 | You want to | Read |
 |---|---|
 | Play with path tracing | [Playing](docs/PLAYING.md) |
-| Check the known issues | [Issue tracker](https://github.com/Mango67sigma/rtx-remix-minecraft-26.3/issues) |
+| Check the known issues | [Issue tracker](https://github.com/Mango67sigma/rtx-remix-minecraft-26.3-26.4.1/issues) |
 | Play on a server | [Multiplayer](docs/PLAYING.md#multiplayer) |
 | Configure the renderer | [Settings](docs/SETTINGS.md) |
 | Look up a command, a key, or a mod-added block | [In-Game Guide](docs/IN_GAME_GUIDE.md) |

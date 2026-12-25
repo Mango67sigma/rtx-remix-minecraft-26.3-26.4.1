@@ -23,6 +23,11 @@ held torch and of the beacon beam were checked in a launched game on Minecraft
   the same refraction and tint, but without the moving waves, which next to a
   torch showed as a dark pattern drifting across the surface. Lakes and
   rivers are unchanged.
+- The repository is now named `rtx-remix-minecraft-26.3-26.4.1`, and GitHub
+  redirects its old address. The guides, the installer's README, the mod's
+  own metadata, and the READMEs inside the Materials and Showcase World zips
+  link to the new one, and those two READMEs now name both Minecraft
+  versions, where they still said 26.3 alone.
 
 ### Fixed
 

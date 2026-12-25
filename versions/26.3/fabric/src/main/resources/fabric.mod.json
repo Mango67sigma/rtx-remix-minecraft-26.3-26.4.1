@@ -8,9 +8,9 @@
         "NVIDIA"
     ],
     "contact": {
-        "homepage": "https://github.com/Mango67sigma/rtx-remix-minecraft-26.3",
-        "sources": "https://github.com/Mango67sigma/rtx-remix-minecraft-26.3",
-        "issues": "https://github.com/Mango67sigma/rtx-remix-minecraft-26.3/issues"
+        "homepage": "https://github.com/Mango67sigma/rtx-remix-minecraft-26.3-26.4.1",
+        "sources": "https://github.com/Mango67sigma/rtx-remix-minecraft-26.3-26.4.1",
+        "issues": "https://github.com/Mango67sigma/rtx-remix-minecraft-26.3-26.4.1/issues"
     },
     "license": "Apache-2.0",
     "environment": "*",

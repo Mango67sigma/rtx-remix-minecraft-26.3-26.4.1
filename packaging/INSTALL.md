@@ -12,7 +12,7 @@ RTX Remix for Minecraft
 (<https://github.com/NVIDIAGameWorks/rtx-remix-minecraft>), ported to Minecraft
 26.3 and 26.4. The fork is not affiliated with, endorsed by, or supported by NVIDIA.
 Report problems with this port at
-<https://github.com/Mango67sigma/rtx-remix-minecraft-26.3/issues>, not to
+<https://github.com/Mango67sigma/rtx-remix-minecraft-26.3-26.4.1/issues>, not to
 NVIDIA.
 
 ## What You Need
@@ -73,7 +73,7 @@ This is a beta. The mod began as a technology showcase and was tuned against
 one showcase world, built for this project by BlockWorks
 (<https://www.blockworks.uk/>), so the places that world visits are where it
 looks and runs best. It ships with known issues, tracked at
-<https://github.com/Mango67sigma/rtx-remix-minecraft-26.3/issues>, and there are
+<https://github.com/Mango67sigma/rtx-remix-minecraft-26.3-26.4.1/issues>, and there are
 bugs yet to be found. It has had limited testing alongside other
 mods, it targets Minecraft 26.3, 26.4, and 26.4.1 only, and blocks, mobs, dimensions, and
 situations the showcase never reaches have had less care. When something
@@ -173,7 +173,7 @@ component is under `components\`, here 26.3 and 26.4.
 CI use, and what the installer verifies before it downloads anything. To add
 the mod, the pack, or the world to a Fabric instance you already have instead,
 see
-<https://github.com/Mango67sigma/rtx-remix-minecraft-26.3/blob/main/docs/PLAYING.md#installing-without-the-installer>.
+<https://github.com/Mango67sigma/rtx-remix-minecraft-26.3-26.4.1/blob/main/docs/PLAYING.md#installing-without-the-installer>.
 
 ## Minecraft 26.3 Or 26.4
 
@@ -242,7 +242,7 @@ see below.
   install you move to 26.4.1; with it still beside 3.4.1, no Minecraft starts
   both, and the installer warns and sets up 26.4.1. A Fabric instance of your
   own that you keep on 26.4 can still take the mod by hand, as
-  <https://github.com/Mango67sigma/rtx-remix-minecraft-26.3/blob/main/docs/PLAYING.md#installing-without-the-installer>
+  <https://github.com/Mango67sigma/rtx-remix-minecraft-26.3-26.4.1/blob/main/docs/PLAYING.md#installing-without-the-installer>
   describes; the mod's standalone JAR for 26.4 runs on 26.4.
 
 **Worlds and a move.** A world belongs to the newest Minecraft that has saved
@@ -290,7 +290,7 @@ and crash reports. Both boxes start checked, and closing the guide keeps them as
 they are. The mod itself collects no data. You can change both later in the
 Permissions tab of the RTX Remix Graphics Settings menu. What is sent is listed
 at
-<https://github.com/Mango67sigma/rtx-remix-minecraft-26.3/blob/main/docs/PLAYING.md#crash-reports-and-privacy>.
+<https://github.com/Mango67sigma/rtx-remix-minecraft-26.3-26.4.1/blob/main/docs/PLAYING.md#crash-reports-and-privacy>.
 
 Once you are in a world, the renderer compiles shaders and draws nothing until
 it finishes. A dark, flat, or half-built scene right after is expected. Let it
@@ -318,7 +318,7 @@ enabled. For a direct comparison, type `/rtx off`, look around, then `/rtx on`.
 
 Download the new installer bundle, the release file whose name ends in
 `-installer.zip`, from
-<https://github.com/Mango67sigma/rtx-remix-minecraft-26.3/releases/latest>,
+<https://github.com/Mango67sigma/rtx-remix-minecraft-26.3-26.4.1/releases/latest>,
 extract it into an empty folder, and run `install.bat` again. Press Enter at
 the version question: the cursor is on the Minecraft version the install is
 for, and an update stays on it. The menu then
@@ -482,7 +482,7 @@ if you are wiping it anyway.
 
 Problems inside the game rather than inside the installer, such as a black
 screen or a flat-looking world, are covered by the player guide at
-<https://github.com/Mango67sigma/rtx-remix-minecraft-26.3/blob/main/docs/PLAYING.md#troubleshooting>.
+<https://github.com/Mango67sigma/rtx-remix-minecraft-26.3-26.4.1/blob/main/docs/PLAYING.md#troubleshooting>.
 One case worth checking first: with other mods installed, a crash,
 a black screen, or wrong rendering is most often a conflict with a mod that
 changes rendering or chunk loading. Remove the other mods and try again, and
@@ -490,7 +490,7 @@ say which mod was involved in your report.
 
 ## Reporting A Bug
 
-Open an issue at <https://github.com/Mango67sigma/rtx-remix-minecraft-26.3/issues>
+Open an issue at <https://github.com/Mango67sigma/rtx-remix-minecraft-26.3-26.4.1/issues>
 for anything about the mod: what
 is in the world and how it looks, the settings screen, `/rtx` commands and
 keys, lighting profiles, the installer, and crashes. Denoiser, DLSS, or
@@ -530,7 +530,7 @@ the following:
 
 The full guides, covering the settings screen, the commands, camera paths, and
 how to give a map its own lighting, live with the project's source at
-<https://github.com/Mango67sigma/rtx-remix-minecraft-26.3>.
+<https://github.com/Mango67sigma/rtx-remix-minecraft-26.3-26.4.1>.
 
 ## License
 

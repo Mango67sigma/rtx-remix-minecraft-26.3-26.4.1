@@ -26,7 +26,7 @@ This is a beta. The mod began as a technology showcase and was tuned against
 one showcase world, built for this project by
 [BlockWorks](https://www.blockworks.uk/), so the places that world visits are
 where it looks and runs best. It ships with
-[known issues](https://github.com/Mango67sigma/rtx-remix-minecraft-26.3/issues),
+[known issues](https://github.com/Mango67sigma/rtx-remix-minecraft-26.3-26.4.1/issues),
 and there are bugs yet to be found. Two things to know before a long session:
 
 - **Other mods.** It has had limited testing alongside other mods, and mods
@@ -77,7 +77,7 @@ Download the installer bundle,
 `rtx-remix-renderer-mc26.3-mc26.4.1-<version>-installer.zip`, where
 `<version>` is the mod version followed by a build timestamp and short commit
 hash, from the
-[Releases page](https://github.com/Mango67sigma/rtx-remix-minecraft-26.3/releases/latest)
+[Releases page](https://github.com/Mango67sigma/rtx-remix-minecraft-26.3-26.4.1/releases/latest)
 and extract it. It holds the mod for both Minecraft versions, the RTX Remix
 Materials texture pack, the RTX Remix Showcase World, and the installer that
 sets them up. The release also lists the mod, one file for each Minecraft
@@ -174,7 +174,7 @@ Microsoft account.
 If you already run a Fabric instance for Minecraft 26.3, 26.4, or 26.4.1 in a
 launcher of your choice, you can install by hand from the release's standalone
 files on the
-[Releases page](https://github.com/Mango67sigma/rtx-remix-minecraft-26.3/releases/latest).
+[Releases page](https://github.com/Mango67sigma/rtx-remix-minecraft-26.3-26.4.1/releases/latest).
 The installer bundle's internal component JARs are not directly installable;
 use the installer when downloading that bundle. The instance needs Java 25,
 Fabric Loader 0.20.1 or newer, and Fabric API 0.165.0+26.3 or newer on
@@ -337,7 +337,7 @@ Paste either path into the File Explorer address bar to open the folder.
 ## Reporting a Bug
 
 Open an issue on the project's
-[issue tracker](https://github.com/Mango67sigma/rtx-remix-minecraft-26.3/issues)
+[issue tracker](https://github.com/Mango67sigma/rtx-remix-minecraft-26.3-26.4.1/issues)
 for anything about the mod: what
 is in the world and how it looks, the settings screen, `/rtx` commands and
 keys, lighting profiles, the installer, and crashes. Denoiser, DLSS, or

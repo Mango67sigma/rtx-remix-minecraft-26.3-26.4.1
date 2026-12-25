@@ -6,7 +6,7 @@ Version 2.0. Contributions are welcome.
 This repository is an unofficial community port of NVIDIA's project to
 Minecraft 26.3 and 26.4, not affiliated with or supported by NVIDIA. Contributions to
 the port are made here, on
-[this repository](https://github.com/Mango67sigma/rtx-remix-minecraft-26.3);
+[this repository](https://github.com/Mango67sigma/rtx-remix-minecraft-26.3-26.4.1);
 [Syncing With Upstream](#syncing-with-upstream) describes how NVIDIA's own
 changes reach it.
 
@@ -978,7 +978,7 @@ By making a contribution to this project, I certify that:
 ## Reporting Bugs
 
 A bug report is not a contribution you have to build: open an issue on the
-project's [issue tracker](https://github.com/Mango67sigma/rtx-remix-minecraft-26.3/issues),
+project's [issue tracker](https://github.com/Mango67sigma/rtx-remix-minecraft-26.3-26.4.1/issues),
 and include everything listed in
 [Reporting a Bug](docs/PLAYING.md#reporting-a-bug).
 For wrapper failures, include the JDK version and failing Java stack trace or

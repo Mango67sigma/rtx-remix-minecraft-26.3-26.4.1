@@ -10,20 +10,21 @@ project, and the renderer was tuned against it, so the places it visits are
 where the mod looks and runs best.
 
 This copy comes with an unofficial community port of the mod to Minecraft Java
-Edition 26.3, which is not affiliated with, endorsed by, or supported by
-NVIDIA.
+Edition 26.3 and 26.4, which is not affiliated with, endorsed by, or supported
+by NVIDIA.
 
 RTX Remix for Minecraft: https://github.com/NVIDIAGameWorks/rtx-remix-minecraft
-The port to Minecraft 26.3: https://github.com/Mango67sigma/rtx-remix-minecraft-26.3
+The port to Minecraft 26.3 and 26.4: https://github.com/Mango67sigma/rtx-remix-minecraft-26.3-26.4.1
 
 
 Requirements
 ------------
 
-- Minecraft Java Edition 26.3. The world was saved in 1.21.1, and Minecraft
-  upgrades it the first time you open it.
-- The port of RTX Remix for Minecraft to 26.3. The world was built to be seen
-  path traced, and its Copper Beacons are a block the mod adds.
+- Minecraft Java Edition 26.3, 26.4, or 26.4.1. The world was saved in 1.21.1,
+  and Minecraft upgrades it the first time you open it. Once 26.4 or 26.4.1
+  has opened it, 26.3 cannot safely open it again.
+- The port of RTX Remix for Minecraft to 26.3 and 26.4. The world was built to
+  be seen path traced, and its Copper Beacons are a block the mod adds.
 - Optional: RTX Remix Materials, the texture resource pack made for the mod.
 
 

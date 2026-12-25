@@ -12,7 +12,7 @@ contact_links:
     about: >-
       Changes to path tracing, denoising, or upscaling themselves.
   - name: Security vulnerability
-    url: https://github.com/Mango67sigma/rtx-remix-minecraft-26.3/security/advisories/new
+    url: https://github.com/Mango67sigma/rtx-remix-minecraft-26.3-26.4.1/security/advisories/new
     about: >-
       Report vulnerabilities in the mod, its tools, or its installer privately
       through GitHub security advisories rather than as a public issue.

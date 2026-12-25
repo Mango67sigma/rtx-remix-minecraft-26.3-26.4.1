@@ -6,7 +6,7 @@ endorsed by, or supported by NVIDIA.
 
 Report vulnerabilities in the fork's own code (the mod, its tools, and its
 installer) to the fork, through GitHub's private vulnerability reporting at
-<https://github.com/Mango67sigma/rtx-remix-minecraft-26.3/security/advisories/new>.
+<https://github.com/Mango67sigma/rtx-remix-minecraft-26.3-26.4.1/security/advisories/new>.
 Please do not report them through public GitHub issues, and do not report them
 to NVIDIA, which does not maintain this repository.
 

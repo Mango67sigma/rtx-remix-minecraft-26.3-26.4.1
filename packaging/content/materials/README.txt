@@ -13,12 +13,13 @@ tested with RTX Remix for Minecraft. Its _sss subsurface maps are that mod's
 own addition.
 
 This copy comes with an unofficial community port of the mod to Minecraft Java
-Edition 26.3, which is not affiliated with, endorsed by, or supported by
-NVIDIA. The pack was made for Minecraft Java Edition 1.21.1; this copy's
-pack.mcmeta declares the resource pack format of 26.3.
+Edition 26.3 and 26.4, which is not affiliated with, endorsed by, or supported
+by NVIDIA. The pack was made for Minecraft Java Edition 1.21.1; this copy's
+pack.mcmeta declares the resource pack formats of 26.3 to 26.4, so 26.3, 26.4,
+and 26.4.1 all accept it.
 
 RTX Remix for Minecraft: https://github.com/NVIDIAGameWorks/rtx-remix-minecraft
-The port to Minecraft 26.3: https://github.com/Mango67sigma/rtx-remix-minecraft-26.3
+The port to Minecraft 26.3 and 26.4: https://github.com/Mango67sigma/rtx-remix-minecraft-26.3-26.4.1
 
 
 Install
