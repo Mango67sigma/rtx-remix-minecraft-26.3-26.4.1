@@ -17,6 +17,13 @@ held torch and of the beacon beam were checked in a launched game on Minecraft
 26.3 and 26.4.1. What DLSS Frame Generation shows was measured by NVIDIA on
 1.21.1 and not again here.
 
+Distant Horizons 3.5.0, released on 2026-12-24, is not path traced by this
+release, which supports 3.3.4 on Minecraft 26.3 and 3.4.1 on 26.4 as before.
+With 3.5.0 installed and path tracing on, no distant terrain shows and the
+clouds are gone, so keep 3.3.4 or 3.4.1 for now. The installer does not
+check this: with Distant Horizons 3.5.0 for 26.4.1 in `mods\` it sets up
+Minecraft 26.4.1 and says nothing.
+
 ### Changed
 
 - Water in a cauldron is still. It keeps the look of the water outside, with
@@ -63,6 +70,10 @@ held torch and of the beacon beam were checked in a launched game on Minecraft
 - A retained part keeps its ordinal, and its transform moves without jumps,
   because the runtime takes motion vectors from each instance's previous
   transform: see the invariant in [AGENTS.md](AGENTS.md#invariants).
+- Distant Horizons 3.5.0 still takes the six capture mixins of the 26.4
+  target, which compiles against it unchanged, but it builds its terrain in a
+  new indexed vertex format by default, where 3.4.1 built the 24-byte one, so
+  `CapturedVertexFormatTest` fails against it and the capture stays on 3.4.1.
 
 ## 0.1.5 - 2026-12-18
 

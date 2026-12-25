@@ -31,11 +31,13 @@ Three areas have had less attention than the rest:
   distant terrain is path traced, so far land casts shadows and shows in
   reflections, while Distant Horizons still decides what is built and at what
   detail. Other versions of it are left to themselves, and their terrain shows
-  only with path tracing off. Distant Horizons has no build for Minecraft
-  26.4.1 yet, so use it on Minecraft 26.4: put it in the install's `mods\`
-  folder, in place of 3.3.4 on an install for 26.3, and run the installer
-  again, choosing Minecraft 26.4.1. It sets the install up for 26.4, also one
-  already on 26.4.1. Where 26.4.1 has saved worlds in that install, which
+  only with path tracing off. That includes Distant Horizons 3.5.0, released
+  on 2026-12-24 with a build for Minecraft 26.4.1, which this release does not
+  path trace yet: for path-traced distant terrain keep 3.3.4 on 26.3 or 3.4.1
+  on 26.4. Distant Horizons 3.4.1 for 26.4 starts only on Minecraft 26.4: put
+  it in the install's `mods\` folder, in place of 3.3.4 on an install for
+  26.3, and run the installer again, choosing Minecraft 26.4.1. It sets the
+  install up for 26.4, also one already on 26.4.1. Where 26.4.1 has saved worlds in that install, which
   26.4 cannot safely open, it names them and asks before it moves the install
   back, and an unattended run leaves the install on 26.4.1.
   [Entity Culling](https://modrinth.com/mod/entityculling) works too, 1.11.3

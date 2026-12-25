@@ -314,6 +314,10 @@ predicates joined by spaces does not pin, so Fabric API's `~26.4-` does not.
   26.4 too. The version question and the menus still name the line by the
   release it installs, and the detected-state block finds the Microsoft
   launcher's loader by the version entry and profile of the release kept.
+  The rule reads only which Minecraft a mod starts on, not whether RTX Remix
+  Renderer works with that version of the mod: Distant Horizons 3.5.0 starts
+  on 26.4.1, so the run installs 26.4.1 beside it without a word, although
+  this release path traces 3.4.1 alone on that line.
 - **The release that fits is older than the install's,** as for an install
   already on 26.4.1 that you put Distant Horizons 3.4.1 beside: the run moves
   the install back to it, as a move back to another version does, and leaves

@@ -34,16 +34,24 @@ and there are bugs yet to be found. Two things to know before a long session:
   Distant Horizons is supported experimentally, 3.3.4 on Minecraft 26.3 and
   3.4.1 on Minecraft 26.4: install it like any Fabric mod and its distant
   terrain is path traced beyond your render distance, up to a sixteenth of the
-  graphics card's memory, nearest first. Distant Horizons has no build for
-  Minecraft 26.4.1 yet: its 3.4.1 starts only on 26.4. To use it with the
+  graphics card's memory, nearest first. Those are the only versions this
+  release path traces. Distant Horizons 3.5.0, released on 2026-12-24, has
+  builds for 26.3 and for 26.4 and 26.4.1, but with it installed and path
+  tracing on no distant terrain shows, the clouds are gone, and Distant
+  Horizons still takes its share of each frame: keep 3.3.4 on 26.3 or 3.4.1
+  on 26.4 until a release of this mod path traces 3.5.0. Distant Horizons
+  3.4.1 for 26.4 starts only on Minecraft 26.4. To use it with the
   installer, put its JAR in the install's `mods\` folder, in place of
   Distant Horizons 3.3.4 if the install is on 26.3, and run `install.bat`
   again, choosing Minecraft 26.4.1. The installer sets up 26.4.1, unless that
   folder holds such a mod: it then keeps an install already on 26.4 there,
   moves one from 26.3 to 26.4 or back from 26.4.1, or sets a new one up for
-  26.4, and says so, and a later run moves it on once the mod has a build for
-  26.4.1. With 3.3.4 still in `mods\`, no Minecraft starts both, so the
-  installer warns and sets up 26.4.1. A move back leaves the worlds
+  26.4, and says so, and a later run moves it on once `mods\` holds only
+  mods that start on 26.4.1. The installer goes by the Minecraft a mod starts
+  on, not by whether this mod path traces it: with Distant Horizons 3.5.0 for
+  26.4.1 in `mods\` it sets up 26.4.1 and says nothing. With 3.3.4 still in
+  `mods\` beside 3.4.1, no Minecraft starts both, so the installer warns and
+  sets up 26.4.1. A move back leaves the worlds
   26.4.1 has saved, which 26.4 cannot safely open: where there are any, the
   installer names them and asks first, and No keeps the install on 26.4.1. In a
   Fabric instance of your own on 26.4, add the mod by hand, as
@@ -318,9 +326,10 @@ has the details.
 | The game will not start at all | Launch the **NVIDIA RTX Remix for Minecraft** profile rather than a plain Minecraft one, and confirm the launcher is set to Java 25. |
 | A crash, a black screen, or wrong rendering with other mods installed | Remove the other mods and try again. Mods that change rendering or chunk loading are the likely conflict. If one mod turns out to be the cause, say which in your report. |
 | Fabric Loader will not start Minecraft and says that a mod, such as Entity Culling, needs another Minecraft version | That mod's build in `mods\` is for another Minecraft version, such as the one the install was on before you moved it: the installer leaves the mods you added as they are. Replace it with its build for this version, such as Entity Culling 1.11.3 on 26.3 or 1.12.3 on 26.4 and 26.4.1, or remove it. |
-| Fabric Loader will not start Minecraft 26.4.1 and names Distant Horizons | Distant Horizons 3.4.1 starts only on Minecraft 26.4 and has no build for 26.4.1 yet. With it in the install's `mods\` folder, run `install.bat` again: the installer moves the install back to 26.4, which the mod runs on too, and asks first where 26.4.1 has saved worlds there, which 26.4 cannot safely open. If you keep the install on 26.4.1, remove Distant Horizons from `mods\`. |
+| Distant terrain and the clouds are missing with Distant Horizons installed | The installed Distant Horizons is not a version this release path traces, 3.3.4 on Minecraft 26.3 and 3.4.1 on 26.4, and `latest.log` says `Distant Horizons <version> found, but this build supports <version> only`. Distant Horizons 3.5.0 is such a version. Install the supported one, or turn path tracing off to see Distant Horizons draw its own terrain. |
+| Fabric Loader will not start Minecraft 26.4.1 and names Distant Horizons | Distant Horizons 3.4.1 for 26.4 starts only on Minecraft 26.4, and this release path traces no newer Distant Horizons yet. With it in the install's `mods\` folder, run `install.bat` again: the installer moves the install back to 26.4, which the mod runs on too, and asks first where 26.4.1 has saved worlds there, which 26.4 cannot safely open. If you keep the install on 26.4.1, remove Distant Horizons from `mods\`. |
 | Minecraft 26.3 warns that a world was saved by a newer version | Minecraft 26.4 or 26.4.1 has opened that world, and 26.3 cannot safely open it again. Do not open it in 26.3; move the install back to 26.4.1 with the installer to play it. |
-| Minecraft 26.4 warns that a world was saved by a newer version | Minecraft 26.4.1 has opened that world, and 26.4 cannot safely open it. That happens where a mod that starts only on 26.4, such as Distant Horizons 3.4.1, keeps the install on 26.4 beside worlds 26.4.1 has saved, such as those of a vanilla 26.4.1 in the Microsoft launcher's shared game folder; the installer names them when it sets the install up. Do not open it in 26.4. To play it, move the install on to 26.4.1: take that mod out of `mods\`, or replace it with its build for 26.4.1 once there is one, and run `install.bat` again. |
+| Minecraft 26.4 warns that a world was saved by a newer version | Minecraft 26.4.1 has opened that world, and 26.4 cannot safely open it. That happens where a mod that starts only on 26.4, such as Distant Horizons 3.4.1, keeps the install on 26.4 beside worlds 26.4.1 has saved, such as those of a vanilla 26.4.1 in the Microsoft launcher's shared game folder; the installer names them when it sets the install up. Do not open it in 26.4. To play it, move the install on to 26.4.1: take that mod out of `mods\`, or replace it with a build for 26.4.1, and run `install.bat` again. Distant Horizons 3.5.0 has such a build, but this release does not path trace it yet. |
 
 If none of that helps, the log is the next thing to look at. It is at
 `logs\latest.log` inside the game folder:
