@@ -9,7 +9,7 @@ and the project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 The version in a release is `mod.version` in `project-state.json`, and it is
 also part of every release file name.
 
-## Unreleased
+## 0.1.6 - 2026-12-25
 
 NVIDIA's changes to the project through 2026-12-22 are merged and carried over
 to both Minecraft versions. The cauldron water, the reloads and the look of a

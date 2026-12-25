@@ -322,7 +322,7 @@ so they cover x64 alone and need no ARM64 toolset; Gradle refuses
 `-Parch=arm64`, and the installer stops on an ARM64 computer before it changes
 anything, saying the release supports x64 only.
 
-The mod version is `mod.version` (0.1.5 for this fork's release line) and the
+The mod version is `mod.version` (0.1.6 for this fork's release line) and the
 default target `defaultMinecraftVersion` (26.3).
 
 ### Commands And Artifacts

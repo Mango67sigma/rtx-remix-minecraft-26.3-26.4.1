@@ -53,7 +53,7 @@ body:
         `rtx-remix-renderer-fabric.jar`, so that file name does not identify the
         build. A JAR installed by hand keeps the release's name, which gives the
         mod version, Minecraft version, and loader but not the stamp.
-      placeholder: RTX Remix Renderer v0.1.5-<stamp>-<hash> initializing
+      placeholder: RTX Remix Renderer v0.1.6-<stamp>-<hash> initializing
     validations:
       required: true
 

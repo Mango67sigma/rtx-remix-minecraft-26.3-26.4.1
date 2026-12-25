@@ -193,7 +193,7 @@ Minecraft 26.3, or 0.169.4+26.4 or newer on 26.4 and 26.4.1.
    `rtx-remix-renderer-<mod-version>-mc26.3-fabric.jar` for 26.3, or
    `rtx-remix-renderer-<mod-version>-mc26.4.1-fabric.jar`, which runs on 26.4
    and 26.4.1 alike. `<mod-version>` is the release's version alone, such as
-   0.1.5, without a build stamp. It carries the x64 native runtime plus the
+   0.1.6, without a build stamp. It carries the x64 native runtime plus the
    runtime textures and unpacks them into the game folder on first launch.
 2. Copy RTX Remix Materials, `RTX-Remix-Materials-<version>.zip`, into the
    instance's `resourcepacks\` folder without extracting it, start the game,

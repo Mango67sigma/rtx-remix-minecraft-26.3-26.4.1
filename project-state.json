@@ -11,7 +11,7 @@
   "mod": {
     "id": "rtx-remix-renderer",
     "group": "com.nvidia.rtxremix",
-    "version": "0.1.5",
+    "version": "0.1.6",
     "displayName": "RTX Remix for Minecraft"
   },
   "versions": {
